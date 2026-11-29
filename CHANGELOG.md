@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.42.3 — 2026-11-29
+
 - **New download rules, each with its own on/off switch** (Settings → Download rules; all off until you switch them on):
   - **Stuck downloads:** a download with no progress for hours (6 by default), or stuck on "downloading metadata", is removed. Its release can be blocklisted and Sonarr or Radarr can search for another. By default only what Sonarr, Radarr or Lidarr asked for is touched.
   - **Disk guard:** downloads (torrents and SABnzbd) pause when the downloads or media disk has less than a set amount free, 20 GB by default. They carry on by themselves once there is room again, with a notice each time.
