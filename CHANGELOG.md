@@ -4,6 +4,12 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Titles, people and library items open as pages of their own** (web). Every title, cast member and "More like this" poster opens as a full page in place of the current one, with the menu still beside it. Before, these opened as layers stacked over the page.
+  - Each page has its own address: `/title/movie/…`, `/person/…`, `/library/tv/…`.
+  - The browser's Back and Forward move between pages, a refresh stays on the page, and the address can be bookmarked or shared.
+  - Ctrl-click or middle-click opens a page in a new tab.
+  - The Back button on a page goes back the same way. A page opened straight from its address goes back to its section.
+
 ## v1.0.42.2 — 2026-11-28
 
 - **Filmography: two tabs, and much faster** (web and Android):

@@ -939,6 +939,7 @@ function readPath(){
   const parts=location.pathname.split('/').filter(Boolean).map(x=>{try{return decodeURIComponent(x)}catch{return x}});
   if(!parts.length)return false;
   if(parts[0]==='title'&&['movie','tv'].includes(parts[1])&&parts[2]){tab='disc';TITLE_OPEN={type:parts[1],id:+parts[2]||parts[2]};return true}
+  if(parts[0]==='person'&&/^\d+$/.test(parts[1]||'')){tab='disc';PERSON_OPEN=parts[1];return true}
   if(parts[0]==='party'&&/^[a-f0-9]{12}$/.test(parts[1]||'')){tab='dash';PARTY_OPEN=parts[1];return true}
   const k=UNSLUG[parts[0].toLowerCase()];if(!k)return false;
   tab=k;if(k==='set')stSub=parts[1]||'';
@@ -946,7 +947,7 @@ function readPath(){
   if(k==='lib'&&['tv','movies'].includes(parts[1])&&parts[2]&&parts[3]){libSel=parts[2];LIB_OPEN={sid:parts[2],id:parts[3]}}
   return true;
 }
-let LIB_OPEN=null,NEXT_LAYER_URL=null,TITLE_OPEN=null,PARTY_OPEN=null;
+let LIB_OPEN=null,NEXT_LAYER_URL=null,TITLE_OPEN=null,PARTY_OPEN=null,PERSON_OPEN=null;
 // Titles (posters) open with a click; Ctrl/⌘/Shift-click or the middle button opens them in a new tab instead.
 let MOD_CLICK=false,MID=false;
 document.addEventListener('click',e=>{MOD_CLICK=newTabClick(e)||MID;MID=false;setTimeout(()=>{MOD_CLICK=false})},true);
@@ -1002,11 +1003,13 @@ $('#rl').onclick=()=>{UI.rail=!UI.rail;saveUI()};$('#qs').onclick=quick;
     $('#pk2').onchange=e=>{UI['pick_'+pt]=e.target.value;saveUI();render()}}
   [].concat(timer||[]).forEach(clearInterval);liveFns=[];LIVE.subs.clear();if(tab!=='dash'&&tab!=='ur')liveStop();
   const on=document.querySelector('.nv.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});
-  ({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
+  const pend=TITLE_OPEN||PERSON_OPEN;PAGE=null;PAGE_QUIET=false;
+  if(!pend)({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
   // Keep the address bar in step with what is on screen: a new history entry for each move, none for back/forward.
-  {const want=pathFor();if(location.pathname!==want){if(routeQuiet)history.replaceState(null,'',want+location.search);else history.pushState(null,'',want)}routeQuiet=false;
+  if(!pend){const want=pathFor();if(location.pathname!==want){if(routeQuiet)history.replaceState(null,'',want+location.search);else history.pushState(null,'',want)}routeQuiet=false;
    document.title=(tab==='dash'?'':(PAGES[tab]&&PAGES[tab][0]?PAGES[tab][0]+' · ':''))+'GoatMediaStackarr'}
-  if(TITLE_OPEN){const t=TITLE_OPEN;TITLE_OPEN=null;setTimeout(()=>titlePage(t.type,t.id),0)}
+  if(TITLE_OPEN){const t=TITLE_OPEN;TITLE_OPEN=null;PAGE_QUIET=true;titlePage(t.type,t.id)}
+  if(PERSON_OPEN){const t=PERSON_OPEN;PERSON_OPEN=null;PAGE_QUIET=true;personPage(t)}
   if(PARTY_OPEN){const t=PARTY_OPEN;PARTY_OPEN=null;setTimeout(()=>partyPage(t),0)}
   if(arrOnce())Cinema.load(api);
   const mm=$('#m');if(mm){mm.classList.remove('pgin');void mm.offsetWidth;mm.classList.add('pgin')}
@@ -1037,7 +1040,7 @@ function quick(){
   draw();
 }
 document.addEventListener('keydown',e=>{if(!me)return;const t=(e.target&&e.target.tagName)||'';
-  if((e.key==='k'&&(e.ctrlKey||e.metaKey))||(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t)&&!document.querySelector('.ov'))){e.preventDefault();quick()}});
+  if((e.key==='k'&&(e.ctrlKey||e.metaKey))||(e.key==='/'&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t)&&!document.querySelector('.ov:not(.inpage)'))){e.preventDefault();quick()}});
 // A section title with back and forward buttons that scroll the row under it.
 const rowHead=(t,sub)=>`<div class="cn-rh"><h2 class="sec">${T(t)}${sub?`<small class="cn-sub">${esc(sub)}</small>`:''}</h2><span class="cn-arrows" data-row><button type="button" data-s="-1" aria-label="Back" title="Back">‹</button><button type="button" data-s="1" aria-label="Forward" title="Forward">›</button></span></div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-row] [data-s]');if(!b)return;const h=b.closest('.cn-rh'),sc=h&&h.nextElementSibling;if(sc)sc.scrollBy({left:+b.dataset.s*sc.clientWidth*.8,behavior:reduceMotion()?'auto':'smooth'})});
@@ -2149,6 +2152,30 @@ const stOf=s=>/^(error|missingFiles)$/.test(s)?'errors':/^(pausedDL|pausedUP|sto
 const NICE={downloading:'Downloading',forcedDL:'Forced download',metaDL:'Fetching info',forcedMetaDL:'Fetching info',stalledDL:'Stalled',stalledUP:'Seeding',uploading:'Seeding',forcedUP:'Forced seeding',pausedDL:'Paused',pausedUP:'Paused',stoppedDL:'Stopped',stoppedUP:'Stopped',queuedDL:'Queued',queuedUP:'Queued',checkingDL:'Checking',checkingUP:'Checking',error:'Error',missingFiles:'Missing files',moving:'Moving'};
 const fmtEta=e=>e>=8640000||e<0?'∞':e>=86400?Math.floor(e/86400)+'d '+Math.floor(e%86400/3600)+'h':e>=3600?Math.floor(e/3600)+'h '+Math.floor(e%3600/60)+'m':e>=60?Math.floor(e/60)+'m':e+'s';
 const fdt=s=>{const d=new Date(s);return isNaN(d)?(s||''):d.toLocaleString()};
+// ---------- Pages: a title, a person, a library item (and the other full pages) open as a page of their own in the
+// main area, in place of what was there, with the menu beside it and their own address: the browser's Back and Forward
+// move between them, a refresh stays on it, and the address can be bookmarked or shared. They used to open over the page
+// as layers, one on top of another.
+let PAGE=null,PAGE_QUIET=false;
+function mountPage(o){
+  const url=NEXT_LAYER_URL||location.pathname+location.search;NEXT_LAYER_URL=null;
+  const main=document.querySelector('#app main');
+  // Leave what was on screen: its timers stop, and the page it replaces goes.
+  [].concat(timer||[]).forEach(clearInterval);timer=null;liveFns=[];
+  if(PAGE&&PAGE.o!==o)PAGE.o.remove();
+  main.querySelectorAll(':scope>.ph,:scope>#m,:scope>.ov.inpage').forEach(e=>{if(e!==o){if(e.classList.contains('ov'))e.remove();else e.hidden=true}});
+  o.classList.add('inpage');main.append(o);PAGE={o};
+  const cur=location.pathname+location.search;
+  if(PAGE_QUIET){PAGE_QUIET=false;if(cur!==url)history.replaceState(history.state,'',url)}
+  else history.pushState({pg:1,from:1},'',url);
+  window.scrollTo(0,0);
+  // Back (on the page, or after removing what it shows) is the browser's Back; opened straight from its address, it
+  // goes to the section it belongs to.
+  o.close=()=>{if(!PAGE||PAGE.o!==o){o.remove();return}
+    if(history.state&&history.state.from)history.back();else{PAGE=null;routeQuiet=false;render()}};
+  const name=()=>{const h=o.querySelector('h2');return h&&h.textContent.trim()};
+  setTimeout(()=>{const n=name();if(n&&PAGE&&PAGE.o===o)document.title=n+' · GoatMediaStackarr'},1500);
+}
 function modal(html,page){
   const o=document.createElement('div');o.className='ov'+(page?' pg':'');
   o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" style="display:block;width:min(760px,100%)">${html}</div>`;
@@ -2158,6 +2185,7 @@ function modal(html,page){
       if(!f.length){e.preventDefault();return}const a=f[0],z=f[f.length-1];
       if(e.shiftKey&&(document.activeElement===a||!dlg.contains(document.activeElement))){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}};
   o.close=()=>{o.remove();document.removeEventListener('keydown',k);if(back&&back.focus&&document.contains(back))back.focus()};
+  if(page&&document.querySelector('#app main')){mountPage(o);dlg.setAttribute('tabindex','-1');dlg.focus({preventScroll:true});return o}
   document.addEventListener('keydown',k);o.addEventListener('click',e=>{if(e.target===o&&!page)o.close()});document.body.append(o);
   const first=dlg.querySelector('input:not([type=hidden]):not([type=checkbox]),textarea,select')||dlg.querySelector('button');dlg.setAttribute('tabindex','-1');(first||dlg).focus();return o;
 }
@@ -2824,9 +2852,10 @@ function showDetail(x){
     ${x.about?`<h3 class="asec">About the series</h3><p class="mute">${esc(x.about)}</p>`:''}
     <div class="mute" id="st" role="status" style="margin:8px 0"></div><div id="rl"></div><div id="cx" style="min-width:0"></div></div>`;
   o.classList.add('ad');
-  const k=e=>{if(e.key==='Escape')close()},close=()=>{o.remove();document.removeEventListener('keydown',k)};
-  document.addEventListener('keydown',k);
-  document.body.append(o);const q=s=>o.querySelector(s),st=q('#st');q('[data-x]').onclick=close;q('[data-x]').focus();
+  let close;
+  if(document.querySelector('#app main')){mountPage(o);close=()=>o.close()}
+  else{const k=e=>{if(e.key==='Escape')close()};close=()=>{o.remove();document.removeEventListener('keydown',k)};document.addEventListener('keydown',k);document.body.append(o)}
+  const q=s=>o.querySelector(s),st=q('#st');q('[data-x]').onclick=close;q('[data-x]').focus({preventScroll:true});
   if(q('#rpb'))q('#rpb').onclick=()=>{const m=modal(`<h2 style="margin-top:0">Report a problem</h2><p class="mute">With ${esc(x.title)}: what is wrong? (Will not play, no sound, wrong language, bad picture, missing episode…) The admin is told and can write back.</p><form id="rpf"><textarea name="text" rows="3" maxlength="500" required style="width:100%" placeholder="What is wrong?"></textarea><div class="err" id="rpe"></div><div class="row"><button class="primary">Send report</button><button type="button" data-x>Cancel</button></div></form>`);
     m.querySelector('[data-x]').onclick=m.close;m.querySelector('textarea').focus();
     m.querySelector('#rpf').onsubmit=async e=>{e.preventDefault();try{await api('/api/reports','POST',{title:x.title+(x.sub&&/^\d{4}$/.test(x.sub)?' ('+x.sub+')':''),text:e.target.text.value,sid:x.sid,key:String(x.id),kind:x.fkind||(x.scope==='series'?'series':'')});m.close();toast('Sent to the admin. You can follow it under Requests.','ok')}catch(y){m.querySelector('#rpe').textContent=y.message}}};
@@ -3485,6 +3514,8 @@ const personData=id=>{id=String(id);if(!PCACHE.has(id)){if(PCACHE.size>40)PCACHE
   const pr=api('/api/person?id='+encodeURIComponent(id));pr.catch(()=>PCACHE.delete(id));PCACHE.set(id,pr)}return PCACHE.get(id)};
 function personPage(id,seed){
   seed=seed||{};let tab='known',show='all',cap=80;
+  if(MOD_CLICK){MOD_CLICK=false;window.open('/person/'+encodeURIComponent(id),'_blank','noopener');return document.createElement('div')}
+  NEXT_LAYER_URL='/person/'+encodeURIComponent(id);
   const o=modal(`<button class="pgback" data-x>${ic('back')}Back</button><div id="ppb">${skel(3)}</div>`,true);o.querySelector('[data-x]').onclick=o.close;
   personData(id).then(p=>{
     if(!document.contains(o))return;
@@ -3757,7 +3788,7 @@ function libView(){
   const load=async()=>{try{libData=await api('/api/library?sid='+libSel);if(tab!=='lib')return;libTicked=new Set([...libTicked].filter(i=>libData.some(x=>x.id===i)));libShown=120;buildFilters();paint();
     // Opened from an address like /library/tv/<app>/<id>: show that item now.
     if(LIB_OPEN&&LIB_OPEN.sid===libSel){const want=LIB_OPEN.id,it=libData.find(x=>String(x.id)===want);LIB_OPEN=null;
-      if(it)openLibItem(opts.find(s=>s.id===libSel),it,{onChange:paint,onRemove:load});else toast('That title is no longer in the library','bad')}}catch(x){$('#e').textContent=x.message;$('#g').innerHTML=''}};
+      if(it){PAGE_QUIET=true;openLibItem(opts.find(s=>s.id===libSel),it,{onChange:paint,onRemove:load})}else toast('That title is no longer in the library','bad')}}catch(x){$('#e').textContent=x.message;$('#g').innerHTML=''}};
   $('#fg').oninput=readFilters;$('#fg').onchange=readFilters;
   $('#lq').oninput=e=>{LB.q=e.target.value;libShown=120;paint()};
   $('#sb').onchange=e=>{LB.sort=e.target.value;LB.dir=LSORT[LB.sort][1];libShown=120;paint()};

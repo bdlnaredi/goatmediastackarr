@@ -514,3 +514,10 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 /* The same look in every style (some give every button a box) */
 .pfr,.pfr:hover{border:0!important;box-shadow:none!important;min-width:0}.pfr{background:none!important}.pfr:hover{background:color-mix(in srgb,var(--text) 6%,transparent)!important}
 .ptabs button{background:none!important;box-shadow:none!important;border-top:0!important;border-left:0!important;border-right:0!important}
+
+/* A title, person or library item as a page of its own in the main area (not a layer over the page) */
+.ov.inpage{position:relative!important;inset:auto!important;top:auto!important;left:auto!important;z-index:auto!important;display:block!important;
+  padding:0!important;margin:0!important;overflow:visible!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;animation:none!important}
+.ov.inpage>.dlg{position:relative;z-index:1;width:100%!important;margin:0 auto;min-height:0;max-height:none!important;overflow:visible!important;animation:none!important}
+.ov.inpage .pgbg{position:absolute;inset:0 0 auto 0;height:min(70vh,640px);z-index:0}
+.ov.inpage>.dlg:focus,.ov.inpage>.dlg:focus-visible{outline:none}
