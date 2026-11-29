@@ -4,6 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **New download rules, each with its own on/off switch** (Settings → Download rules; all off until you switch them on):
+  - **Stuck downloads:** a download with no progress for hours (6 by default), or stuck on "downloading metadata", is removed. Its release can be blocklisted and Sonarr or Radarr can search for another. By default only what Sonarr, Radarr or Lidarr asked for is touched.
+  - **Disk guard:** downloads (torrents and SABnzbd) pause when the downloads or media disk has less than a set amount free, 20 GB by default. They carry on by themselves once there is room again, with a notice each time.
+  - **Recyclarr:** keeps Sonarr's and Radarr's quality sizes and a quality profile to the TRaSH Guides' recommendations. Choose WEB-1080p for shows, and HD, 4K or both for movies. It's downloaded the first time it's switched on and runs once a day; *Update now* runs it straight away, and *What it said* shows the result.
+- **Stop public torrents when done** now works with ruTorrent and Deluge too, not only qBittorrent.
+- **Android: Download rules**, under the Server menu: on/off switches for all of these and for how Remove works.
+- The image now includes git, which Recyclarr needs.
+
 - **Titles, people and library items open as pages of their own** (web). Every title, cast member and "More like this" poster opens as a full page in place of the current one, with the menu still beside it. Before, these opened as layers stacked over the page.
   - Each page has its own address: `/title/movie/…`, `/person/…`, `/library/tv/…`.
   - The browser's Back and Forward move between pages, a refresh stays on the page, and the address can be bookmarked or shared.

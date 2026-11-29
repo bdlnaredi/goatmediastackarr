@@ -1587,7 +1587,7 @@ const PERMS=[['add','Add downloads and things to the library'],['control','Pause
 const presetOf=u=>{if(!u.perms)return 'std';const v=PERMS.map(([k])=>u.perms[k]!==false);return v.every(Boolean)?'std':v.every(x=>!x)?'view':'custom'};
 
 async function stRules(){
-  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
+  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
   $('#m').innerHTML=skel(3);
   let sch,rules,meta;
   try{[sch,rules,meta]=await Promise.all([api(`/api/qb/${s.id}/schedule`),api('/api/seedrules'),api(`/api/qb/${s.id}/meta`)])}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
@@ -1616,7 +1616,7 @@ async function stRules(){
   $('#rl3').onclick=e=>{const d=e.target.closest('[data-d]');if(d)d.closest('[data-rr]').remove()};
   $('#sr3').onclick=async()=>{const list=[...document.querySelectorAll('[data-rr]')].map(r=>({sid:s.id,category:r.querySelector('[data-c]').value,ratio:r.querySelector('[data-r]').value,minutes:r.querySelector('[data-m]').value}));
     try{await api('/api/seedrules','PUT',{rules:list});toast('Rules saved. They apply within a minute.','ok')}catch(x){toast(x.message,'bad')}};
-  pubStopPanel(meta.categories.map(c=>c.name));dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
+  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.
 // Preferred audio languages: the order to prefer them in, set up in Radarr and Sonarr, and marked in interactive search.
@@ -1729,6 +1729,59 @@ async function importPanel(){
     const k=e.target.closest('[data-iskip]'),all=e.target.closest('#iskipall');if(!k&&!all)return;
     if(all&&!confirm("Take every download that waits to be imported off the list? They stay in Downloads; they just won't be imported."))return;
     (k||all).disabled=true;try{const r=await api('/api/import/skip','POST',k?{hash:k.dataset.iskip}:{all:true});toast(r.skipped===1?'Taken off the list':r.skipped+' taken off the list','ok');importPanel()}catch(x){toast(x.message,'bad');(k||all).disabled=false}};
+}
+// Settings → Download rules: stuck downloads, the disk guard and Recyclarr, each with its own on/off switch.
+async function dlRulesPanel(){
+  const box=document.createElement('div');box.style.cssText='max-width:760px';$('#m').append(box);
+  let d;const load=async()=>{try{d=await api('/api/dlrules')}catch(x){box.innerHTML=`<div class="panel err">${esc(x.message)}</div>`;return false}return true};
+  if(!await load())return;
+  const gb=b=>(b/1e9).toFixed(b<1e10?1:0)+' GB';
+  const on=(id,v,t)=>`<label class="chk" style="display:flex;gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="${id}" ${v?'checked':''}><b style="font-weight:600">${T(t)}</b></label>`;
+  const ck=(id,v,t)=>`<label class="chk" style="margin:0 0 8px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="${id}" ${v?'checked':''} style="margin-top:3px"><span>${T(t)}</span></label>`;
+  const log=l=>l&&l.length?`<h4 style="margin:14px 0 6px">${T('Lately')}</h4><div class="mute" style="font-size:13px">${l.map(x=>`<div style="display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</span><span>${esc(x.why||'')}</span><span>${esc(ago(x.at))}</span></div>`).join('')}</div>`:'';
+  const draw=()=>{const S=d.stuck,D=d.disk,R=d.recyclarr,L=d.recyLast;
+    box.innerHTML=`
+    <div class="panel" style="margin-top:16px"><h3 style="margin-top:0">${T('Stuck downloads')}</h3>
+      <p class="mute" style="margin-top:0">${T('A download that has not moved for hours (no one to download from, or stuck fetching its details) is removed, and Sonarr or Radarr look for a different release.')}</p>
+      ${on('stOn',S.on,'Remove stuck downloads by themselves')}
+      <div class="row" style="gap:10px;align-items:center;margin:0 0 10px"><span>${T('After')}</span><input id="stH" type="number" min="1" max="168" value="${S.hours}" style="width:80px"><span>${T('hours without progress')}</span></div>
+      ${ck('stMeta',S.meta,'Stuck fetching its details (“downloading metadata”)')}
+      ${ck('stStall',S.stalled,'Stalled: nothing downloaded at all in that time')}
+      ${ck('stArr',S.onlyArr,'Only downloads Sonarr, Radarr or Lidarr asked for (leave the ones you added yourself)')}
+      ${ck('stBlock',S.block,'Blocklist the release, so it is not picked again')}
+      ${ck('stSearch',S.search,'Search for another release')}
+      <div class="row"><button class="primary" data-sv="stuck">${T('Save')}</button></div>${log(d.stuckLog)}</div>
+    <div class="panel" style="margin-top:16px"><h3 style="margin-top:0">${T('Disk guard')}</h3>
+      <p class="mute" style="margin-top:0">${T('When the downloads or media disk is nearly full, downloads pause (torrents and SABnzbd), and carry on by themselves once there is room again.')}</p>
+      ${on('dgOn',D.on,'Pause downloads when a disk is nearly full')}
+      <div class="row" style="gap:10px;align-items:center;margin:0 0 10px"><span>${T('When less than')}</span><input id="dgMin" type="number" min="1" value="${D.minGB}" style="width:90px"><span>${T('GB is free')}</span></div>
+      <div class="mute" style="font-size:13px;margin:0 0 10px">${(d.disks||[]).map(x=>`${esc(T(x.name))}: <b>${gb(x.free)}</b> ${T('free of')} ${gb(x.size)}`).join(' · ')||T('The disks could not be read.')}</div>
+      ${d.diskPaused?`<div class="err" style="margin:0 0 10px">${T('Downloads are paused now: the disk is nearly full.')} (${esc(ago(d.diskPaused.at))})</div>`:''}
+      <div class="row"><button class="primary" data-sv="disk">${T('Save')}</button></div></div>
+    <div class="panel" style="margin-top:16px"><h3 style="margin-top:0">${T('Recyclarr: better quality settings')}</h3>
+      <p class="mute" style="margin-top:0">${T('Keeps Sonarr’s and Radarr’s quality settings to the TRaSH Guides’ recommendations: the right file sizes for each quality, and a quality profile that prefers good releases. It runs once a day. Your other profiles are left as they are; choose the new one for a show or movie (or as the default) in Sonarr or Radarr.')}</p>
+      ${on('rcOn',R.on,'Keep the quality settings up to date')}
+      <div class="row" style="gap:12px;flex-wrap:wrap;margin:0 0 10px">
+        <label class="blk" style="margin:0">${T('Sonarr profile')}<select id="rcS"><option value="web-1080p" ${R.sonarr==='web-1080p'?'selected':''}>WEB-1080p</option></select></label>
+        <label class="blk" style="margin:0">${T('Radarr profile')}<select id="rcR">${[['hd-bluray-web','HD Bluray + WEB (1080p)'],['uhd-bluray-web','UHD Bluray + WEB (4K)'],['both','Both']].map(([v,n])=>`<option value="${v}" ${R.radarr===v?'selected':''}>${n}</option>`).join('')}</select></label></div>
+      <div class="mute" style="font-size:13px;margin:0 0 10px">${d.recyApps.length?T('For')+' '+d.recyApps.map(esc).join(', '):T('Add Sonarr or Radarr with its API key under Settings → Apps first.')}</div>
+      ${d.recyRunning?`<div class="mute">${T('Updating now… (the first time also downloads Recyclarr, about a minute)')}</div>`:L?`<div class="${L.ok?'mute':'err'}" style="font-size:13px">${L.ok?T('Last updated'):T('Last try failed')} ${esc(ago(L.at))}</div><details style="margin:6px 0 10px"><summary class="mute" style="cursor:pointer;font-size:13px">${T('What it said')}</summary><pre style="white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px">${esc(L.out||'')}</pre></details>`:''}
+      <div class="row"><button class="primary" data-sv="recyclarr">${T('Save')}</button><button class="ghost" id="rcNow" ${d.recyRunning||!R.on?'disabled':''}>${T('Update now')}</button></div></div>`;
+  };
+  draw();
+  const v=id=>box.querySelector('#'+id);
+  box.onclick=async e=>{
+    const b=e.target.closest('[data-sv]');
+    if(b){const k=b.dataset.sv,body={};
+      if(k==='stuck')body.stuck={on:v('stOn').checked,hours:+v('stH').value,meta:v('stMeta').checked,stalled:v('stStall').checked,onlyArr:v('stArr').checked,block:v('stBlock').checked,search:v('stSearch').checked};
+      if(k==='disk')body.disk={on:v('dgOn').checked,minGB:+v('dgMin').value};
+      if(k==='recyclarr')body.recyclarr={on:v('rcOn').checked,sonarr:v('rcS').value,radarr:v('rcR').value};
+      try{await api('/api/dlrules','PUT',body);toast(T('Saved'),'ok');await load();draw();if(d.recyRunning)poll()}catch(x){toast(x.message,'bad')}return}
+    if(e.target.closest('#rcNow')){try{await api('/api/dlrules/recyclarr','POST',{});await load();draw();poll()}catch(x){toast(x.message,'bad')}}
+  };
+  // While Recyclarr runs, look again every few seconds.
+  const poll=()=>setTimeout(async()=>{if(!document.contains(box))return;await load();draw();if(d.recyRunning)poll()},4000);
+  if(d.recyRunning)poll();
 }
 // Settings → Download rules → Stop public torrents when done: on/off, and which categories.
 async function pubStopPanel(catNames){

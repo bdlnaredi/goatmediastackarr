@@ -1,0 +1,149 @@
+package com.bdlnaredi.goatstack.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.bdlnaredi.goatstack.data.tr
+import com.bdlnaredi.goatstack.ui.GoatCard
+import com.bdlnaredi.goatstack.ui.LoadView
+import com.bdlnaredi.goatstack.ui.LocalCtx
+import com.bdlnaredi.goatstack.ui.rememberLoad
+import com.bdlnaredi.goatstack.ui.theme.LocalGoat
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
+
+private fun JsonObject.b(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull == true
+private fun JsonObject.n(k: String) = ((this[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0).toInt()
+private fun JsonObject.o(k: String) = (this[k] as? JsonObject) ?: JsonObject(emptyMap())
+private fun JsonObject.with(k: String, v: Any): JsonObject = JsonObject(this + (k to when (v) { is Boolean -> JsonPrimitive(v); is Number -> JsonPrimitive(v); else -> JsonPrimitive(v.toString()) } as JsonElement))
+
+/** The admins' download rules, each part with its own on/off switch: stopping public torrents when done, removing stuck
+ *  downloads, the disk guard, Recyclarr, and how Remove works. The same as Settings → Download rules on the web page. */
+@Composable
+fun DownloadRulesScreen() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val scope = rememberCoroutineScope()
+    val toast = toaster()
+    val rules = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/dlrules") }
+    val pub = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/pubstop") }
+    val rm = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/dlremove") }
+    fun save(path: String, body: JsonObject, reload: () -> Unit) = scope.launch {
+        try { ctx.api.send("PUT", path, body); toast(tr("Saved")) } catch (e: Exception) { toast(e.message ?: "Could not save") }
+        reload()
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item { BackPage("Download rules", "Each one can be switched on or off") }
+        item {
+            LoadView(pub, Modifier.padding(16.dp)) { p ->
+                Part("Stop public torrents when done", "A torrent from a public tracker stops as soon as it has finished downloading; private trackers keep seeding.") {
+                    Toggle("Stop finished public torrents", p.b("on")) { on -> save("/api/pubstop", buildJsonObject { put("on", on); put("cats", p["cats"] ?: kotlinx.serialization.json.JsonArray(emptyList())) }, pub.reload) }
+                }
+            }
+        }
+        item {
+            LoadView(rules, Modifier.padding(16.dp)) { r ->
+                Column {
+                    val st = r.o("stuck")
+                    val setStuck = { o: JsonObject -> save("/api/dlrules", buildJsonObject { put("stuck", o) }, rules.reload) }
+                    Part("Stuck downloads", "A download that has not moved for hours is removed, and Sonarr or Radarr look for another release.") {
+                        Toggle("Remove stuck downloads", st.b("on")) { setStuck(st.with("on", it)) }
+                        Stepper("After", st.n("hours"), "hours without progress", 1, 168) { setStuck(st.with("hours", it)) }
+                        CheckLine(tr("Stuck fetching its details"), st.b("meta")) { setStuck(st.with("meta", it)) }
+                        CheckLine(tr("Stalled: nothing downloaded at all"), st.b("stalled")) { setStuck(st.with("stalled", it)) }
+                        CheckLine(tr("Only what Sonarr, Radarr or Lidarr asked for"), st.b("onlyArr")) { setStuck(st.with("onlyArr", it)) }
+                        CheckLine(tr("Blocklist the release"), st.b("block")) { setStuck(st.with("block", it)) }
+                        CheckLine(tr("Search for another release"), st.b("search")) { setStuck(st.with("search", it)) }
+                    }
+                    val dk = r.o("disk")
+                    Part("Disk guard", "When the downloads or media disk is nearly full, downloads pause, and carry on once there is room again.") {
+                        Toggle("Pause downloads when a disk is nearly full", dk.b("on")) { save("/api/dlrules", buildJsonObject { put("disk", dk.with("on", it)) }, rules.reload) }
+                        Stepper("When less than", dk.n("minGB"), "GB is free", 1, 10000, step = 5) { save("/api/dlrules", buildJsonObject { put("disk", dk.with("minGB", it)) }, rules.reload) }
+                        if (r["diskPaused"] is JsonObject) Text(tr("Downloads are paused now: the disk is nearly full."), color = g.bad, style = MaterialTheme.typography.bodySmall)
+                    }
+                    val rc = r.o("recyclarr")
+                    val last = r["recyLast"] as? JsonObject
+                    Part("Recyclarr: better quality settings", "Keeps Sonarr's and Radarr's quality settings to the TRaSH Guides' recommendations, once a day.") {
+                        Toggle("Keep the quality settings up to date", rc.b("on")) { save("/api/dlrules", buildJsonObject { put("recyclarr", rc.with("on", it)) }, rules.reload) }
+                        if (r.b("recyRunning")) Text(tr("Updating now…"), color = g.muted, style = MaterialTheme.typography.bodySmall)
+                        else if (last != null) Text(tr(if (last.b("ok")) "Last update worked" else "Last try failed: see the web page for what it said"), color = if (last.b("ok")) g.muted else g.bad, style = MaterialTheme.typography.bodySmall)
+                        if (rc.b("on")) TextButton(onClick = { scope.launch { try { ctx.api.send("POST", "/api/dlrules/recyclarr"); toast(tr("Updating now…")) } catch (e: Exception) { toast(e.message ?: "") }; rules.reload() } }) { Text(tr("Update now"), color = g.primary) }
+                    }
+                }
+            }
+        }
+        item {
+            LoadView(rm, Modifier.padding(16.dp)) { c ->
+                val setRm = { k: String, v: Boolean -> save("/api/dlremove", c.with(k, v), rm.reload) }
+                Part("Removing downloads", "How Remove works on the Downloads page.") {
+                    Toggle("Ask what to do when removing", c.b("ask")) { setRm("ask", it) }
+                    Text(tr("Ticked to start with"), style = MaterialTheme.typography.labelLarge, color = g.muted, modifier = Modifier.padding(top = 8.dp))
+                    CheckLine(tr("Delete the downloaded files"), c.b("files")) { setRm("files", it) }
+                    CheckLine(tr("Also remove from Sonarr / Radarr"), c.b("arr")) { setRm("arr", it) }
+                    CheckLine(tr("Blocklist the release"), c.b("block")) { setRm("block", it) }
+                    CheckLine(tr("Search for another"), c.b("search")) { setRm("search", it) }
+                    Toggle("Select several at once (web page)", c.b("multi")) { setRm("multi", it) }
+                    Toggle("Remove in the background", c.b("bg")) { setRm("bg", it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Part(title: String, text: String, content: @Composable () -> Unit) {
+    val g = LocalGoat.current
+    GoatCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(tr(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = g.text)
+        Text(tr(text), style = MaterialTheme.typography.bodySmall, color = g.muted, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        content()
+    }
+}
+
+@Composable
+private fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val g = LocalGoat.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr(text), color = g.text, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = g.primary, checkedThumbColor = g.onPrimary))
+    }
+}
+
+@Composable
+private fun Stepper(before: String, value: Int, after: String, min: Int, max: Int, step: Int = 1, onChange: (Int) -> Unit) {
+    val g = LocalGoat.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr(before), color = g.text)
+        OutlinedButton(onClick = { onChange((value - step).coerceAtLeast(min)) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp).height(36.dp)) { Text("−") }
+        Text("$value", color = g.text, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = { onChange((value + step).coerceAtMost(max)) }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp).height(36.dp)) { Text("+") }
+        Text(tr(after), color = g.muted, modifier = Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(2.dp))
+}

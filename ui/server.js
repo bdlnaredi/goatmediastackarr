@@ -2906,23 +2906,50 @@ async function qbPrivate(s, x) {
   if (v !== null) { if (privCache.size > 5000) privCache.delete(privCache.keys().next().value); privCache.set(x.hash, v); }
   return v;
 }
+// ---------- Download rules: shared helpers over every torrent app (qBittorrent, ruTorrent, Deluge) ----------
+async function allTorrents() {
+  const out = [];
+  for (const s of db.services.filter(x => x.type === 'qbittorrent' || tclients.TYPES.includes(x.type))) { try {
+    const l = s.type === 'qbittorrent' ? await qb(s, '/api/v2/torrents/info') : (await tclients.clientFor(s).list()).torrents;
+    for (const x of l || []) out.push({ s, x });
+  } catch (e) { console.log('[downloads] could not list', s.name + ':', e.message); } }
+  return out;
+}
+async function torrentsDo(s, action, hashes, o = {}) {
+  if (!hashes.length) return;
+  delete qbListCache[s.id];
+  if (s.type !== 'qbittorrent') return tclients.clientFor(s).act(action, hashes, o);
+  const h = hashes.join('|');
+  if (action === 'delete') return qb(s, '/api/v2/torrents/delete', { hashes: h, deleteFiles: o.files ? 'true' : 'false' });
+  const n = action === 'pause' ? ['stop', 'pause'] : ['start', 'resume'];
+  try { await qb(s, '/api/v2/torrents/' + n[0], { hashes: h }); } catch (e) { if (!e.nf) throw e; await qb(s, '/api/v2/torrents/' + n[1], { hashes: h }); }
+}
+// The torrents Sonarr, Radarr and Lidarr are waiting for (their download ids), kept for a minute.
+let arrQ = { at: 0, set: new Set() };
+async function arrQueueHashes() {
+  if (Date.now() - arrQ.at < 60000) return arrQ.set;
+  const set = new Set();
+  await Promise.all(db.services.filter(x => ['sonarr', 'radarr', 'lidarr'].includes(x.type)).map(async sv => { try {
+    const q = await ext(sv, `/api/${sv.type === 'lidarr' ? 'v1' : 'v3'}/queue?page=1&pageSize=1000`);
+    for (const r of (q && q.records) || []) if (r.downloadId) set.add(String(r.downloadId).toLowerCase());
+  } catch {} }));
+  arrQ = { at: Date.now(), set }; return set;
+}
+const ruleLog = (key, x) => { db[key] = [x, ...(db[key] || [])].slice(0, 100); };
+
 async function pubStop() {
   const cfg = pubStopCfg(); if (!cfg.on) return [];
-  const cats = (cfg.cats || []).map(c => String(c).toLowerCase()), done = new Set(db.pubStopped || []), stopped = [];
-  for (const s of db.services.filter(x => x.type === 'qbittorrent')) { try {
-    const hs = [];
-    for (const x of await qb(s, '/api/v2/torrents/info?filter=completed')) {
-      if (!(x.progress >= 1) || !/^(uploading|stalledUP|queuedUP)$/.test(x.state || '') || done.has(x.hash)) continue;
-      if (cats.length && !cats.includes(String(x.category || '').toLowerCase())) continue;
-      if (String(x.tags || '').split(',').map(t => t.trim().toLowerCase()).includes('keep-seeding')) continue;
-      if (await qbPrivate(s, x) !== false) continue;
-      hs.push(x.hash); stopped.push({ at: Date.now(), name: x.name, app: s.name, size: +x.size || 0 });
-    }
-    if (!hs.length) continue;
-    const f = { hashes: hs.join('|') };
-    try { await qb(s, '/api/v2/torrents/stop', f); } catch (e) { if (!e.nf) throw e; await qb(s, '/api/v2/torrents/pause', f); }
-    hs.forEach(h => done.add(h));
-  } catch (e) { console.log('[downloads] could not stop public torrents in', s.name + ':', e.message); } }
+  const cats = (cfg.cats || []).map(c => String(c).toLowerCase()), done = new Set(db.pubStopped || []), stopped = [], by = new Map();
+  for (const { s, x } of await allTorrents()) {
+    if (!(x.progress >= 1) || !/^(uploading|stalledUP|queuedUP)$/.test(x.state || '') || done.has(x.hash)) continue;
+    if (cats.length && !cats.includes(String(x.category || '').toLowerCase())) continue;
+    if (String(x.tags || '').split(',').map(t => t.trim().toLowerCase()).includes('keep-seeding')) continue;
+    // qBittorrent says, or is asked; ruTorrent and Deluge say in their list. Not known: left alone.
+    const priv = s.type === 'qbittorrent' ? await qbPrivate(s, x) : (typeof x.private === 'boolean' ? x.private : null);
+    if (priv !== false) continue;
+    if (!by.has(s)) by.set(s, []); by.get(s).push(x.hash); stopped.push({ at: Date.now(), name: x.name, app: s.name, size: +x.size || 0 });
+  }
+  for (const [s, hs] of by) { try { await torrentsDo(s, 'pause', hs); hs.forEach(h => done.add(h)); } catch (e) { console.log('[downloads] could not stop public torrents in', s.name + ':', e.message); } }
   if (stopped.length) {
     db.pubStopped = [...done].slice(-3000); db.pubLog = [...stopped, ...(db.pubLog || [])].slice(0, 100); save();
     for (const x of stopped) audit('system', 'Stopped a finished public torrent', x.name);
@@ -2930,6 +2957,148 @@ async function pubStop() {
   }
   return stopped;
 }
+
+// ---------- Stuck downloads: a torrent that has not moved for hours (no seeds, or stuck fetching its details) is removed,
+// its release blocklisted and Sonarr/Radarr asked to search for another. Settings → Download rules → Stuck downloads.
+const STUCK_DEF = { on: false, hours: 6, meta: true, stalled: true, onlyArr: true, block: true, search: true };
+const stuckCfg = () => ({ ...STUCK_DEF, ...(db.settings.stuck || {}) });
+const stuckSeen = new Map();
+async function stuckCheck() {
+  const cfg = stuckCfg(); if (!cfg.on) { stuckSeen.clear(); return []; }
+  const now = Date.now(), seen = new Set(), by = new Map(), gone = [], wait = Math.max(1, +cfg.hours || 6) * 3600e3;
+  const arr = cfg.onlyArr ? await arrQueueHashes() : null;
+  for (const { s, x } of await allTorrents()) {
+    const k = s.id + ':' + x.hash, st = String(x.state || '');
+    const meta = /^(forced)?metaDL$/.test(st), stalled = st === 'stalledDL';
+    if (x.progress >= 1 || !((cfg.meta && meta) || (cfg.stalled && stalled))) continue;
+    seen.add(k);
+    const have = (+x.progress || 0) * (+x.size || 0), prev = stuckSeen.get(k);
+    // Any progress starts the clock again.
+    if (!prev || have > prev.have + 1024) { stuckSeen.set(k, { t: now, have }); continue; }
+    if (now - prev.t < wait) continue;
+    if (arr && !arr.has(String(x.hash).toLowerCase())) continue;
+    if (!by.has(s)) by.set(s, []); by.get(s).push(x.hash);
+    gone.push({ at: now, name: x.name, app: s.name, why: meta ? 'stuck fetching its details' : 'no progress', hours: Math.round((now - prev.t) / 3600e3) });
+  }
+  for (const k of [...stuckSeen.keys()]) if (!seen.has(k)) stuckSeen.delete(k);
+  for (const [s, hs] of by) { try {
+    await arrQueueRemove(hs, { block: cfg.block, search: cfg.search });
+    await torrentsDo(s, 'delete', hs, { files: true });
+    hs.forEach(h => stuckSeen.delete(s.id + ':' + h));
+  } catch (e) { console.log('[downloads] could not remove stuck downloads in', s.name + ':', e.message); } }
+  if (gone.length) {
+    gone.forEach(x => ruleLog('stuckLog', x)); save();
+    for (const x of gone) audit('system', 'Removed a stuck download', `${x.name} (${x.why} for ${x.hours} h)`);
+    feed('@admins', 'warn', 'Stuck downloads removed', (gone.length === 1 ? `${gone[0].name}: ${gone[0].why} for ${gone[0].hours} hours.` : `${gone.length} downloads had not moved for hours.`) + (cfg.block ? ' The releases were blocklisted' + (cfg.search ? ' and another is being searched for.' : '.') : ''), 'downloads');
+  }
+  return gone;
+}
+
+// ---------- Disk guard: downloads pause when the downloads or media disk is nearly full, and carry on when there is
+// room again (5 GB more than the limit, so they do not flick on and off). Settings → Download rules → Disk guard.
+const DISK_DEF = { on: false, minGB: 20 };
+const diskCfg = () => ({ ...DISK_DEF, ...(db.settings.diskGuard || {}) });
+function diskFree() {
+  const seen = new Set(), out = [];
+  for (const [name, dir] of [['Downloads', process.env.DOWNLOADS_DIR || '/downloads'], ['Media', process.env.MEDIA_DIR || '/media']]) { try {
+    const st = fs.statfsSync(dir), key = st.blocks + ':' + st.bsize + ':' + st.bfree;
+    if (seen.has(key)) continue; seen.add(key);
+    out.push({ name, dir, free: st.bavail * st.bsize, size: st.blocks * st.bsize });
+  } catch {} }
+  return out;
+}
+const ACTIVE_DL = /^(downloading|stalledDL|metaDL|forcedDL|forcedMetaDL|queuedDL|checkingDL|allocating)$/;
+async function diskGuard() {
+  const cfg = diskCfg(), st = db.diskPaused || null, min = Math.max(1, +cfg.minGB || 20) * 1e9;
+  const disks = diskFree(), low = disks.find(d => d.free < min);
+  const resume = async why => {
+    for (const [sid, hs] of Object.entries(st.hashes || {})) { const s = db.services.find(x => x.id === sid); if (s) await torrentsDo(s, 'resume', hs).catch(e => console.log('[disk guard] could not resume', s.name + ':', e.message)); }
+    for (const sid of st.sab || []) { const s = db.services.find(x => x.id === sid); if (s) await sabGet(s, 'mode=resume').catch(() => {}); }
+    db.diskPaused = null; save();
+    feed('@admins', 'ok', 'Downloads carry on', why, 'downloads'); audit('system', 'Disk guard resumed downloads', why);
+  };
+  if (!cfg.on) { if (st) await resume('The disk guard was switched off.'); return { disks, paused: false }; }
+  if (low) {
+    // Pause every download still going (and any new one), and SABnzbd's queue; only these are started again later.
+    const rec = st || { at: Date.now(), hashes: {}, sab: [], disk: low.name };
+    let n = 0;
+    const by = new Map();
+    for (const { s, x } of await allTorrents()) if (x.progress < 1 && ACTIVE_DL.test(x.state || '')) { if (!by.has(s)) by.set(s, []); by.get(s).push(x.hash); }
+    for (const [s, hs] of by) { try { await torrentsDo(s, 'pause', hs); rec.hashes[s.id] = [...new Set([...(rec.hashes[s.id] || []), ...hs])]; n += hs.length; } catch (e) { console.log('[disk guard] could not pause', s.name + ':', e.message); } }
+    if (!st) for (const s of db.services.filter(x => x.type === 'sabnzbd')) { try { await sabGet(s, 'mode=pause'); rec.sab.push(s.id); } catch {} }
+    if (!st || n) {
+      db.diskPaused = rec; save();
+      if (!st) {
+        const msg = `${low.name} has ${(low.free / 1e9).toFixed(1)} GB free (the limit is ${cfg.minGB} GB). Downloads are paused until there is room again.`;
+        feed('@admins', 'bad', 'Disk nearly full: downloads paused', msg, 'downloads'); audit('system', 'Disk guard paused downloads', msg);
+      }
+    }
+  } else if (st && disks.every(d => d.free >= min + 5e9)) await resume('There is room on the disk again.');
+  return { disks, paused: !!db.diskPaused };
+}
+
+// ---------- Recyclarr: Sonarr's and Radarr's quality settings kept to the TRaSH Guides' recommendations (sizes per
+// quality, a quality profile with its custom formats and scores). Downloaded the first time it is switched on, then
+// run once a day. Settings → Download rules → Recyclarr.
+const RECY_DEF = { on: false, sonarr: 'web-1080p', radarr: 'hd-bluray-web' };
+const RECY_PROFILES = {
+  sonarr: { 'web-1080p': ['72dae194fc92bf828f32cde7744e51a1'] },
+  radarr: { 'hd-bluray-web': ['d1d67249d3890e49bc12e275d989a7e9'], 'uhd-bluray-web': ['64fb5f9858489bdac2af690e27c8f42f'], both: ['d1d67249d3890e49bc12e275d989a7e9', '64fb5f9858489bdac2af690e27c8f42f'] },
+};
+const recyCfg = () => ({ ...RECY_DEF, ...(db.settings.recyclarr || {}) });
+const RECY_DIR = path.join(DATA, 'recyclarr'), RECY_BIN = path.join(RECY_DIR, 'bin', 'recyclarr');
+let recyRun = null;
+async function recyInstall(force) {
+  const vf = path.join(RECY_DIR, 'bin', 'INSTALLED');
+  let at = 0; try { at = +fs.readFileSync(vf, 'utf8') || 0; } catch {}
+  if (!force && fs.existsSync(RECY_BIN) && Date.now() - at < 7 * 86400e3) return;
+  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
+  const r = await fetch(`https://github.com/recyclarr/recyclarr/releases/latest/download/recyclarr-linux-${arch}.tar.xz`, { signal: AbortSignal.timeout(300000) }).catch(e => { throw new Error('could not reach GitHub to download Recyclarr (' + e.message + ')'); });
+  if (!r.ok) { if (fs.existsSync(RECY_BIN)) return; throw new Error('GitHub answered ' + r.status + ' for the Recyclarr download'); }
+  const tmp = path.join(RECY_DIR, '.dl'); fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'r.tar.xz'), Buffer.from(await r.arrayBuffer()));
+  await new Promise((ok, bad) => require('child_process').execFile('tar', ['-xJf', path.join(tmp, 'r.tar.xz'), '-C', tmp], e => e ? bad(new Error('could not unpack Recyclarr: ' + e.message)) : ok()));
+  fs.rmSync(path.join(tmp, 'r.tar.xz'));
+  if (!fs.existsSync(path.join(tmp, 'recyclarr'))) throw new Error('the Recyclarr download is laid out differently than expected');
+  fs.rmSync(path.join(RECY_DIR, 'bin'), { recursive: true, force: true }); fs.renameSync(tmp, path.join(RECY_DIR, 'bin'));
+  fs.writeFileSync(vf, String(Date.now()));
+}
+function recyYaml(cfg) {
+  const q = v => JSON.stringify(String(v || ''));
+  const block = (type, list) => list.length ? `${type}:\n` + list.map(s => {
+    const ids = RECY_PROFILES[type][cfg[type]] || Object.values(RECY_PROFILES[type])[0];
+    return `  ${('s' + s.id).replace(/[^a-zA-Z0-9_]/g, '_')}:\n    base_url: ${q(String(s.url).replace(/\/+$/, ''))}\n    api_key: ${q(s.apiKey)}\n    delete_old_custom_formats: true\n    quality_definition:\n      type: ${type === 'sonarr' ? 'series' : 'movie'}\n    quality_profiles:\n` +
+      ids.map(id => `      - trash_id: ${id}\n        reset_unmatched_scores:\n          enabled: true\n`).join('');
+  }).join('') : '';
+  const pick = t => db.services.filter(s => s.type === t && s.url && s.apiKey);
+  return '# Written by GoatMediaStackarr (Settings → Download rules → Recyclarr); changes here are replaced.\n' + block('sonarr', pick('sonarr')) + block('radarr', pick('radarr'));
+}
+function recySync(by) {
+  if (recyRun) return recyRun;
+  recyRun = (async () => {
+    const cfg = recyCfg(), at = Date.now();
+    let out = '', ok = false;
+    try {
+      const yml = recyYaml(cfg);
+      if (!/^(sonarr|radarr):/m.test(yml)) throw new Error('There is no Sonarr or Radarr with an API key under Settings → Apps.');
+      fs.mkdirSync(path.join(RECY_DIR, 'config'), { recursive: true });
+      await recyInstall(false);
+      fs.writeFileSync(path.join(RECY_DIR, 'config', 'recyclarr.yml'), yml, { mode: 0o600 });
+      if (!db.settings.recyKey) { db.settings.recyKey = require('crypto').randomBytes(24).toString('hex'); save(); }
+      const env = { ...process.env, NO_COLOR: '1', RECYCLARR_CONFIG_DIR: path.join(RECY_DIR, 'config'), RECYCLARR_API_KEY: db.settings.recyKey, DOTNET_gcServer: '0' };
+      out = await new Promise(res => require('child_process').execFile(RECY_BIN, ['sync'], { env, cwd: RECY_DIR, timeout: 15 * 60000, maxBuffer: 8 * 1024 * 1024 }, (e, so, se) => {
+        ok = !e; res(String(so || '') + String(se || '') + (e && !so && !se ? e.message : ''));
+      }));
+    } catch (e) { out = e.message; }
+    db.recyLast = { at, ok, by: by || 'schedule', out: out.replace(/\u001b\[[0-9;]*m/g, '').slice(-6000) }; save();
+    audit(by || 'system', 'Recyclarr sync', ok ? 'done' : 'failed');
+    if (!ok) feed('@admins', 'warn', 'Recyclarr could not update the quality settings', out.split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300), 'settings/rules');
+    return db.recyLast;
+  })().finally(() => { recyRun = null; });
+  return recyRun;
+}
+
+
 async function seedCheck(dry) {
   const cfg = seedCfg(), items = await seedItems(cfg), busy = await stillImporting(), now = Date.now();
   // "Done seeding": the tracker's goal is met, or (when chosen) the download app has stopped seeding it by its own limit.
@@ -3009,6 +3178,9 @@ async function monitor() {
     }));
     if (Date.now() - (mon.healT || 0) >= HEAL_MS) { mon.healT = Date.now(); await safe(heal); }
     if (pubStopCfg().on) await safe(pubStop);
+    if (stuckCfg().on || stuckSeen.size) await safe(stuckCheck);
+    if (diskCfg().on || db.diskPaused) await safe(diskGuard);
+    if (recyCfg().on && !recyRun && Date.now() - ((db.recyLast || {}).at || 0) > 86400e3) recySync('schedule');
     if (seedCfg().on && Date.now() - (mon.seedT || 0) >= SEED_MS) { mon.seedT = Date.now(); await safe(() => seedCheck(false)); }
     for (const s of db.services.filter(x => x.type === 'unraid')) await safe(async () => {
       const k = (await gql(s, '{ array { capacity { kilobytes { used total } } } }')).array.capacity.kilobytes, pct = +k.used / +k.total * 100, lim = a.diskPct || 90;
@@ -6453,6 +6625,27 @@ const goatServer = http.createServer(async (req, res) => {
         risk: l.filter(x => x.risk).sort((a, b) => (b.stopped - a.stopped) || (a.seedSecs - b.seedSecs)).slice(0, 300).map(x => ({ sid: x.sid, app: x.app, hash: x.hash, name: x.name, host: x.host, need: x.need, stopped: x.stopped, state: x.state, ratio: x.ratio, seedSecs: Math.round(x.seedSecs) })),
         rules: cfg.rules.length > 0 || !!cfg.other });
     }
+    // Download rules: stuck downloads, the disk guard, Recyclarr (admins).
+    if (p === '/api/dlrules' && m === 'GET') {
+      if (adminOnly()) return;
+      return send(res, 200, { stuck: stuckCfg(), stuckLog: (db.stuckLog || []).slice(0, 20), disk: diskCfg(), disks: diskFree(), diskPaused: db.diskPaused ? { at: db.diskPaused.at, disk: db.diskPaused.disk } : null,
+        recyclarr: recyCfg(), recyLast: db.recyLast || null, recyRunning: !!recyRun, recyApps: db.services.filter(s => (s.type === 'sonarr' || s.type === 'radarr') && s.apiKey).map(s => s.name) });
+    }
+    if (p === '/api/dlrules' && m === 'PUT') {
+      if (adminOnly()) return;
+      const b = await readBody(req), n = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d));
+      if (b.stuck) { const c = stuckCfg(); db.settings.stuck = { on: !!b.stuck.on, hours: n(b.stuck.hours, 1, 168, c.hours), meta: b.stuck.meta !== false, stalled: b.stuck.stalled !== false, onlyArr: b.stuck.onlyArr !== false, block: !!b.stuck.block, search: !!b.stuck.search }; }
+      if (b.disk) { const c = diskCfg(); db.settings.diskGuard = { on: !!b.disk.on, minGB: n(b.disk.minGB, 1, 10000, c.minGB) }; }
+      if (b.recyclarr) {
+        const c = recyCfg(), was = c.on;
+        db.settings.recyclarr = { on: !!b.recyclarr.on, sonarr: RECY_PROFILES.sonarr[b.recyclarr.sonarr] ? b.recyclarr.sonarr : c.sonarr, radarr: RECY_PROFILES.radarr[b.recyclarr.radarr] ? b.recyclarr.radarr : c.radarr };
+        if (db.settings.recyclarr.on && !was) recySync(me.name);
+      }
+      save(); audit(me.name, 'Changed the download rules', Object.keys(b).join(', '));
+      if (b.disk) diskGuard().catch(() => {});
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/dlrules/recyclarr' && m === 'POST') { if (adminOnly()) return; recySync(me.name); return send(res, 202, { running: true }); }
     if (p === '/api/pubstop' && m === 'GET') { if (adminOnly()) return; return send(res, 200, { ...pubStopCfg(), log: (db.pubLog || []).slice(0, 20) }); }
     if (p === '/api/pubstop' && m === 'PUT') {
       if (adminOnly()) return;

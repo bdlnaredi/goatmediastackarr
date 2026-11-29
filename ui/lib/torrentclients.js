@@ -107,7 +107,7 @@ function rutorrent(s) {
   }
   const label = v => { try { return decodeURIComponent(String(v || '')); } catch { return String(v || ''); } };
   const F = ['d.hash=', 'd.name=', 'd.size_bytes=', 'd.completed_bytes=', 'd.down.rate=', 'd.up.rate=', 'd.ratio=', 'd.state=', 'd.is_active=', 'd.complete=',
-    'd.custom1=', 'd.directory=', 'd.peers_complete=', 'd.peers_accounted=', 'd.message=', 'd.hashing=', 'd.left_bytes=', 'd.custom=addtime', 'd.priority=', 'd.free_diskspace='];
+    'd.custom1=', 'd.directory=', 'd.peers_complete=', 'd.peers_accounted=', 'd.message=', 'd.hashing=', 'd.left_bytes=', 'd.custom=addtime', 'd.priority=', 'd.free_diskspace=', 'd.is_private='];
   const stateOf = x => {
     if (+x.hashing > 0) return 'checkingDL';
     const done = +x.complete === 1;
@@ -119,7 +119,7 @@ function rutorrent(s) {
   async function rows() {
     const raw = await multi('main', F);
     return (raw || []).map(r => ({ hash: String(r[0]).toLowerCase(), name: r[1], size: +r[2], done: +r[3], down: +r[4], up: +r[5], ratio: +r[6] / 1000, state: r[7], active: r[8], complete: r[9],
-      label: label(r[10]), dir: r[11], seeds: +r[12], peers: +r[13], message: r[14], hashing: r[15], left: +r[16], added: +r[17] || 0, prio: +r[18], free: +r[19] }));
+      label: label(r[10]), dir: r[11], seeds: +r[12], peers: +r[13], message: r[14], hashing: r[15], left: +r[16], added: +r[17] || 0, prio: +r[18], free: +r[19], priv: r[20] === undefined ? null : +r[20] === 1 }));
   }
   const H = h => String(h).toUpperCase();
   return {
@@ -133,7 +133,7 @@ function rutorrent(s) {
       const [l, dl, ul] = await Promise.all([rows(), call('throttle.global_down.rate').catch(() => 0), call('throttle.global_up.rate').catch(() => 0)]);
       return { dl: +dl || 0, ul: +ul || 0, alt: false, torrents: l.map(x => ({ hash: x.hash, name: x.name, state: stateOf(x), progress: x.size ? x.done / x.size : 0,
         dlspeed: x.down, upspeed: x.up, size: x.size, added: x.added, eta: x.down > 0 ? Math.round(x.left / x.down) : 8640000, ratio: x.ratio, seeds: x.seeds, peers: x.peers,
-        category: x.label, tags: '', path: x.dir, prio: x.prio })) };
+        category: x.label, tags: '', path: x.dir, prio: x.prio, private: x.priv })) };
     },
     async act(action, hashes, o = {}) {
       const all = hashes === 'all' ? (await rows()).map(x => x.hash) : hashes;
@@ -221,7 +221,7 @@ function deluge(s) {
   }
   // Deluge 2 has plural names for these; Deluge 1.3 only the old ones.
   const either = async (a, b, ...p) => { try { return await call(a, ...p); } catch (e) { if (!/unknown method|has no attribute|not found/i.test(e.message)) throw e; return call(b, ...p); } };
-  const FIELDS = ['name', 'state', 'progress', 'download_payload_rate', 'upload_payload_rate', 'total_wanted', 'time_added', 'eta', 'ratio', 'num_seeds', 'num_peers', 'label', 'save_path', 'queue', 'message'];
+  const FIELDS = ['name', 'state', 'progress', 'download_payload_rate', 'upload_payload_rate', 'total_wanted', 'time_added', 'eta', 'ratio', 'num_seeds', 'num_peers', 'label', 'save_path', 'queue', 'message', 'private'];
   const stateOf = x => {
     const st = String(x.state || ''), done = +x.progress >= 100;
     if (st === 'Downloading') return +x.download_payload_rate > 0 ? 'downloading' : 'stalledDL';
@@ -250,7 +250,7 @@ function deluge(s) {
       const u = await ui(), st = u.stats || {};
       return { dl: +st.download_rate || 0, ul: +st.upload_rate || 0, alt: false, torrents: Object.entries(u.torrents || {}).map(([hash, x]) => ({ hash, name: x.name, state: stateOf(x),
         progress: (+x.progress || 0) / 100, dlspeed: +x.download_payload_rate || 0, upspeed: +x.upload_payload_rate || 0, size: +x.total_wanted || 0, added: Math.round(+x.time_added || 0),
-        eta: +x.eta > 0 ? Math.round(+x.eta) : 8640000, ratio: +x.ratio > 0 ? +x.ratio : 0, seeds: +x.num_seeds || 0, peers: +x.num_peers || 0, category: x.label || '', tags: '', path: x.save_path, prio: +x.queue })) };
+        eta: +x.eta > 0 ? Math.round(+x.eta) : 8640000, ratio: +x.ratio > 0 ? +x.ratio : 0, seeds: +x.num_seeds || 0, peers: +x.num_peers || 0, category: x.label || '', tags: '', path: x.save_path, prio: +x.queue, private: typeof x.private === 'boolean' ? x.private : null })) };
     },
     async act(action, hashes, o = {}) {
       const ids = hashes === 'all' ? Object.keys((await ui()).torrents || {}) : hashes;

@@ -261,7 +261,16 @@ On the Downloads page, open a download (or tick several, then **Remove** in the 
 Tick one box, then Shift-click another to select every download in between. Each part can be turned on or off, with the boxes ticked to start with, in Settings → **Download rules** → *Removing downloads*.
 
 **Can torrents from public trackers stop by themselves once they've finished?**
-Yes: Settings → **Download rules** → *Stop public torrents when done*. Tick it and choose the categories (none ticked means every category). A torrent from a public tracker is stopped as soon as it finishes downloading, and torrents from private trackers keep seeding. Sonarr and Radarr still import a stopped torrent as usual. qBittorrent tells which torrents are private. Anything it can't tell about is left alone. To keep one seeding, start it again by hand (it isn't stopped twice), or give it the tag `keep-seeding`.
+Yes: Settings → **Download rules** → *Stop public torrents when done* (qBittorrent, ruTorrent and Deluge). Tick it and choose the categories (none ticked means every category). A torrent from a public tracker is stopped as soon as it finishes downloading, and torrents from private trackers keep seeding. Sonarr and Radarr still import a stopped torrent as usual. qBittorrent tells which torrents are private. Anything it can't tell about is left alone. To keep one seeding, start it again by hand (it isn't stopped twice), or give it the tag `keep-seeding`.
+
+**A download is stuck at 0% or on "downloading metadata". Can that be cleaned up by itself?**
+Yes: Settings → **Download rules** → *Stuck downloads*. Switch it on and choose after how many hours without progress (6 by default). A stuck download is removed, its release blocklisted, and Sonarr or Radarr search for another. By default only downloads Sonarr, Radarr or Lidarr asked for are touched, never the ones you added yourself.
+
+**Can downloads pause when the disk is nearly full?**
+Yes: Settings → **Download rules** → *Disk guard*. Choose how many GB must stay free (20 by default). When the downloads or media disk has less than that, every download pauses (torrents and SABnzbd). They carry on by themselves once there is 5 GB more than the limit free, and you get a notice each time.
+
+**What is Recyclarr, and should I switch it on?**
+Recyclarr sets up Sonarr and Radarr the way the TRaSH Guides recommend: the right file sizes for each quality, and a quality profile (WEB-1080p for shows, HD Bluray + WEB for movies, or 4K) that prefers good releases and avoids bad ones. Switch it on in Settings → **Download rules** → *Recyclarr*. It's downloaded the first time and then runs once a day. Your own profiles are left alone, so choose the new profile for a show or movie (or as the default when adding) in Sonarr or Radarr. If it fails, *What it said* shows why.
 
 **Can finished downloads be removed by themselves?**
 Yes, once Sonarr or Radarr has imported them and they're done seeding: Settings → **Download rules** → *Remove after the tracker's seeding goal*. Give private trackers their ratio or days. For the rest, tick *Also when the download app has finished seeding it*, which uses qBittorrent's own share limits. Nothing is removed while it's still waiting to be imported.

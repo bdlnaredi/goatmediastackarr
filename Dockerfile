@@ -168,7 +168,7 @@ RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https
 RUN chmod +x /usr/local/bin/fetch-release && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      ca-certificates curl jq gnupg tzdata xz-utils \
+      ca-certificates curl jq gnupg tzdata xz-utils git \
       iproute2 iptables wireguard-tools openvpn natpmpc procps \
       libicu74 libsqlite3-0 sqlite3 mediainfo \
       python3 python3-venv libxml2 libxslt1.1 \
