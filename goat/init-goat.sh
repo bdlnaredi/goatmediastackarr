@@ -7,6 +7,9 @@ echo "[goat] GoatMediaStackarr $(cat /opt/goat/VERSION 2>/dev/null) starting as 
 # Which apps run: the template's switch per app (GOAT_APP_SONARR=true…) with the older Apps to run list
 # (GOAT_ENGINES). Worked out once here and handed to every app and script that starts after this.
 if GOAT_ENGINES="$(/usr/local/bin/node /opt/goat/bin/engines.js enabled)"; then
+  # No app at all (demo mode, or every switch off): "none", since an empty value would count as not set at all, and
+  # every app's start script would stop on it and be started again every few seconds.
+  [ -n "$GOAT_ENGINES" ] || GOAT_ENGINES=none
   export GOAT_ENGINES
   [ -d /run/s6/container_environment ] && printf '%s' "$GOAT_ENGINES" > /run/s6/container_environment/GOAT_ENGINES
   echo "[goat] Apps to run: ${GOAT_ENGINES//,/, }"
