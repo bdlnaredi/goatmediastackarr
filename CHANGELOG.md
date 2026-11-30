@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.42.4 — 2026-11-30
+
 ## v1.0.42.3 — 2026-11-29
 
 - **New download rules, each with its own on/off switch** (Settings → Download rules; all off until you switch them on):
