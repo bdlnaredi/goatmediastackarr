@@ -303,7 +303,7 @@ jobs:
           ok=""; for i in $(seq 1 60); do curl -fsS http://127.0.0.1:2899/api/health >/dev/null 2>&1 && { ok=1; break; }; sleep 3; done
           [ -n "$ok" ] || { echo "::error::Demo mode's web page did not start"; docker logs goatdemo 2>&1 | tail -30; exit 1; }
           curl -fsS -c /tmp/demo.c -H 'Content-Type: application/json' -d '{"name":"demo","password":"demo-mediahub"}' http://127.0.0.1:2899/api/login >/dev/null || { echo "::error::Could not sign in as demo"; exit 1; }
-          n=$(curl -fsS -b /tmp/demo.c http://127.0.0.1:2899/api/services | jq '(.services // .) | length')
+          n=$(curl -fsS -b /tmp/demo.c http://127.0.0.1:2899/api/services | jq 'if type == "array" then length else (.services | length) end')
           [ "$n" -gt 3 ] || { echo "::error::Demo mode has no made-up apps ($n)"; exit 1; }
           sleep 10
           if docker exec goatdemo sh -c 'ps -eo args | grep -iE "Sonarr|Radarr|Jellyfin|qbittorrent-nox" | grep -v grep'; then echo "::error::Apps are running in demo mode"; exit 1; fi
