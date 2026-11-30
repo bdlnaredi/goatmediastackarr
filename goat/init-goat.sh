@@ -11,6 +11,12 @@ if GOAT_ENGINES="$(/usr/local/bin/node /opt/goat/bin/engines.js enabled)"; then
   [ -d /run/s6/container_environment ] && printf '%s' "$GOAT_ENGINES" > /run/s6/container_environment/GOAT_ENGINES
   echo "[goat] Apps to run: ${GOAT_ENGINES//,/, }"
 fi
+# Demo mode: no apps, only the web page with made-up data, to look around before setting anything up.
+case "${DEMO:-}" in
+  [Tt]rue|[Yy]es|[Oo]n|1)
+    echo "[goat] DEMO MODE: only the web page runs, with made-up shows, movies and downloads. Sign in as demo / demo-mediahub."
+    export GOAT_FILEBROWSER=false; [ -d /run/s6/container_environment ] && printf false > /run/s6/container_environment/GOAT_FILEBROWSER ;;
+esac
 case "${GOAT_APP_FILEBROWSER:-}" in
   [Ff]alse|[Nn]o|[Oo]ff|0) export GOAT_FILEBROWSER=false; [ -d /run/s6/container_environment ] && printf false > /run/s6/container_environment/GOAT_FILEBROWSER ;;
 esac

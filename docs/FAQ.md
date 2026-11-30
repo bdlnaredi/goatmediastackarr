@@ -8,6 +8,9 @@ Answers to the questions that come up while installing GoatMediaStackarr, settin
 
 ## Install and first start
 
+**Can I try it before installing?**
+Yes, in demo mode: only the web page runs, with made-up shows, movies and downloads, and nothing is installed or downloaded. On a computer with Docker run `docker run --rm -p 2806:2806 -e DEMO=true ghcr.io/bdlnaredi/goatmediastackarr:latest`, open http://localhost:2806 and sign in as **demo** / **demo-mediahub**. Ctrl+C stops it and nothing is kept.
+
 **How do I install it on Unraid?**
 Add the container from the template in [`unraid/goatmediastackarr.xml`](../unraid/goatmediastackarr.xml). Set **App data** (on a cache drive or SSD), **Media** and **Downloads**, switch on the apps you want (the **App:** fields), and press **Apply**. Then open `http://YOUR-SERVER:2806` and make your admin account. The [README](../README.md#install-on-unraid) has the full list.
 

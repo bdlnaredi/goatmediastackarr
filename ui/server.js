@@ -11,7 +11,7 @@ fs.mkdirSync(DATA, { recursive: true });
 const tclients = require('./lib/torrentclients');
 const totp = require('./lib/totp'), channels = require('./lib/channels'), AL = require('./lib/alerts'), LP = require('./lib/langpref'), BOTS = require('./lib/bots'), CLOUD = require('./lib/cloud'), listsLib = require('./lib/lists');
 CLOUD.setConfDir(DATA);
-const PORT = +process.env.PORT || 5080, DEMO = /^(1|true|yes)$/i.test(process.env.DEMO || ''), DAY = 864e5;
+const PORT = +process.env.PORT || 5080, DEMO = /^(1|true|yes|on)$/i.test(String(process.env.DEMO || '').trim()), DAY = 864e5;
 // A day as 2026-11-01, in the server's own time zone.
 const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const demo = DEMO ? require('./lib/demo').create({ streams: 2 }) : null;

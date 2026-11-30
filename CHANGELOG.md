@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Try it before installing:** `docker run --rm -p 2806:2806 -e DEMO=true ghcr.io/bdlnaredi/goatmediastackarr` starts only the web page with made-up data (sign in as demo / demo-mediahub). No apps run and nothing is kept. See *Try it first* in the README.
+
 ## v1.0.42.4 — 2026-11-30
 
 ## v1.0.42.3 — 2026-11-29

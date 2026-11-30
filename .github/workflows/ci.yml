@@ -296,6 +296,20 @@ jobs:
           ok=""; for i in $(seq 1 60); do docker exec goat curl -fsS -H "X-Api-Key: $key" http://127.0.0.1:8989/engines/sonarr/api/v3/system/status >/dev/null 2>&1 && { ok=1; break; }; sleep 3; done
           [ -n "$ok" ] || { echo "::error::Sonarr did not come back after the restore"; exit 1; }
           echo "::notice::Stack backup $(echo "$l" | jq -r --arg n "$name" '.files[] | select(.name == $n) | .size' | numfmt --to=iec) with $(wc -l < /tmp/sb.txt) files; Sonarr put back and answering"
+      - name: Demo mode (the README's "Try it first")
+        run: |
+          # Only the web page, with made-up data, and no apps: the one command people can run before installing.
+          docker run -d --name goatdemo -p 2899:2806 -e DEMO=true goat:ci
+          ok=""; for i in $(seq 1 60); do curl -fsS http://127.0.0.1:2899/api/health >/dev/null 2>&1 && { ok=1; break; }; sleep 3; done
+          [ -n "$ok" ] || { echo "::error::Demo mode's web page did not start"; docker logs goatdemo 2>&1 | tail -30; exit 1; }
+          curl -fsS -c /tmp/demo.c -H 'Content-Type: application/json' -d '{"name":"demo","password":"demo-mediahub"}' http://127.0.0.1:2899/api/login >/dev/null || { echo "::error::Could not sign in as demo"; exit 1; }
+          n=$(curl -fsS -b /tmp/demo.c http://127.0.0.1:2899/api/services | jq '(.services // .) | length')
+          [ "$n" -gt 3 ] || { echo "::error::Demo mode has no made-up apps ($n)"; exit 1; }
+          sleep 10
+          if docker exec goatdemo sh -c 'ps -eo args | grep -iE "Sonarr|Radarr|Jellyfin|qbittorrent-nox" | grep -v grep'; then echo "::error::Apps are running in demo mode"; exit 1; fi
+          docker logs goatdemo 2>&1 | grep -q 'DEMO MODE' || { echo "::error::No demo notice in the log"; exit 1; }
+          echo "::notice::Demo mode: the web page with $n made-up apps, and no real apps running"
+          docker rm -f goatdemo >/dev/null
       - name: FlareSolverr works for real
         if: matrix.arch == 'amd64'
         run: |

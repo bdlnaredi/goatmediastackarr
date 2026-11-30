@@ -65,7 +65,10 @@ const list = (v, def) => String(v == null || v === '' ? def : v).split(',').map(
 const switchName = key => 'GOAT_APP_' + key.toUpperCase().replace(/[^A-Z0-9]/g, '_');
 const switchOf = (env, key) => { const v = String(env[switchName(key)] ?? '').trim().toLowerCase(); return /^(true|yes|on|1)$/.test(v) ? true : /^(false|no|off|0)$/.test(v) ? false : null; };
 const ownList = (env = process.env) => { const l = list(env.GOAT_ENGINES, ''); return l.length > 0 && l.slice().sort().join() !== list(DEFAULT_ENGINES).sort().join(); };
+// Demo mode (DEMO=true): only GoatMediaStackarr's own web page runs, with made-up shows, movies and downloads.
+const demo = (env = process.env) => /^(1|true|yes|on)$/i.test(String(env.DEMO || '').trim());
 const enabled = (env = process.env) => {
+  if (demo(env)) return [];
   const base = list(env.GOAT_ENGINES, DEFAULT_ENGINES);
   if (ownList(env)) return Object.keys(ENGINES).filter(k => base.includes(k));
   return Object.keys(ENGINES).filter(k => { const s = switchOf(env, k); return s === null ? base.includes(k) : s; });
@@ -100,7 +103,7 @@ const seerrServer = (env = process.env, on = enabled(env)) => {
 const PLEX_PREFS = () => `${CONFIG}/plex/Library/Application Support/Plex Media Server/Preferences.xml`;
 const url = key => `http://127.0.0.1:${ENGINES[key].port}${ENGINES[key].base}`;
 
-module.exports = { CONFIG, MEDIA, DOWNLOADS, ENGINES, DIRS, DEFAULT_ENGINES, DEFAULT_VPN_APPS, enabled, switchName, switchOf, ownList, vpnApps, url, list, seerrServer, externalPlex, PLEX_PREFS };
+module.exports = { demo, CONFIG, MEDIA, DOWNLOADS, ENGINES, DIRS, DEFAULT_ENGINES, DEFAULT_VPN_APPS, enabled, switchName, switchOf, ownList, vpnApps, url, list, seerrServer, externalPlex, PLEX_PREFS };
 
 // `node engines.js enabled`: the apps that run, comma-separated, for the start-up script (init-goat.sh).
 if (require.main === module && process.argv[2] === 'enabled') {

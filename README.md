@@ -71,6 +71,16 @@ Each one has its own **App:** switch in the Unraid template (Yes/No); see [Switc
 
 ---
 
+## Try it first (demo)
+
+Look around before installing anything: demo mode starts only GoatMediaStackarr's web page, filled with made-up shows, movies, downloads and people. No apps run, nothing is downloaded and nothing touches your files. On any computer with Docker (Docker Desktop on Windows or Mac, or an Unraid terminal):
+
+```bash
+docker run --rm -p 2806:2806 -e DEMO=true ghcr.io/bdlnaredi/goatmediastackarr:latest
+```
+
+Then open http://localhost:2806 (on Unraid: `http://<server-ip>:2806`) and sign in as **demo**, password **demo-mediahub**. Press Ctrl+C to stop it; everything is gone when it stops. (Already using port 2806? Use `-p 2900:2806` and open port 2900 instead.)
+
 ## Install on Unraid
 
 Five steps, about ten minutes, most of it waiting.

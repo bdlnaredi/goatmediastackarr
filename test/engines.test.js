@@ -32,3 +32,10 @@ test('the Unraid template has a switch for every app, named the way the image re
   }
   assert.match(xml, /Target="GOAT_ENGINES" Default=""/, 'the old list is empty for new installs, so the switches decide');
 });
+
+test('demo mode runs no apps, whatever the switches say', () => {
+  const e = require('../goat/engines.js');
+  assert.deepEqual(e.enabled({ DEMO: 'true', GOAT_APP_SONARR: 'true', GOAT_ENGINES: 'sonarr,radarr' }), []);
+  assert.ok(e.enabled({ DEMO: 'false' }).length > 0);
+});
+
