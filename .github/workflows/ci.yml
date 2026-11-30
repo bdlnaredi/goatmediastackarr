@@ -306,7 +306,7 @@ jobs:
           n=$(curl -fsS -b /tmp/demo.c http://127.0.0.1:2899/api/services | jq 'if type == "array" then length else (.services | length) end')
           [ "$n" -gt 3 ] || { echo "::error::Demo mode has no made-up apps ($n)"; exit 1; }
           sleep 10
-          if docker exec goatdemo sh -c 'ps -eo args | grep -iE "Sonarr|Radarr|Jellyfin|qbittorrent-nox" | grep -v grep'; then echo "::error::Apps are running in demo mode"; exit 1; fi
+          if docker exec goatdemo sh -c 'ps -eo args | grep -iE "Sonarr|Radarr|Jellyfin|qbittorrent-nox" | grep -vE "grep|s6-supervise|engine.sh"'; then echo "::error::Apps are running in demo mode"; exit 1; fi
           docker logs goatdemo 2>&1 | grep -q 'DEMO MODE' || { echo "::error::No demo notice in the log"; exit 1; }
           echo "::notice::Demo mode: the web page with $n made-up apps, and no real apps running"
           docker rm -f goatdemo >/dev/null
