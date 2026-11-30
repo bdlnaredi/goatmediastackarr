@@ -130,7 +130,7 @@ test('Google Drive in one tap: Google sends you back (through the forwarding pag
     assert.match((await ret({ state, code: 'good' })).text, /already used/, 'a state works once');
     // Without the app's ID in the image, connecting Google Drive is the pasted address, as before.
   } finally { await s.stop(); google.close(); }
-  const s2 = await boot({ RCLONE_BIN: FAKE, CLOUD_AUTH_PORT: '53792' }), b = client(s2.base); await setup(b);
+  const s2 = await boot({ RCLONE_BIN: FAKE, CLOUD_AUTH_PORT: String(await free()) }), b = client(s2.base); await setup(b);
   try {
     assert.equal((await b.get('/api/cloud')).data.oneTap, false);
     const st = (await b.post('/api/cloud/connect', { type: 'drive', step: 'start', back: 'http://192.168.1.5:2806' })).data;
