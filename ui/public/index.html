@@ -1587,7 +1587,7 @@ const PERMS=[['add','Add downloads and things to the library'],['control','Pause
 const presetOf=u=>{if(!u.perms)return 'std';const v=PERMS.map(([k])=>u.perms[k]!==false);return v.every(Boolean)?'std':v.every(x=>!x)?'view':'custom'};
 
 async function stRules(){
-  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
+  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
   $('#m').innerHTML=skel(3);
   let sch,rules,meta;
   try{[sch,rules,meta]=await Promise.all([api(`/api/qb/${s.id}/schedule`),api('/api/seedrules'),api(`/api/qb/${s.id}/meta`)])}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
@@ -1616,7 +1616,7 @@ async function stRules(){
   $('#rl3').onclick=e=>{const d=e.target.closest('[data-d]');if(d)d.closest('[data-rr]').remove()};
   $('#sr3').onclick=async()=>{const list=[...document.querySelectorAll('[data-rr]')].map(r=>({sid:s.id,category:r.querySelector('[data-c]').value,ratio:r.querySelector('[data-r]').value,minutes:r.querySelector('[data-m]').value}));
     try{await api('/api/seedrules','PUT',{rules:list});toast('Rules saved. They apply within a minute.','ok')}catch(x){toast(x.message,'bad')}};
-  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
+  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.
 // Preferred audio languages: the order to prefer them in, set up in Radarr and Sonarr, and marked in interactive search.
@@ -1729,6 +1729,45 @@ async function importPanel(){
     const k=e.target.closest('[data-iskip]'),all=e.target.closest('#iskipall');if(!k&&!all)return;
     if(all&&!confirm("Take every download that waits to be imported off the list? They stay in Downloads; they just won't be imported."))return;
     (k||all).disabled=true;try{const r=await api('/api/import/skip','POST',k?{hash:k.dataset.iskip}:{all:true});toast(r.skipped===1?'Taken off the list':r.skipped+' taken off the list','ok');importPanel()}catch(x){toast(x.message,'bad');(k||all).disabled=false}};
+}
+// Settings → Download rules → Space saver: big video files re-encoded to H.265 at night (on/off, when, which files).
+async function saverPanel(){
+  const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
+  let d;const load=async()=>{try{d=await api('/api/saver');return true}catch(x){box.innerHTML=`<div class="err">${esc(x.message)}</div>`;return false}};
+  if(!await load())return;
+  const gb=b=>(b/1e9).toFixed(b<1e10?1:0)+' GB',hr=h=>String(h).padStart(2,'0')+':00';
+  const HW={auto:'Automatic',cpu:'The processor (slow, any computer)',vaapi:'Intel or AMD graphics (/dev/dri)',nvenc:'NVIDIA graphics'};
+  const draw=()=>{const c=d.cfg,R=d.running;
+    box.innerHTML=`<h3 style="margin-top:0">${T('Space saver')}</h3>
+    <p class="mute" style="margin-top:0">${T('Big video files are re-encoded to H.265 at night, which takes about half the space for the same picture. One file at a time, at the lowest priority. The new file must be as long, keep every audio track and subtitle, and be smaller, before it takes the old one’s place; the old one goes to the recycle bin. HDR and Dolby Vision files, and files already in H.265 or AV1, are left as they are.')}</p>
+    <label class="chk" style="display:flex;gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="svOn" ${c.on?'checked':''}><b style="font-weight:600">${T('Make big files smaller at night')}</b></label>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span>${T('From')}</span><select id="svS">${[...Array(24).keys()].map(h=>`<option value="${h}" ${+c.start===h?'selected':''}>${hr(h)}</option>`).join('')}</select><span>${T('to')}</span><select id="svE">${[...Array(24).keys()].map(h=>`<option value="${h}" ${+c.end===h?'selected':''}>${hr(h)}</option>`).join('')}</select></div>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span>${T('Files of at least')}</span><input id="svMin" type="number" min="0.1" step="0.5" value="${c.minGB}" style="width:80px"><span>GB</span></div>
+    <div class="row" style="gap:12px;flex-wrap:wrap;margin:0 0 10px">
+      <label class="blk" style="margin:0">${T('Quality')}<select id="svQ">${[['smaller','Smaller files'],['balanced','Balanced (recommended)'],['best','Best picture']].map(([v,n])=>`<option value="${v}" ${c.quality===v?'selected':''}>${T(n)}</option>`).join('')}</select></label>
+      <label class="blk" style="margin:0">${T('Encode with')}<select id="svHw">${Object.entries(HW).map(([v,n])=>`<option value="${v}" ${c.hw===v?'selected':''}>${T(n)}</option>`).join('')}</select></label></div>
+    <div class="mute" style="font-size:13px;margin:-4px 0 10px">${T('Found here')}: ${esc(T(HW[d.hw]||d.hw))}${d.hw==='cpu'?' · '+T('a graphics card makes it 5–20 times faster (pass /dev/dri to the container)'):''}</div>
+    ${d.folders.length?`<div class="mute" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:4px 0 6px">${T('Folders')}</div><div class="row" style="flex-wrap:wrap;gap:6px 16px;margin-bottom:4px">${d.folders.map(f=>`<label class="chk" style="margin:0"><input type="checkbox" data-sf="${esc(f)}" ${(c.folders||[]).includes(f)?'checked':''}>${esc(f)}</label>`).join('')}</div><div class="mute" style="font-size:13px;margin-bottom:10px">${T('None ticked: every folder except music.')}</div>`:''}
+    <label class="chk" style="margin:0 0 12px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="svSeed" ${c.skipSeeding?'checked':''} style="margin-top:3px"><span>${T('Skip files still shared with a seeding torrent (hardlinks): shrinking those would use more space until the torrent is removed')}</span></label>
+    <div class="row"><button class="primary" id="svSave">${T('Save')}</button>${c.on?(R||d.force?`<button class="ghost" id="svPause">${T('Pause until tomorrow night')}</button>`:`<button class="ghost" id="svRun">${T('Run now')}</button>`):''}</div>
+    <div style="margin-top:16px;display:grid;gap:6px;font-size:14px">
+      <div>${T('Saved so far')}: <b>${gb(d.saved)}</b> ${T('in')} ${d.files} ${T(d.files===1?'file':'files')}</div>
+      ${c.on?`<div>${T('Waiting')}: <b>${d.waiting}</b> ${T(d.waiting===1?'file':'files')} (${gb(d.waitingSize)})${d.hold?' · '+T('paused until tomorrow night'):!d.night&&!d.force?' · '+T('starts at')+' '+hr(c.start):''}</div>`:''}
+      ${R?`<div><b>${esc(R.name)}</b> (${gb(R.size)}) · ${R.pct}%${R.speed?' · '+esc(R.speed):''} · ${esc(R.hw)}<div style="height:6px;border-radius:3px;background:var(--line);margin-top:4px;overflow:hidden"><div style="height:100%;width:${R.pct}%;background:var(--accent)"></div></div></div>`:''}
+    </div>
+    ${d.recent.length?`<h4 style="margin:16px 0 6px">${T('Made smaller')}</h4><div class="mute" style="font-size:13px">${d.recent.map(x=>`<div style="display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</span><span>${gb(x.before)} → <b>${gb(x.after)}</b></span><span>${esc(ago(x.at))}</span></div>`).join('')}</div>`:''}
+    ${d.skipped.length?`<details style="margin-top:12px"><summary class="mute" style="cursor:pointer;font-size:13px">${T('Left as they are')} (${d.skipped.length})</summary><div class="mute" style="font-size:13px">${d.skipped.map(x=>`<div style="padding:4px 0;border-top:1px solid var(--line)"><b>${esc(x.name)}</b>: ${esc(x.why)}</div>`).join('')}</div></details>`:''}`};
+  draw();
+  const v=id=>box.querySelector('#'+id);
+  box.onclick=async e=>{
+    try{
+      if(e.target.closest('#svSave')){d=await api('/api/saver','PUT',{on:v('svOn').checked,start:+v('svS').value,end:+v('svE').value,minGB:+v('svMin').value,quality:v('svQ').value,hw:v('svHw').value,skipSeeding:v('svSeed').checked,folders:[...box.querySelectorAll('[data-sf]:checked')].map(x=>x.dataset.sf)});toast(T('Saved'),'ok');draw()}
+      else if(e.target.closest('#svRun')){d=await api('/api/saver/run','POST',{});draw()}
+      else if(e.target.closest('#svPause')){d=await api('/api/saver/pause','POST',{});draw()}
+    }catch(x){toast(x.message,'bad')}
+  };
+  // While it works, the progress is looked at again every few seconds.
+  const tick=setInterval(async()=>{if(!document.contains(box)){clearInterval(tick);return}if(d.running||d.force){if(!box.contains(document.activeElement)||document.activeElement.tagName==='BUTTON'){await load();draw()}}},5000);
 }
 // Settings → Download rules: stuck downloads, the disk guard and Recyclarr, each with its own on/off switch.
 async function dlRulesPanel(){

@@ -4,9 +4,19 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Space saver** (Settings → Download rules, off until switched on; also in the Android app): big video files are re-encoded to H.265 at night, which takes about half the space for the same picture.
+  - **When:** one file at a time, at the lowest priority, between the hours you choose.
+  - **Which files:** those above a size you set, in the folders you choose (every folder except music by default).
+  - **Quality and speed:** Smaller files, Balanced or Best picture. It uses Intel/AMD or NVIDIA graphics when the container has them, and the processor otherwise.
+  - **Safety:** the new file must be as long, keep every audio and subtitle track, and be at least 15% smaller. Only then does it take the old file's place, and the old file goes to the recycle bin. Sonarr or Radarr is asked to rescan the title.
+  - **Left alone:** HDR and Dolby Vision files, files already in H.265 or AV1, and files still shared with a seeding torrent.
+  - **What you see:** how much space was saved, what's waiting, the file being worked on with its progress, and why files were left as they are. *Run now* and *Pause until tomorrow night* buttons; a notice each morning with what the night saved.
+
 - **Try it before installing:** `docker run --rm -p 2806:2806 -e DEMO=true ghcr.io/bdlnaredi/goatmediastackarr` starts only the web page with made-up data (sign in as demo / demo-mediahub). No apps run and nothing is kept. See *Try it first* in the README.
 
 ## v1.0.42.4 — 2026-11-30
+
+- The Android app's build no longer fails when Maven Central has a hiccup: the part the screen tests download is kept between builds, and the second try waits a moment.
 
 ## v1.0.42.3 — 2026-11-29
 

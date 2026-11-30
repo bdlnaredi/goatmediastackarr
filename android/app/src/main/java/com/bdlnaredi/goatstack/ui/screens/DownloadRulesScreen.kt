@@ -54,6 +54,7 @@ fun DownloadRulesScreen() {
     val rules = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/dlrules") }
     val pub = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/pubstop") }
     val rm = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/dlremove") }
+    val sv = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/saver") }
     fun save(path: String, body: JsonObject, reload: () -> Unit) = scope.launch {
         try { ctx.api.send("PUT", path, body); toast(tr("Saved")) } catch (e: Exception) { toast(e.message ?: "Could not save") }
         reload()
@@ -95,6 +96,23 @@ fun DownloadRulesScreen() {
                         else if (last != null) Text(tr(if (last.b("ok")) "Last update worked" else "Last try failed: see the web page for what it said"), color = if (last.b("ok")) g.muted else g.bad, style = MaterialTheme.typography.bodySmall)
                         if (rc.b("on")) TextButton(onClick = { scope.launch { try { ctx.api.send("POST", "/api/dlrules/recyclarr"); toast(tr("Updating now…")) } catch (e: Exception) { toast(e.message ?: "") }; rules.reload() } }) { Text(tr("Update now"), color = g.primary) }
                     }
+                }
+            }
+        }
+        item {
+            LoadView(sv, Modifier.padding(16.dp)) { d ->
+                val c = d.o("cfg")
+                val run = d["running"] as? JsonObject
+                Part("Space saver", "Big video files are re-encoded to H.265 at night, about half the space for the same picture. The old file goes to the recycle bin.") {
+                    Toggle("Make big files smaller at night", c.b("on")) { save("/api/saver", c.with("on", it), sv.reload) }
+                    Text(tr("From") + " %02d:00 ".format(c.n("start")) + tr("to") + " %02d:00".format(c.n("end")) + " · " + tr("files of at least") + " ${c.n("minGB")} GB", color = g.muted, style = MaterialTheme.typography.bodySmall)
+                    val saved = (((d["saved"] as? JsonPrimitive)?.doubleOrNull ?: 0.0) / 1e9)
+                    Text(tr("Saved so far") + ": " + "%.1f GB".format(saved) + " · " + tr("Waiting") + ": ${d.n("waiting")}", color = g.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                    if (run != null) Text("${(run["name"] as? JsonPrimitive)?.content ?: ""} · ${run.n("pct")}%", color = g.primary, style = MaterialTheme.typography.bodySmall)
+                    if (c.b("on")) TextButton(onClick = { scope.launch { try { ctx.api.send("POST", if (run != null || d.b("force")) "/api/saver/pause" else "/api/saver/run") } catch (e: Exception) { toast(e.message ?: "") }; sv.reload() } }) {
+                        Text(tr(if (run != null || d.b("force")) "Pause until tomorrow night" else "Run now"), color = g.primary)
+                    }
+                    Text(tr("When, which files and the quality: on the web page."), color = g.muted, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

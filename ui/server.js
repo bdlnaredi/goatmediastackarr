@@ -3037,6 +3037,127 @@ async function diskGuard() {
   return { disks, paused: !!db.diskPaused };
 }
 
+// ---------- Space saver: big video files re-encoded to H.265 at night, one at a time and at the lowest priority, to take
+// about half the space. The new file must be checked (as long, the same audio tracks, at least 15% smaller) before it
+// takes the old one's place; the old one goes to the recycle bin. Settings → Download rules → Space saver.
+const SAVER = require('./lib/spacesaver');
+const SAVER_DEF = { on: false, start: 1, end: 7, minGB: 4, quality: 'balanced', hw: 'auto', folders: [], skipSeeding: true, minSave: 15 };
+const saverCfg = () => ({ ...SAVER_DEF, ...(db.settings.saver || {}) });
+const saverSt = () => (db.saverState = db.saverState && typeof db.saverState === 'object' ? db.saverState : { done: {}, skip: {}, saved: 0, files: 0 });
+const MEDIA_ROOT = () => process.env.MEDIA_DIR || '/media';
+let saverJob = null, saverForce = false, saverHold = false, saverQueue = { at: 0, list: [] }, saverNight = null;
+const saverFolders = () => { try { return fs.readdirSync(MEDIA_ROOT(), { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => e.name).sort(); } catch { return []; } };
+// Folders it works in: those ticked, or every folder except music when none are.
+const saverDirs = cfg => { const all = saverFolders(), pick = (cfg.folders || []).filter(f => all.includes(f)); return (pick.length ? pick : all.filter(f => !/^(music|audio|audiobooks?|podcasts?)$/i.test(f))).map(f => path.join(MEDIA_ROOT(), f)); };
+function saverCandidates(force) {
+  const cfg = saverCfg(), st = saverSt();
+  if (!force && Date.now() - saverQueue.at < 6 * 3600e3) return saverQueue.list;
+  const min = Math.max(0.1, +cfg.minGB || 4) * 1e9, list = [];
+  for (const d of saverDirs(cfg)) for (const f of SAVER.scan(d, min)) {
+    const done = st.done[f.path], sk = st.skip[f.path];
+    if (done && done.after === f.size) continue;
+    if (sk && sk.size === f.size) continue;
+    list.push(f);
+  }
+  saverQueue = { at: Date.now(), list: list.sort((a, b) => b.size - a.size) };
+  return saverQueue.list;
+}
+const saverSkip = (f, why) => { const st = saverSt(); st.skip[f.path] = { size: f.size, why, at: Date.now() }; save(); saverQueue.list = saverQueue.list.filter(x => x.path !== f.path); };
+// Sonarr or Radarr is told to look at the show or movie again, so it sees the new file (its size, H.265).
+async function saverRescan(file) {
+  for (const sv of db.services.filter(x => x.type === 'sonarr' || x.type === 'radarr')) { try {
+    const list = await ext(sv, sv.type === 'sonarr' ? '/api/v3/series' : '/api/v3/movie');
+    const hit = (list || []).find(x => x.path && (file === x.path || file.startsWith(String(x.path).replace(/\/+$/, '') + '/')));
+    if (!hit) continue;
+    await ext(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify(sv.type === 'sonarr' ? { name: 'RescanSeries', seriesId: hit.id } : { name: 'RescanMovie', movieIds: [hit.id] }) });
+    return sv.name;
+  } catch {} }
+  return null;
+}
+async function saverRun(f, job) {
+  const cfg = saverCfg(), st = saverSt();
+  if (job.stop) return;
+  let probe; try { probe = SAVER.judge(await SAVER.ffprobe(f.path), f.path); } catch (e) { return saverSkip(f, e.message); }
+  if (probe.skip) return saverSkip(f, probe.skip);
+  if (cfg.skipSeeding && f.links > 1) return saverSkip(f, 'still shared with a download that is seeding (a hardlink): shrinking it would use more space, not less');
+  const ext_ = path.extname(f.path), tmp = f.path.slice(0, -ext_.length) + '.goat-saver' + ext_;
+  const hwWant = SAVER.detectHw(cfg.hw);
+  Object.assign(job, { dur: probe.info.dur, hw: hwWant });
+  if (job.stop) return;
+  const encode = hw => new Promise(done => {
+    job.hw = hw; job.pct = 0;
+    const a = SAVER.args(f.path, tmp, { hw, quality: cfg.quality, tenBit: probe.info.tenBit, vi: probe.info.vi });
+    const pr = require('child_process').spawn('nice', ['-n', '19', 'ffmpeg', ...a], { stdio: ['ignore', 'pipe', 'pipe'] });
+    job.proc = pr; let err = '';
+    pr.stdout.on('data', b => { const t = String(b), m = t.match(/out_time_(?:us|ms)=(\d+)/g), sp = t.match(/speed=\s*([\d.]+x)/);
+      if (m) job.pct = Math.min(99.9, (+m[m.length - 1].split('=')[1] / 1e6) / job.dur * 100); if (sp) job.speed = sp[1]; });
+    pr.stderr.on('data', b => { err = (err + b).slice(-2000); });
+    pr.on('close', code => done({ ok: code === 0 && !job.stop, err: err.trim().split('\n').slice(-2).join(' ') }));
+    pr.on('error', e => done({ ok: false, err: e.message }));
+  });
+  let r = await encode(hwWant);
+  // The graphics card would not do it: once more on the processor.
+  if (!r.ok && !job.stop && hwWant !== 'cpu') { try { fs.unlinkSync(tmp); } catch {} console.log('[space saver] ' + hwWant + ' failed (' + r.err + '); using the processor'); r = await encode('cpu'); }
+  saverJob = null;
+  if (job.stop) { try { fs.unlinkSync(tmp); } catch {} return; }
+  if (!r.ok) { try { fs.unlinkSync(tmp); } catch {} return saverSkip(f, 'the encoder stopped: ' + (r.err || 'no reason given').slice(0, 200)); }
+  let after, size2;
+  try { after = SAVER.judge(await SAVER.ffprobe(tmp), tmp); size2 = fs.statSync(tmp).size; } catch (e) { try { fs.unlinkSync(tmp); } catch {} return saverSkip(f, 'the new file could not be read'); }
+  const bad = SAVER.check(probe, after, f.size, size2, cfg.minSave);
+  if (bad) { try { fs.unlinkSync(tmp); } catch {} return saverSkip(f, bad); }
+  // The original was changed meanwhile (an upgrade came in): this one is thrown away.
+  let now; try { now = fs.statSync(f.path); } catch { now = null; }
+  if (!now || now.size !== f.size || now.mtimeMs !== f.mtime) { try { fs.unlinkSync(tmp); } catch {} return; }
+  // The old file goes to the recycle bin (or aside), then the new one takes its name.
+  const name = path.basename(f.path);
+  const e = binPut([f.path], { kind: 'files', name: cut('Before Space saver: ' + name, 200), by: 'Space saver', app: 'Space saver', restore: {} });
+  const old = f.path + '.goat-old';
+  try {
+    if (!e) fs.renameSync(f.path, old);
+    fs.renameSync(tmp, f.path);
+    if (!e) fs.unlinkSync(old);
+  } catch (x) {
+    if (!fs.existsSync(f.path)) { try { if (e) BIN.restore(e); else fs.renameSync(old, f.path); } catch {} }
+    try { fs.unlinkSync(tmp); } catch {}
+    return saverSkip(f, 'could not swap the files: ' + x.message);
+  }
+  const fresh = fs.statSync(f.path);
+  st.done[f.path] = { at: Date.now(), before: f.size, after: fresh.size, hw: job.hw, secs: Math.round((Date.now() - job.at) / 1000) };
+  st.saved = (st.saved || 0) + (f.size - fresh.size); st.files = (st.files || 0) + 1;
+  st.recent = [{ name, at: Date.now(), before: f.size, after: fresh.size }, ...(st.recent || [])].slice(0, 30);
+  if (saverNight) { saverNight.files++; saverNight.saved += f.size - fresh.size; }
+  save(); saverQueue.list = saverQueue.list.filter(x => x.path !== f.path);
+  audit('system', 'Space saver', `${name}: ${(f.size / 1e9).toFixed(1)} GB → ${(fresh.size / 1e9).toFixed(1)} GB`);
+  saverRescan(f.path).catch(() => {});
+}
+// Each pass of the monitor: start the next file when it is night (or "Run now" was pressed); stop when it is not.
+async function saverTick() {
+  const cfg = saverCfg(), night = SAVER.inWindow(+cfg.start, +cfg.end), go = cfg.on && !saverHold && (saverForce || night);
+  // Paused: until the night is over (then the next night runs as usual).
+  if (saverHold && !night && !saverForce) saverHold = false;
+  if (!go) {
+    if (saverJob) { saverJob.stop = true; try { saverJob.proc && saverJob.proc.kill('SIGTERM'); } catch {} }
+    if (saverNight && !saverJob) {
+      if (saverNight.files) feed('@admins', 'ok', 'Space saver', `${saverNight.files} file${saverNight.files === 1 ? '' : 's'} made smaller, ${(saverNight.saved / 1e9).toFixed(1)} GB saved.`, 'settings/rules');
+      saverNight = null;
+    }
+    return;
+  }
+  if (saverJob) return;
+  saverNight = saverNight || { files: 0, saved: 0 };
+  const next = saverCandidates(false)[0];
+  if (!next) { saverForce = false; return; }
+  // Taken at once (before anything is awaited), so two checks at the same moment cannot both start a file.
+  const job = saverJob = { file: next.path, name: path.basename(next.path), size: next.size, dur: 0, pct: 0, speed: '', hw: '', at: Date.now(), proc: null, stop: false };
+  saverRun(next, job).catch(e => console.log('[space saver]', e.message)).finally(() => { if (saverJob === job) saverJob = null; });
+}
+const saverStatus = () => {
+  const cfg = saverCfg(), st = saverSt(), q = saverQueue.list;
+  return { cfg, folders: saverFolders(), hw: SAVER.detectHw(cfg.hw), running: saverJob ? { name: saverJob.name, size: saverJob.size, pct: Math.round(saverJob.pct * 10) / 10, speed: saverJob.speed, hw: saverJob.hw, at: saverJob.at } : null,
+    force: saverForce, hold: saverHold, waiting: q.length, waitingSize: q.reduce((n, x) => n + x.size, 0), saved: st.saved || 0, files: st.files || 0, recent: (st.recent || []).slice(0, 15),
+    skipped: Object.entries(st.skip || {}).sort((a, b) => b[1].at - a[1].at).slice(0, 15).map(([p, x]) => ({ name: path.basename(p), why: x.why, at: x.at })), night: SAVER.inWindow(+cfg.start, +cfg.end) };
+};
+
 // ---------- Recyclarr: Sonarr's and Radarr's quality settings kept to the TRaSH Guides' recommendations (sizes per
 // quality, a quality profile with its custom formats and scores). Downloaded the first time it is switched on, then
 // run once a day. Settings → Download rules → Recyclarr.
@@ -3180,6 +3301,7 @@ async function monitor() {
     if (pubStopCfg().on) await safe(pubStop);
     if (stuckCfg().on || stuckSeen.size) await safe(stuckCheck);
     if (diskCfg().on || db.diskPaused) await safe(diskGuard);
+    if (saverCfg().on || saverJob) await safe(saverTick);
     if (recyCfg().on && !recyRun && Date.now() - ((db.recyLast || {}).at || 0) > 86400e3) recySync('schedule');
     if (seedCfg().on && Date.now() - (mon.seedT || 0) >= SEED_MS) { mon.seedT = Date.now(); await safe(() => seedCheck(false)); }
     for (const s of db.services.filter(x => x.type === 'unraid')) await safe(async () => {
@@ -6645,6 +6767,21 @@ const goatServer = http.createServer(async (req, res) => {
       if (b.disk) diskGuard().catch(() => {});
       return send(res, 200, { ok: true });
     }
+    if (p === '/api/saver' && m === 'GET') { if (adminOnly()) return; if (saverCfg().on && !saverQueue.at) saverCandidates(true); return send(res, 200, saverStatus()); }
+    if (p === '/api/saver' && m === 'PUT') {
+      if (adminOnly()) return;
+      const b = await readBody(req), c = saverCfg(), n = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d));
+      db.settings.saver = { on: !!b.on, start: Math.round(n(b.start, 0, 23, c.start)), end: Math.round(n(b.end, 0, 24, c.end)) % 24, minGB: n(b.minGB, 0.1, 500, c.minGB),
+        quality: ['smaller', 'balanced', 'best'].includes(b.quality) ? b.quality : c.quality, hw: ['auto', 'cpu', 'vaapi', 'nvenc'].includes(b.hw) ? b.hw : c.hw,
+        folders: (Array.isArray(b.folders) ? b.folders : []).map(String).filter(f => saverFolders().includes(f)), skipSeeding: b.skipSeeding !== false, minSave: n(b.minSave, 5, 60, c.minSave) };
+      // Changed what counts: the files it gave up on are looked at again.
+      if (b.minGB !== c.minGB || b.quality !== c.quality || b.minSave !== c.minSave || b.skipSeeding !== c.skipSeeding) saverSt().skip = {};
+      if (!db.settings.saver.on) saverForce = false;
+      save(); saverCandidates(true); audit(me.name, 'Changed the Space saver', db.settings.saver.on ? `on, ${db.settings.saver.start}:00 to ${db.settings.saver.end}:00` : 'off');
+      return send(res, 200, saverStatus());
+    }
+    if (p === '/api/saver/run' && m === 'POST') { if (adminOnly()) return; if (!saverCfg().on) return send(res, 400, { error: 'Switch the Space saver on first' }); saverForce = true; saverHold = false; saverCandidates(true); saverTick().catch(() => {}); return send(res, 200, saverStatus()); }
+    if (p === '/api/saver/pause' && m === 'POST') { if (adminOnly()) return; saverForce = false; saverHold = true; if (saverJob) { saverJob.stop = true; try { saverJob.proc.kill('SIGTERM'); } catch {} } audit(me.name, 'Paused the Space saver', 'until the next night'); return send(res, 200, saverStatus()); }
     if (p === '/api/dlrules/recyclarr' && m === 'POST') { if (adminOnly()) return; recySync(me.name); return send(res, 202, { running: true }); }
     if (p === '/api/pubstop' && m === 'GET') { if (adminOnly()) return; return send(res, 200, { ...pubStopCfg(), log: (db.pubLog || []).slice(0, 20) }); }
     if (p === '/api/pubstop' && m === 'PUT') {

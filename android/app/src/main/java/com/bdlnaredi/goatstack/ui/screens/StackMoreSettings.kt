@@ -298,7 +298,7 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             Dest(Icons.Rounded.HealthAndSafety, "Health", "Problems and disk space") { ctx.go("health") },
             Dest(Icons.Rounded.Delete, "Recycle bin", "Put back what was deleted") { ctx.go("recyclebin") },
             Dest(Icons.Rounded.HighQuality, "Upgrades", "Below the quality their profile wants") { ctx.go("upgrades") },
-            if (has("qbittorrent") || has("sonarr") || has("radarr")) Dest(Icons.Rounded.Tune, "Download rules", "Stuck downloads, disk guard, public torrents, Recyclarr") { ctx.go("dlrules") } else null,
+            if (has("qbittorrent") || has("sonarr") || has("radarr")) Dest(Icons.Rounded.Tune, "Download rules", "Stuck downloads, disk guard, Space saver, Recyclarr") { ctx.go("dlrules") } else null,
             if (has("unraid")) Dest(Icons.Rounded.Storage, "Unraid", "Array, disks, containers") { ctx.go("unraid") } else null,
             Dest(Icons.Rounded.Group, "Users", "Who can sign in") { ctx.go("users") },
             Dest(Icons.Rounded.Notifications, "Alerts", "Channels, triggers and newsletters") { ctx.go("alerts") },
