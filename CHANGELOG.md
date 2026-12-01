@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.42.5 — 2026-12-01
+
 - **Space saver** (Settings → Download rules, off until switched on; also in the Android app): big video files are re-encoded to H.265 at night, which takes about half the space for the same picture.
   - **When:** one file at a time, at the lowest priority, between the hours you choose.
   - **Which files:** those above a size you set, in the folders you choose (every folder except music by default).
