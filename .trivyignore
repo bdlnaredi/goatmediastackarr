@@ -7,3 +7,7 @@
 # inside the container, behind GoatMediaStackarr's admin sign-in. The exp: date makes the scan look again then.
 CVE-2026-70188 exp:2027-01-15
 CVE-2026-88092 exp:2027-01-15
+
+# cross-spawn 7.0.6 inside Seerr: the hole (command injection) is on Windows only; the container is Linux. Seerr's own
+# lockfile pins it, so a Seerr release brings 7.1.0 (the weekly rebuild takes it); the exp: date makes the scan look again.
+CVE-2026-137199 exp:2027-01-15
