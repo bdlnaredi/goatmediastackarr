@@ -4415,6 +4415,23 @@ async function nzbView(){
 // The site browser opens in a new tab. A window is opened straight away (so it is not blocked as a pop-up) and pointed
 // at the page once the server has made its link.
 function openTab(getUrl){const w=window.open('about:blank','_blank');Promise.resolve(getUrl()).then(u=>{if(!u){w&&w.close();return}if(w){w.opener=null;w.location=u}else location.href=u}).catch(x=>{w&&w.close();toast(x.message,'bad')})}
+// A tracker's website inside GoatMediaStackarr: a page of its own, the site filling it under a small bar. The site runs
+// sandboxed (its scripts cannot reach GoatMediaStackarr or your sign-in); a download or magnet button sends it straight to
+// qBittorrent. The browser's Back goes back inside the site, then out of it.
+function sitePage(site,url){
+  const o=modal(`<div class="sfb"><button class="ghost" data-x>${ic('back')}${T('Trackers')}</button>
+      <b class="sfn">${esc(site.name)}</b><span class="pill ${site.vpn?'ok':''}">${T(site.vpn?'Through the VPN':'Without the VPN')}</span>
+      <span class="grow"></span>
+      <button class="ghost" data-home title="${T('Back to the site’s first page')}">${ic('home')}<span>${T('Home')}</span></button>
+      <button class="ghost" data-tab title="${T('Open in a new tab')}">${ic('ext')}<span>${T('New tab')}</span></button></div>
+    <div class="sfh mute">${T('Tap a download or magnet button: it goes straight to qBittorrent')}${site.category?' ('+esc(site.category)+')':''}.</div>
+    <iframe class="sff" src="${esc(url)}" title="${esc(site.name)}" referrerpolicy="no-referrer" sandbox="allow-forms allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe>`,true);
+  o.classList.add('sfp');
+  o.querySelector('[data-x]').onclick=o.close;
+  o.querySelector('[data-home]').onclick=async()=>{try{o.querySelector('.sff').src=(await api(`/api/sites/${site.id}/open`,'POST',{})).url}catch(x){toast(x.message,'bad')}};
+  o.querySelector('[data-tab]').onclick=()=>openTab(async()=>(await api(`/api/sites/${site.id}/open`,'POST',{})).url);
+  return o;
+}
 async function trkView(){
   const qbS=ofType('qbittorrent')[0];
   $('#m').innerHTML=`<div class="panel" style="margin-bottom:16px"><h3 style="margin-top:0">Search your trackers</h3>
@@ -4423,7 +4440,7 @@ async function trkView(){
     <div class="row" style="margin-top:8px"><label class="mute">Download into <select id="tcat" aria-label="Category"><option value="">No category</option></select></label><span class="mute" style="font-size:13px">Searches the trackers you added to Prowlarr (Indexers). Prowlarr fetches through the VPN when it uses it.</span></div>
     <div class="err" id="tse"></div><div id="tsr"></div></div>
   <div class="panel"><div class="row"><h3 style="margin:0;flex:1">Tracker websites</h3></div>
-    <p class="mute">Browse a tracker's own website here: read a title's page with its pictures, then tap its download or magnet button and it goes straight to qBittorrent. You sign in to each site once; GoatMediaStackarr keeps the sign-in. Pages open in a new tab.</p>
+    <p class="mute">Browse a tracker's own website here: read a title's page with its pictures, then tap its download or magnet button and it goes straight to qBittorrent. You sign in to each site once; GoatMediaStackarr keeps the sign-in. Pages open right here, under a small bar (Home, New tab); the browser’s Back goes back inside the site.</p>
     <div id="tsl">${skel(2)}</div>
     <h3>Add a website</h3><form id="taf" style="max-width:560px">
       <input name="name" placeholder="Name, e.g. IPTorrents"><input name="url" placeholder="Address, e.g. https://iptorrents.com" required>
@@ -4438,9 +4455,9 @@ async function trkView(){
   let list=[];
   const draw=()=>{$('#tsl').innerHTML=list.map(x=>`<div class="box row" data-s="${x.id}" style="gap:8px"><div class="grow" style="min-width:200px"><b>${esc(x.name)}</b> <span class="pill ${x.vpn?'ok':''}">${x.vpn?'Through the VPN':'Without the VPN'}</span>${x.signedIn?' <span class="pill acc">Signed in</span>':''}<div class="mute" style="word-break:break-all">${esc(x.url)}${x.category?' · into '+esc(x.category):''}</div></div>
     <button class="primary" data-op>${ic('ext')}Open</button><button data-ed>Edit</button>${x.signedIn?'<button data-so>Sign out</button>':''}<button class="danger" data-rm>Remove</button></div>`).join('')||'<p class="mute">No websites yet. Add one below.</p>'};
-  const load=async()=>{try{list=await api('/api/sites');draw()}catch(x){$('#tsl').innerHTML=`<div class="err">${esc(x.message)}</div>`}};load();
+  const load=async()=>{try{list=await api('/api/sites');window.__sites=list;draw()}catch(x){$('#tsl').innerHTML=`<div class="err">${esc(x.message)}</div>`}};load();
   $('#tsl').onclick=async e=>{const row=e.target.closest('[data-s]');if(!row)return;const x=list.find(y=>y.id===row.dataset.s);
-    if(e.target.closest('[data-op]'))return openTab(async()=>(await api(`/api/sites/${x.id}/open`,'POST',{})).url);
+    if(e.target.closest('[data-op]')){api(`/api/sites/${x.id}/open`,'POST',{}).then(r=>sitePage(x,r.url)).catch(er=>toast(er.message,'bad'));return}
     if(e.target.closest('[data-rm]')){if(!confirm(`Remove ${x.name}? Its sign-in is forgotten.`))return;await api('/api/sites/'+x.id,'DELETE');return load()}
     if(e.target.closest('[data-so]')){await api(`/api/sites/${x.id}/signout`,'POST',{});toast('Signed out of '+x.name,'ok');return load()}
     if(e.target.closest('[data-ed]')){const o=modal(`<h2 style="margin-top:0">${esc(x.name)}</h2><form id="tef"><input name="name" value="${esc(x.name)}"><input name="url" value="${esc(x.url)}">
@@ -4463,7 +4480,12 @@ async function trkView(){
     try{results=await api(`/api/trackers/search?q=${encodeURIComponent(f.q.value)}&type=${f.type.value}${f.ix.value?'&indexer='+f.ix.value:''}`);drawRes()}
     catch(x){$('#tsr').innerHTML='';$('#tse').textContent=x.message}};
   $('#tsr').onclick=async e=>{const fx=e.target.closest('[data-ixf]');if(fx){only=fx.dataset.ixf;drawRes();return}const row=e.target.closest('[data-r]');if(!row)return;const x=results[+row.dataset.r];
-    if(e.target.closest('[data-pg]'))return openTab(async()=>{const r=await api('/api/sites/open-url','POST',{url:x.info});if(r.direct)toast('Add this tracker under Tracker websites to open its pages through GoatMediaStackarr','');return r.url});
+    // The release's page: inside GoatMediaStackarr when that tracker is one of your websites, otherwise in a new tab.
+    if(e.target.closest('[data-pg]')){
+      const hostOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return ''}},h=hostOf(x.info);
+      const site=(window.__sites||[]).find(y=>{const k=hostOf(y.url);return k&&(k===h||h.endsWith('.'+k)||k.endsWith('.'+h))});
+      if(!site)return openTab(async()=>{toast('Add this tracker under Tracker websites to open its pages inside GoatMediaStackarr','');return (await api('/api/sites/open-url','POST',{url:x.info})).url});
+      api('/api/sites/open-url','POST',{url:x.info}).then(r=>sitePage(site,r.url)).catch(er=>toast(er.message,'bad'));return}
     const b=e.target.closest('[data-dl]');if(b){b.disabled=true;try{await api('/api/trackers/grab','POST',{id:x.id,category:$('#tcat').value});toast('Added to qBittorrent','ok');b.textContent='Added'}catch(er){toast(er.message,'bad');b.disabled=false}}};
 }
 // Duplicate copies: extra videos in a movie's or show's folder, and a movie in two Radarrs.

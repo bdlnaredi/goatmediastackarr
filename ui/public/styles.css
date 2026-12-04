@@ -521,3 +521,13 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 .ov.inpage>.dlg{position:relative;z-index:1;width:100%!important;margin:0 auto;min-height:0;max-height:none!important;overflow:visible!important;animation:none!important}
 .ov.inpage .pgbg{position:absolute;inset:0 0 auto 0;height:min(70vh,640px);z-index:0}
 .ov.inpage>.dlg:focus,.ov.inpage>.dlg:focus-visible{outline:none}
+
+/* A tracker's website inside GoatMediaStackarr: a small bar, then the site filling the rest of the screen */
+.ov.sfp>.dlg{max-width:none!important;padding:0!important;display:flex;flex-direction:column}
+.sfb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--s1)}
+.sfb .sfn{font-size:16px}
+.sfb button{display:inline-flex;align-items:center;gap:6px}
+.sfh{padding:6px 14px;font-size:12.5px;border-bottom:1px solid var(--line)}
+.sff{display:block;width:100%;height:calc(100vh - 170px);min-height:420px;border:0;background:#fff}
+.ov.inpage.sfp .sff{height:calc(100vh - 190px)}
+@media(max-width:600px){.sfb button span{display:none}.sff,.ov.inpage.sfp .sff{height:calc(100vh - 200px)}}

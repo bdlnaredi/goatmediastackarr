@@ -1165,7 +1165,7 @@ async function siteAdd(site, what) {
   notify('grabbed', 'Added to downloads', `${String(what.name || 'A magnet link').slice(0, 100)}${site ? ' from ' + site.name : ''}`).catch(() => {});
 }
 async function siteHandle(req, res, p) {
-  const send2 = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': 'sandbox allow-scripts', 'Referrer-Policy': 'no-referrer' }); res.end(html); };
+  const send2 = (code, html) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox allow-scripts; frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer' }); res.end(html); };
   const m = /^\/site\/([\w-]{20,80})\/(.*)$/.exec(p), tok = m && siteTokens.get(m[1]);
   const site = tok && tok.exp > Date.now() && db.sites.find(x => x.id === tok.site), who = tok && userOf(tok.uid);
   if (!site || !who || who.role !== 'admin') return send2(403, sitesLib.donePage(false, 'This link has expired', 'Open the site again from GoatMediaStackarr (Trackers).'));
@@ -1174,7 +1174,9 @@ async function siteHandle(req, res, p) {
   const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
   const headOf = (status, type, len, extra = {}) => ({ 'Content-Type': type, ...(len != null ? { 'Content-Length': len } : {}),
     'Cache-Control': sitesLib.cacheable(type) ? 'private, max-age=86400' : 'no-store', Vary: 'Accept-Encoding',
-    'Content-Security-Policy': 'sandbox allow-forms allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', ...extra });
+    // Shown inside GoatMediaStackarr's own Trackers page (a frame there), never inside anyone else's site; still sandboxed,
+    // so the site's scripts run as nobody and cannot reach GoatMediaStackarr or your sign-in.
+    'Content-Security-Policy': "sandbox allow-forms allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', ...extra });
   // A whole answer we already have: text is compressed for the phone.
   const sendBuf = (status, type, buf, extra) => {
     if (req.method === 'HEAD') { res.writeHead(status, headOf(status, type, buf.length, extra)); return res.end(); }
@@ -1206,7 +1208,7 @@ async function siteHandle(req, res, p) {
       if (r.body) r.body.cancel().catch(() => {});
       const loc = String(r.headers.location);
       if (/^magnet:/i.test(loc)) { await siteAdd(site, { magnet: loc }); return send2(200, sitesLib.donePage(true, 'Added to qBittorrent', 'The magnet link is downloading.')); }
-      res.writeHead(302, { Location: sitesLib.prox(loc, target.href, pre), 'Cache-Control': 'no-store' }); return res.end();
+      res.writeHead(302, { Location: sitesLib.prox(loc, target.href, pre), 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN' }); return res.end();
     }
     const ct = String(r.headers['content-type'] || ''), disp = r.headers['content-disposition'];
     const extra = disp ? { 'Content-Disposition': disp } : {};

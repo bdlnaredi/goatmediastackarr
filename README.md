@@ -221,7 +221,7 @@ qBittorrent, ruTorrent, Deluge and SABnzbd in one list: pause, resume, remove, c
 - **Ratio and seeding**: per tracker, uploaded, downloaded and ratio, and every torrent that has not met its tracker's seeding rule yet. Removing one of those asks first, so there are no accidental hit and runs.
 - **RSS**: qBittorrent's feeds and auto-download rules, and how often the feeds are checked.
 - **Usenet**: SABnzbd's queue and history, and your provider's news servers (add, test, change, remove).
-- **Trackers** (admins): search all your Prowlarr trackers at once (or one on its own) and send a result to qBittorrent; or browse a tracker's own website inside GoatMediaStackarr, through the VPN or not, signed in once, with every download or magnet button going straight to qBittorrent.
+- **Trackers** (admins): search all your Prowlarr trackers at once (or one on its own) and send a result to qBittorrent; or browse a tracker's own website right inside GoatMediaStackarr's page, through the VPN or not, signed in once, with every download or magnet button going straight to qBittorrent.
 - **Indexers**: search, test and remove the sites in Prowlarr and Jackett. **Subtitles**: what Bazarr is still missing.
 
 ### When something breaks
