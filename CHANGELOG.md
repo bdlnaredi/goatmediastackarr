@@ -4,6 +4,11 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Android player: previous and next.**
+  - On an episode, next goes to the next episode. Previous goes back to the start, or, in the first few seconds, to the episode before. At the end of an episode the next one starts by itself.
+  - This works for episodes played from Plex or Jellyfin and for episodes saved on the phone.
+- **Android player: Save to this phone.** A Save button at the top of the player keeps what's playing for offline viewing, at the quality it's playing, so you can save from wherever you started playing. Saved videos are under Offline, as before.
+
 ## v1.0.42.6 — 2026-12-05
 
 - **Tracker websites open right inside GoatMediaStackarr** (Downloads → Trackers → Open): the site fills the page under a small bar with Trackers (back), Home and New tab buttons, with the menu still beside it. Before, sites opened in a new browser tab. A search result's page opens the same way when that tracker is one of your websites. It's still sandboxed: the site's scripts can't reach GoatMediaStackarr or your sign-in, and every download or magnet button goes straight to qBittorrent.

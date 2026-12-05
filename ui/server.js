@@ -1499,6 +1499,24 @@ async function nextUnwatched(u, sv, show, n) {
   const title = (eps[0] || {}).SeriesName || '';
   return { title, items: eps.slice(last + 1).filter(x => !(x.UserData || {}).Played).slice(0, n).map(x => ({ key: x.Id, title, sub: `S${pad2(x.ParentIndexNumber)}E${pad2(x.IndexNumber)} ${x.Name || ''}`.trim() })) };
 }
+// The episode before and after [key] in its show (for the player's previous and next buttons); null for a movie.
+async function episodeSiblings(sv, key) {
+  const pick = (list, i, map) => ({ prev: i > 0 ? map(list[i - 1]) : null, next: i >= 0 && i < list.length - 1 ? map(list[i + 1]) : null });
+  if (sv.type === 'plex') {
+    const it = ((((await plexGet(sv, '/library/metadata/' + encodeURIComponent(key))).MediaContainer) || {}).Metadata || [])[0];
+    if (!it || it.type !== 'episode' || !it.grandparentRatingKey) return { prev: null, next: null };
+    const leaves = ((((await plexGet(sv, `/library/metadata/${encodeURIComponent(it.grandparentRatingKey)}/allLeaves`)).MediaContainer) || {}).Metadata || [])
+      .filter(x => x.type === 'episode').sort((a, b) => (a.parentIndex - b.parentIndex) || (a.index - b.index));
+    const title = it.grandparentTitle || '';
+    return pick(leaves, leaves.findIndex(x => String(x.ratingKey) === String(key)), x => ({ key: String(x.ratingKey), title, sub: `S${pad2(x.parentIndex)}E${pad2(x.index)} ${x.title || ''}`.trim() }));
+  }
+  const it = (((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=SeriesId`)).json()).Items) || [])[0];
+  if (!it || it.Type !== 'Episode' || !it.SeriesId) return { prev: null, next: null };
+  const eps = ((await (await jfGet(sv, `/Shows/${encodeURIComponent(it.SeriesId)}/Episodes?Fields=SeriesName`)).json()).Items || [])
+    .filter(x => x.ParentIndexNumber != null).sort((a, b) => (a.ParentIndexNumber - b.ParentIndexNumber) || ((a.IndexNumber || 0) - (b.IndexNumber || 0)));
+  const title = it.SeriesName || '';
+  return pick(eps, eps.findIndex(x => x.Id === key), x => ({ key: x.Id, title, sub: `S${pad2(x.ParentIndexNumber)}E${pad2(x.IndexNumber)} ${x.Name || ''}`.trim() }));
+}
 const binPub = e => ({ id: e.id, kind: e.kind, name: e.name, by: e.by || '', app: e.app || '', at: e.at, size: e.size, until: e.at + binDays() * 864e5,
   files: e.items.length, where: e.items.length ? cut(e.items[0].from, 400) : '' });
 
@@ -4580,6 +4598,15 @@ const goatServer = http.createServer(async (req, res) => {
       playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex') });
       // A smaller stream starts at [from]: the player's time 0 is [from] seconds in.
       return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from });
+    }
+    // The episodes either side of the one playing, for the player's previous and next buttons.
+    if (p === '/api/play/around' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, sv = db.services.find(x => x.id === q.get('sid') && isMS(x) && allowed(x)), key = String(q.get('key') || '');
+      if (!sv || !key) return send(res, 400, { error: 'Pick an episode on Plex or Jellyfin' });
+      const r = await episodeSiblings(sv, key).catch(() => ({ prev: null, next: null }));
+      // Only what this profile may play.
+      for (const k of ['prev', 'next']) if (r[k] && !(await offlineMay(me, sv, r[k].key).catch(() => false))) r[k] = null;
+      return send(res, 200, r);
     }
     // Watched to the end in the app's player: marked as watched in Plex (for the owner's account) or Jellyfin (their own).
     if (p === '/api/play/done' && m === 'POST') {
