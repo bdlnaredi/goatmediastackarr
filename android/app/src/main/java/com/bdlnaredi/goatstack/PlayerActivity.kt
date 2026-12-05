@@ -225,7 +225,8 @@ class PlayerActivity : ComponentActivity() {
     private fun findAround() {
         val f = file
         if (f != null) {
-            val me = File(f), show = Regex("^(.*) - S\\d{2}E\\d{2}").find(me.nameWithoutExtension)?.groupValues?.get(1) ?: return
+            val me = File(f)
+            val show = Regex("^(.*) - S\\d{2}E\\d{2}").find(me.nameWithoutExtension)?.groupValues?.get(1) ?: return
             val list = me.parentFile?.listFiles()?.filter { it.isFile && it.nameWithoutExtension.startsWith("$show - S") }?.sortedBy { it.name }.orEmpty()
             val i = list.indexOfFirst { it.absolutePath == me.absolutePath }
             fun ep(x: File) = Ep("", x.nameWithoutExtension, "", x.absolutePath)
