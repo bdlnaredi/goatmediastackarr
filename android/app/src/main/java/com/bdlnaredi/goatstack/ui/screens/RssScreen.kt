@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.Warning
@@ -155,7 +156,7 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
     val picked = remember { androidx.compose.runtime.mutableStateMapOf<String, RssArticle>() }
     var cat by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val meta = rememberLoad(sid, selecting) { if (selecting) ctx.api.get<QbMeta>("/api/qb/$sid/meta") else null }
+    val meta = rememberLoad(sid) { runCatching { ctx.api.get<QbMeta>("/api/qb/$sid/meta") }.getOrNull() }
     fun keyOf(a: RssArticle) = a.feed + "/" + a.id
     fun toggle(a: RssArticle) { val k = keyOf(a); if (picked.containsKey(k)) picked.remove(k) else picked[k] = a }
     fun done() { selecting = false; picked.clear() }
@@ -164,7 +165,14 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
         EmptyState(Icons.Rounded.RssFeed, "No feeds yet", if (ctx.user.admin) "Add a feed with + above. Its newest articles show here, ready to download." else "An admin has not added any RSS feeds yet.")
         return
     }
-    ChoiceRow(listOf("" to "Every feed") + feeds.map { it.path to (if (it.unread > 0) "${it.name} · ${it.unread}" else it.name) }, feed, { feed = it })
+    // Two drop-down menus on one line: which feed, and the category downloads go into.
+    val cats = meta.value?.categories.orEmpty()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        MenuChip(listOf("" to "Every feed") + feeds.map { it.path to (if (it.unread > 0) "${it.name} · ${it.unread}" else it.name) }, feed, { feed = it },
+            Icons.Rounded.RssFeed, "Feed", Modifier.weight(1f))
+        if (cats.isNotEmpty() && ctx.user.can("add"))
+            MenuChip(listOf("" to "No category") + cats.map { it.name to it.name }, cat, { cat = it }, Icons.Rounded.Folder, "Category", Modifier.weight(1f))
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { CheckLine("Only unread", unreadOnly) { unreadOnly = it } }
         TextButton(onClick = {
@@ -186,13 +194,7 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
                     Text(if (picked.size == list.size && list.isNotEmpty()) "Select none" else "Select all", color = g.primary)
                 }
             }
-            val cats = meta.value?.categories.orEmpty()
-            if (cats.isNotEmpty() && ctx.user.can("add")) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (listOf("" to "No category") + cats.map { it.name to it.name }).forEach { (v, label) ->
-                    FilterChip(selected = cat == v, onClick = { cat = v }, label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = g.primary, selectedLabelColor = g.onPrimary))
-                }
-            }
+            if (cats.isNotEmpty() && cat.isNotEmpty()) Text("Into $cat", style = MaterialTheme.typography.labelMedium, color = g.muted)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (ctx.user.can("add")) com.bdlnaredi.goatstack.ui.PrimaryButton(if (busy) "Adding…" else "Download ${picked.size}", {
@@ -252,19 +254,19 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
         }
     }
     open?.let { a ->
-        GrabArticle(sid, a, onRead = { readNow[a.id] = true }) { open = null }
+        GrabArticle(sid, a, cat, onRead = { readNow[a.id] = true }) { open = null }
     }
 }
 
 /** One article: download it (into a category, if wanted) or just mark it read. */
 @Composable
-private fun GrabArticle(sid: String, a: RssArticle, onRead: () -> Unit, onClose: () -> Unit) {
+private fun GrabArticle(sid: String, a: RssArticle, startCat: String, onRead: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalCtx.current
     val g = LocalGoat.current
     val scope = rememberCoroutineScope()
     val toast = toaster()
     val meta = rememberLoad(sid) { ctx.api.get<QbMeta>("/api/qb/$sid/meta") }
-    var cat by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf(startCat) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(

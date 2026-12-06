@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Android, RSS:** the feed and the category are two drop-down menus on one line, instead of rows of buttons that pushed the articles down. The category picked there is used for downloads (one article, or several selected).
 - **Seven more apps**, each off until you switch it on (Unraid template, *App:* switches), and each also connectable from outside the container under Settings, Apps:
   - **Transmission** (torrents) and **NZBGet** (Usenet): added to Sonarr, Radarr and Lidarr by themselves; the Downloads and Usenet pages, Home and the phone app show them like qBittorrent and SABnzbd. They follow qBittorrent and SABnzbd onto the VPN.
   - **Emby**: a media server like Jellyfin (port 8097), downloaded on first start and set up with its libraries and an admin login. Everything that works with Jellyfin works with it: Continue watching, Recently added, title pages, watch parties, offline saving.

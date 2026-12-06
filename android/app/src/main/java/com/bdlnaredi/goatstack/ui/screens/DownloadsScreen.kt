@@ -187,7 +187,7 @@ private fun LiveSpeeds(live: Pair<Long, Long>) {
 
 /** A small chip that shows what is picked and opens the choices as a menu: one line instead of a whole row of chips. */
 @Composable
-private fun <T> MenuChip(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier) {
+internal fun <T> MenuChip(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier) {
     val g = LocalGoat.current
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
