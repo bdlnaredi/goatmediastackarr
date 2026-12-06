@@ -11,3 +11,7 @@ CVE-2026-88092 exp:2027-01-15
 # cross-spawn 7.0.6 inside Seerr: the hole (command injection) is on Windows only; the container is Linux. Seerr's own
 # lockfile pins it, so a Seerr release brings 7.1.0 (the weekly rebuild takes it); the exp: date makes the scan look again.
 CVE-2026-137199 exp:2027-01-15
+
+# tar 6 inside Audiobookshelf: only used when its packages are installed (sqlite3's install step), never while it runs;
+# the gzip-bomb hole needs a crafted archive fed to it. An Audiobookshelf release brings a newer one.
+CVE-2026-59873 exp:2027-02-15

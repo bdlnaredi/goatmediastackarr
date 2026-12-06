@@ -135,7 +135,10 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     echo "Audiobookshelf $tag"; \
     git clone -q --depth 1 --branch "$tag" https://github.com/advplyr/audiobookshelf /opt/audiobookshelf; \
     cd /opt/audiobookshelf/client && npm ci --no-audit --no-fund && npm run generate && rm -rf node_modules .nuxt; \
-    cd /opt/audiobookshelf && npm ci --omit=dev --no-audit --no-fund && rm -rf .git test docs .github; \
+    cd /opt/audiobookshelf && npm ci --omit=dev --no-audit --no-fund; \
+    # Security fixes its release does not have yet (the image scan blocks on them): newer patch versions of these.
+    npm pkg set overrides.form-data='^4.0.4' overrides.proxy-addr='^2.0.8' overrides.sequelize='^6.37.4' && npm install --omit=dev --no-audit --no-fund; \
+    rm -rf .git test docs .github; \
     test -f /opt/audiobookshelf/client/dist/index.html; echo "${tag#v}" > /opt/audiobookshelf/.goat-version
 
 # ---------- Wizarr (invite links for Plex, Jellyfin and Emby), with its own Python (uv) and its page's styles ----------
@@ -150,6 +153,7 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     mkdir -p /usr/local/uv && curl -fsSL --retry 4 "https://github.com/astral-sh/uv/releases/latest/download/uv-${a}-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/uv --strip-components=1; \
     git clone -q --depth 1 --branch "$tag" https://github.com/wizarrrr/wizarr /opt/wizarr; cd /opt/wizarr; \
     /usr/local/uv/uv sync --frozen --no-dev --python-preference only-managed; \
+    /usr/local/uv/uv pip install --python .venv/bin/python --upgrade certifi; \
     /usr/local/uv/uv run --frozen --no-dev pybabel compile -d app/translations || true; \
     npm --prefix app/static install --no-audit --no-fund && npm --prefix app/static run build:css && rm -rf app/static/node_modules; \
     rm -rf database .cache .git && ln -s /config/wizarr database && ln -s /config/wizarr/cache .cache; \
