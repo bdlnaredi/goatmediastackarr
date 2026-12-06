@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.42.7 — 2026-12-06
+
 - **Fixes from a review of the new features:**
   - **Space saver:** the same file could be started twice, if the next check came while a finished file was still being checked and swapped. A file is now taken until its swap is done.
   - **Space saver:** a half-made file left by a run that never finished (the server restarted while encoding) is cleared after a day.
