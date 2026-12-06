@@ -2179,34 +2179,50 @@ function addChoices(kind,profiles,folders,title){
   });
 }
 let sel='',found=null;
+// Add: one search box for shows and movies. By default it asks Sonarr and Radarr together and shows both, each marked
+// Show or Movie; the list next to it searches only shows, only movies, or one app (a second Radarr for 4K, say).
+let findSel='all',findShow='all';
 function findView(){
   const opts=services.filter(s=>['sonarr','radarr'].includes(s.type));
   if(!opts.length){$('#m').innerHTML='<div class="box">Add a Sonarr or Radarr service first.</div>';return}
-  if(!opts.some(s=>s.id===sel))sel=opts[0].id;
-  $('#m').innerHTML=`<form id="f" class="row" style="display:flex"><select id="sv">${opts.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)} (${TYPES[s.type]})</option>`).join('')}</select>
-    <input name="term" placeholder="Search by name" style="flex:1;min-width:160px" required><button class="primary">Search</button></form>
+  const son=opts.filter(s=>s.type==='sonarr'),rad=opts.filter(s=>s.type==='radarr');
+  const choices=[...(son.length&&rad.length?[['all',T('Shows and movies')]]:[]),...(son.length?[['tv',T('Shows only')]]:[]),...(rad.length?[['movie',T('Movies only')]]:[]),
+    ...(opts.length>2||son.length>1||rad.length>1?opts.map(s=>[s.id,`${s.name} (${TYPES[s.type]})`]):[])];
+  if(!choices.some(c=>c[0]===findSel))findSel=choices[0][0];
+  $('#m').innerHTML=`<form id="f" class="row fsr" style="display:flex;flex-wrap:wrap"><input name="term" type="search" placeholder="${T('Search for a show or movie')}" style="flex:1;min-width:200px" required autofocus>
+    <select id="sv" aria-label="${T('Search in')}">${choices.map(([v,n])=>`<option value="${esc(v)}" ${v===findSel?'selected':''}>${esc(n)}</option>`).join('')}</select><button class="primary">${ic('find')}${T('Search')}</button></form>
     <div class="err" id="e"></div><div id="r"></div>`;
-  $('#sv').onchange=e=>{sel=e.target.value};
-  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';$('#r').innerHTML='<p class="mute">Searching…</p>';
-    try{found=await api(`/api/search?sid=${sel}&term=${encodeURIComponent(e.target.term.value)}`);showFound()}
-    catch(x){$('#r').innerHTML='';$('#e').textContent=x.message}};
+  $('#sv').onchange=e=>{findSel=e.target.value;const t=$('#f').term.value.trim();if(t)$('#f').requestSubmit()};
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';$('#r').innerHTML=`<p class="mute">${T('Searching…')}</p>`;
+    const term=e.target.term.value.trim();
+    // Which apps: the first Sonarr and the first Radarr for "shows and movies", or the one chosen.
+    const pick=findSel==='all'?[son[0],rad[0]].filter(Boolean):findSel==='tv'?[son[0]]:findSel==='movie'?[rad[0]]:opts.filter(s=>s.id===findSel);
+    const got=await Promise.all(pick.map(sv=>api(`/api/search?sid=${encodeURIComponent(sv.id)}&term=${encodeURIComponent(term)}`).then(d=>({sv,d})).catch(x=>({sv,err:x.message}))));
+    const errs=got.filter(g=>g.err);if(errs.length)$('#e').textContent=errs.map(g=>`${g.sv.name}: ${g.err}`).join(' · ');
+    // Shows and movies taken in turn, so the best match of each comes first.
+    const lists=got.filter(g=>g.d).map(g=>g.d.results.map(x=>({x,sv:g.sv,d:g.d}))),rows=[];
+    for(let k=0;lists.some(l=>k<l.length);k++)for(const l of lists)if(l[k])rows.push(l[k]);
+    found={rows,both:lists.length>1};findShow='all';showFound()};
 }
 function showFound(){
-  const d=found;
-  $('#r').innerHTML=`<div class="grid">${d.results.map((x,i)=>`<div class="card" data-v="${i}">${x.poster?`<img src="${esc(x.poster)}" alt="" style="width:100%;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
-    <h3>${esc(x.title)} <span class="mute">${x.year||''}</span></h3><div class="mute">${esc((x.overview||'').slice(0,110))}${(x.overview||'').length>110?'…':''}</div>
-    <p><button data-dv="${i}">Details</button> ${x.added?'<span class="mute">Already in your library</span>':(can('add')?`<button data-a="${i}">Add</button>`:'<span class="mute">Adding is off for your profile</span>')}</p></div>`).join('')||'<p class="mute">Nothing found.</p>'}</div>`;
+  const d=found,rows=d.rows.filter(r=>findShow==='all'||(findShow==='tv')===(r.sv.type==='sonarr'));
+  const n=k=>d.rows.filter(r=>k==='all'||(k==='tv')===(r.sv.type==='sonarr')).length;
+  $('#r').innerHTML=(d.both?`<div class="seg" id="fsh" role="group" aria-label="${T('Show')}" style="margin:10px 0">${[['all','All'],['tv','Shows'],['movie','Movies']].map(([k,t])=>`<button type="button" data-fs="${k}" class="${findShow===k?'on':''}" aria-pressed="${findShow===k}">${T(t)} <span class="mute">${n(k)}</span></button>`).join('')}</div>`:'')+
+    `<div class="grid">${rows.map(({x,sv})=>{const i=d.rows.findIndex(r=>r.x===x);return `<div class="card" data-v="${i}">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:100%;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
+    <h3>${esc(x.title)} <span class="mute">${x.year||''}</span></h3><div class="row" style="gap:6px;margin:-4px 0 6px"><span class="pill ${sv.type==='sonarr'?'acc':''}">${T(sv.type==='sonarr'?'Show':'Movie')}</span>${d.both?'':''}</div><div class="mute">${esc((x.overview||'').slice(0,110))}${(x.overview||'').length>110?'…':''}</div>
+    <p><button data-dv="${i}">${T('Details')}</button> ${x.added?`<span class="mute">${T('Already in your library')}</span>`:(can('add')?`<button data-a="${i}">${T('Add')}</button>`:`<span class="mute">${T('Adding is off for your profile')}</span>`)}</p></div>`}).join('')||`<p class="mute">${T('Nothing found.')}</p>`}</div>`;
+  const fsh=$('#fsh');if(fsh)fsh.onclick=e=>{const b=e.target.closest('[data-fs]');if(b){findShow=b.dataset.fs;showFound()}};
   // One already in this library (or just added) opens its library page, with everything; others a short description.
-  const show=i=>{const x=d.results[i];if(x.added&&x.raw&&x.raw.id)return openInLibrary({sid:sel,id:x.raw.id},()=>showDetail({title:x.title,sub:String(x.year||''),poster:x.poster,overview:x.overview}));
+  const show=i=>{const {x,sv}=d.rows[i];if(x.added&&x.raw&&x.raw.id)return openInLibrary({sid:sv.id,id:x.raw.id},()=>showDetail({title:x.title,sub:String(x.year||''),poster:x.poster,overview:x.overview}));
     showDetail({title:x.title,sub:String(x.year||''),poster:x.poster,overview:x.overview})};
-  document.querySelectorAll('[data-v]').forEach(c=>c.onclick=e=>{if(!e.target.closest('button'))show(c.dataset.v)});
-  document.querySelectorAll('[data-dv]').forEach(b=>b.onclick=()=>show(b.dataset.dv));
-  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{
-    const x=d.results[b.dataset.a],o=await addChoices(d.kind||(services.find(v=>v.id===sel)||{}).type,d.profiles,d.folders,x.title);if(!o)return;
-    b.disabled=true;b.textContent='Adding…';$('#e').textContent='';
-    try{const made=await api('/api/add','POST',{sid:sel,item:x.raw,...o});if(made&&made.id){x.added=true;x.raw={...x.raw,id:made.id}}
-      b.replaceWith(Object.assign(document.createElement('span'),{className:'mute',textContent:'Added, now searching for downloads'}))}
-    catch(x){b.disabled=false;b.textContent='Add';$('#e').textContent=x.message}});
+  document.querySelectorAll('#r [data-v]').forEach(c=>c.onclick=e=>{if(!e.target.closest('button'))show(c.dataset.v)});
+  document.querySelectorAll('#r [data-dv]').forEach(b=>b.onclick=()=>show(b.dataset.dv));
+  document.querySelectorAll('#r [data-a]').forEach(b=>b.onclick=async()=>{
+    const {x,sv,d:dd}=d.rows[b.dataset.a],o=await addChoices(dd.kind||sv.type,dd.profiles,dd.folders,x.title);if(!o)return;
+    b.disabled=true;b.textContent=T('Adding…');$('#e').textContent='';
+    try{const made=await api('/api/add','POST',{sid:sv.id,item:x.raw,...o});if(made&&made.id){x.added=true;x.raw={...x.raw,id:made.id}}
+      b.replaceWith(Object.assign(document.createElement('span'),{className:'mute',textContent:T('Added, now searching for downloads')}))}
+    catch(x2){b.disabled=false;b.textContent=T('Add');$('#e').textContent=x2.message}});
 }
 let timer;
 const fmt=b=>b>=1e12?(b/1e12).toFixed(2)+' TB':b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(0)+' MB':((b||0)/1e3|0)+' KB';
@@ -3831,18 +3847,24 @@ const LSTAT={continuing:'Continuing',ended:'Ended',upcoming:'Upcoming',released:
 const LSORT={title:['Name',1],year:['Year',-1],added:['Date added',-1],size:['Size on disk',-1],missing:['Most missing',-1],rating:['Rating',-1],runtime:['Runtime',-1],next:['Next episode',1]};
 const SHOWS={all:'Everything',missing:'Missing files',complete:'Complete',mon:'Monitored',unmon:'Not monitored'};
 const sortTitle=t=>String(t).replace(/^(the|a|an)\s+/i,'');
+const LIB_PROFS={};
 function libView(){
   const opts=services.filter(s=>['sonarr','radarr'].includes(s.type));
   if(!opts.length)return noSvc('Sonarr or Radarr');
-  if(!opts.some(s=>s.id===libSel))libSel=opts[0].id;
-  const admin=me.role==='admin',tv=()=>opts.find(s=>s.id===libSel).type==='sonarr';
+  // "Shows and movies" (the first Sonarr and the first Radarr together) unless one app was chosen.
+  const son=opts.find(s=>s.type==='sonarr'),rad=opts.find(s=>s.type==='radarr'),both=!!(son&&rad);
+  if(libSel==='all'&&!both)libSel='';
+  if(libSel!=='all'&&!opts.some(s=>s.id===libSel))libSel=both?'all':opts[0].id;
+  const ALL=()=>libSel==='all',svOf=x=>opts.find(s=>s.id===(x._sid||libSel)),K=x=>(x._sid||libSel)+':'+x.id;
+  const admin=me.role==='admin',tv=()=>!ALL()&&opts.find(s=>s.id===libSel).type==='sonarr';
   if(LB.sort==='next'&&!tv()){LB.sort='title';LB.dir=1}
-  $('#m').innerHTML=`<div class="row" style="margin-bottom:10px"><select id="sv" aria-label="App">${opts.map(s=>`<option value="${s.id}" ${s.id===libSel?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
-    <input id="lq" type="search" placeholder="Search title, genre or ${tv()?'network':'studio'}" aria-label="Search the library" value="${esc(LB.q)}" style="flex:1;min-width:150px">
+  $('#m').innerHTML=`<div class="row" style="margin-bottom:10px"><select id="sv" aria-label="App">${both?`<option value="all" ${ALL()?'selected':''}>${T('Shows and movies')}</option>`:''}${opts.map(s=>`<option value="${s.id}" ${s.id===libSel?'selected':''}>${esc(s.name)}${both?' ('+T(s.type==='sonarr'?'shows':'movies')+')':''}</option>`).join('')}</select>
+    ${ALL()?`<div class="seg" id="lk" role="group" aria-label="Shows or movies"><button data-k="">All <span class="mute" data-n=""></span></button><button data-k="tv">Shows <span class="mute" data-n="tv"></span></button><button data-k="movie">Movies <span class="mute" data-n="movie"></span></button></div>`:''}
+    <input id="lq" type="search" placeholder="Search title, genre or ${ALL()?'network or studio':tv()?'network':'studio'}" aria-label="Search the library" value="${esc(LB.q)}" style="flex:1;min-width:150px">
     <select id="sb" aria-label="Sort by">${Object.entries(LSORT).filter(([k])=>k!=='next'||tv()).map(([k,v])=>`<option value="${k}" ${k===LB.sort?'selected':''}>${v[0]}</option>`).join('')}</select>
     <button class="icon" id="sd" title="Change sort direction"></button>
     <button id="fb">${ic('set')}Filters <span class="pill acc" id="fc" hidden></span></button>
-    <div class="seg" id="vw"><button data-v="grid">Posters</button><button data-v="list">List</button></div>${tv()?'':`<button id="lcol">${ic('film')}Collections</button>`}${can('add')||admin?'<button id="pk" aria-pressed="false">Select</button>':''}</div>
+    <div class="seg" id="vw"><button data-v="grid">Posters</button><button data-v="list">List</button></div>${tv()||ALL()?'':`<button id="lcol">${ic('film')}Collections</button>`}${can('add')||admin?'<button id="pk" aria-pressed="false">Select</button>':''}</div>
     <div class="panel" id="fp" style="margin-bottom:12px" ${LB.open?'':'hidden'}><div class="fgrid" id="fg"></div><div class="row" style="margin-top:12px"><button id="fr">Clear all filters</button></div></div>
     <div class="row" id="ch" style="margin-bottom:6px"></div><div class="err" id="e"></div><div id="g">${skel(6)}</div><div class="bulk" id="bb" role="region" aria-label="Actions for selected items" hidden></div>`;
   libPick=false;libTicked=new Set();
@@ -3850,10 +3872,11 @@ function libView(){
   const sel=(id,label,list,cur,nice)=>`<label>${label}<select id="${id}"><option value="">Any</option>${list.map(([v,n])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(nice?nice(v):v)} (${n})</option>`).join('')}</select></label>`;
   const buildFilters=()=>{const t=tv();
     $('#fg').innerHTML=`<label>Show<select id="f-show">${Object.entries(SHOWS).map(([k,n])=>`<option value="${k}" ${k===LB.show?'selected':''}>${n}</option>`).join('')}</select></label>
-      ${sel('f-status','Status',uniq(x=>x.status),LB.status,v=>LSTAT[v]||v)}${sel('f-profile','Quality profile',uniq(x=>x.profile),LB.profile)}${sel('f-genre','Genre',uniq(x=>x.genres),LB.genre)}${sel('f-maker',t?'Network':'Studio',uniq(x=>x.maker),LB.maker)}
+      ${sel('f-status','Status',uniq(x=>x.status),LB.status,v=>LSTAT[v]||v)}${sel('f-profile','Quality profile',uniq(x=>x.profile),LB.profile)}${sel('f-genre','Genre',uniq(x=>x.genres),LB.genre)}${sel('f-maker',ALL()?'Network or studio':t?'Network':'Studio',uniq(x=>x.maker),LB.maker)}
       <label>Year from<input id="f-yf" type="number" min="1900" max="2100" placeholder="Any" value="${esc(LB.yf)}"></label><label>Year to<input id="f-yt" type="number" min="1900" max="2100" placeholder="Any" value="${esc(LB.yt)}"></label>
       <label>Minimum rating<input id="f-rmin" type="number" min="0" max="10" step="0.1" placeholder="Any" value="${esc(LB.rmin)}"></label>`};
-  const pass=(x,q)=>{
+  const pass=(x,q,kind=true)=>{
+    if(kind&&ALL()&&LB.kind&&LB.kind!==(x._tv?'tv':'movie'))return false;
     if(q&&!(x.title.toLowerCase().includes(q)||x.genres.some(g=>g.toLowerCase().includes(q))||(x.maker||'').toLowerCase().includes(q)))return false;
     if(LB.show==='missing'&&!x.missing)return false;if(LB.show==='complete'&&x.missing)return false;if(LB.show==='mon'&&!x.monitored)return false;if(LB.show==='unmon'&&x.monitored)return false;
     if(LB.status&&x.status!==LB.status)return false;if(LB.profile&&x.profile!==LB.profile)return false;if(LB.genre&&!x.genres.includes(LB.genre))return false;if(LB.maker&&x.maker!==LB.maker)return false;
@@ -3867,50 +3890,60 @@ function libView(){
     else l.sort((a,b)=>f(a,b)*LB.dir||sortTitle(a.title).localeCompare(sortTitle(b.title)));
     $('#sd').textContent=LB.dir===1?'↑':'↓';$('#sd').setAttribute('aria-label',LB.dir===1?'Sorted ascending, switch to descending':'Sorted descending, switch to ascending');
     const fc=$('#fc');fc.hidden=!cs.length;fc.textContent=cs.length;
+    if($('#lk')){const m=libData.filter(x=>pass(x,q,false)),c={'':m.length,tv:m.filter(x=>x._tv).length,movie:m.filter(x=>!x._tv).length};
+      document.querySelectorAll('#lk [data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k===(LB.kind||''));b.querySelector('[data-n]').textContent=c[b.dataset.k]})}
     document.querySelectorAll('#vw [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===LB.view));
     $('#ch').innerHTML=cs.map(([k,n])=>`<span class="pill acc">${esc(n)}<a href="#" data-x="${k}" aria-label="Remove filter ${esc(n)}">×</a></span>`).join('')+`<span class="mute">${l.length} ${l.length===1?'item':'items'}${l.length!==libData.length?' of '+libData.length:''}</span>`;
-    const sub=x=>[x.year||'',LSTAT[x.status]||'',x.missing?(t?x.missing+' missing':'missing'):''].filter(Boolean).join(', ');
-    $('#g').innerHTML=l.length?(LB.view==='grid'?`<div class="grid">${l.slice(0,libShown).map((x,i)=>`<div class="card ${libPick&&libTicked.has(x.id)?'sel':''}" data-v="${i}">${x.rating?`<span class="cn-star">★ ${x.rating.toFixed(1)}</span>`:''}${libPick?`<input type="checkbox" class="tick" data-tk="${x.id}" ${libTicked.has(x.id)?'checked':''} aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:100%;border-radius:8px;aspect-ratio:2/3;object-fit:cover">`:''}
-      <h3>${esc(x.title)}</h3><div class="mute">${esc(sub(x))}</div></div>`).join('')}</div>`
-      :l.slice(0,libShown).map((x,i)=>`<div class="box row hov ${libPick&&libTicked.has(x.id)?'sel':''}" data-v="${i}" style="cursor:pointer">${libPick?`<input type="checkbox" data-tk="${x.id}" ${libTicked.has(x.id)?'checked':''} style="width:20px;height:20px;accent-color:var(--accent)" aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:38px;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
+    const sub=x=>[x.year||'',LSTAT[x.status]||'',x.missing?((x._tv||t)?x.missing+' missing':'missing'):''].filter(Boolean).join(', ');
+    $('#g').innerHTML=l.length?(LB.view==='grid'?`<div class="grid">${l.slice(0,libShown).map((x,i)=>`<div class="card ${libPick&&libTicked.has(K(x))?'sel':''}" data-v="${i}">${x.rating?`<span class="cn-star">★ ${x.rating.toFixed(1)}</span>`:''}${libPick?`<input type="checkbox" class="tick" data-tk="${esc(K(x))}" ${libTicked.has(K(x))?'checked':''} aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:100%;border-radius:8px;aspect-ratio:2/3;object-fit:cover">`:''}
+      <h3>${esc(x.title)}</h3><div class="mute">${ALL()?`<span class="pill ${x._tv?'acc':''}" style="font-size:11px;padding:1px 7px;margin-right:4px">${T(x._tv?'Show':'Movie')}</span>`:''}${esc(sub(x))}</div></div>`).join('')}</div>`
+      :l.slice(0,libShown).map((x,i)=>`<div class="box row hov ${libPick&&libTicked.has(K(x))?'sel':''}" data-v="${i}" style="cursor:pointer">${libPick?`<input type="checkbox" data-tk="${esc(K(x))}" ${libTicked.has(K(x))?'checked':''} style="width:20px;height:20px;accent-color:var(--accent)" aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:38px;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
       <div class="grow" style="min-width:0"><b>${esc(x.title)}</b> <span class="mute">${x.year||''}</span><div class="mute" style="word-break:break-word">${esc([x.genres.slice(0,3).join(', '),x.maker].filter(Boolean).join(' · '))}</div></div>
       ${x.status?`<span class="pill ${x.status==='continuing'||x.status==='released'?'ok':''}">${esc(LSTAT[x.status]||x.status)}</span>`:''}${x.profile?`<span class="chip">${esc(x.profile)}</span>`:''}
-      <span class="mute" style="min-width:64px;text-align:right">${fmt(x.size)}</span>${t?`<span class="mute" style="min-width:70px;text-align:right">${x.have}/${x.total} eps</span>`:`<span class="pill ${x.have?'ok':'bad'}">${x.have?'Downloaded':'Missing'}</span>`}</div>`).join(''))
+      <span class="mute" style="min-width:64px;text-align:right">${fmt(x.size)}</span>${(x._tv||t)?`<span class="mute" style="min-width:70px;text-align:right">${x.have}/${x.total} eps</span>`:`<span class="pill ${x.have?'ok':'bad'}">${x.have?'Downloaded':'Missing'}</span>`}</div>`).join(''))
       +(l.length>libShown?'<p><button id="more">Show more</button></p>':''):empty('Nothing matches','Try removing a filter or searching for something else.');
     libCur=l;
     document.querySelectorAll('#g [data-v]').forEach(c=>c.onclick=e=>{const x=l[c.dataset.v];
-      if(libPick){if(e.target.matches('[data-tk]')===false||true){libTicked.has(x.id)?libTicked.delete(x.id):libTicked.add(x.id);const on=libTicked.has(x.id);c.classList.toggle('sel',on);const k=c.querySelector('[data-tk]');if(k)k.checked=on;bar()}return}
-      openLibItem(opts.find(s=>s.id===libSel),x,{onChange:paint,onRemove:load})});
+      if(libPick){if(e.target.matches('[data-tk]')===false||true){libTicked.has(K(x))?libTicked.delete(K(x)):libTicked.add(K(x));const on=libTicked.has(K(x));c.classList.toggle('sel',on);const k=c.querySelector('[data-tk]');if(k)k.checked=on;bar()}return}
+      openLibItem(svOf(x),x,{onChange:paint,onRemove:load})});
     bar();
     const mo=$('#more');if(mo)mo.onclick=()=>{libShown+=120;paint()};
   };
-  const bar=()=>{const el=$('#bb');if(!el)return;if(!libPick){el.hidden=true;return}el.hidden=false;const n=libTicked.size,t=tv(),canAdd=can('add');
+  const pickedApps=()=>[...new Set([...libTicked].map(k=>k.split(':')[0]))];
+  const bar=()=>{const el=$('#bb');if(!el)return;if(!libPick){el.hidden=true;return}el.hidden=false;const n=libTicked.size,one=pickedApps().length<=1,t=ALL()?(one&&n&&(opts.find(s=>s.id===pickedApps()[0])||{}).type==='sonarr'):tv(),canAdd=can('add');
+    // Showing both apps: the quality profiles are those of the app the picked titles belong to.
+    if(ALL()){const sid=one&&n?pickedApps()[0]:'';if(sid&&!LIB_PROFS[sid]){LIB_PROFS[sid]=[];api('/api/profiles?sid='+sid).then(r=>{LIB_PROFS[sid]=r;bar()}).catch(()=>{})}libProf=sid?LIB_PROFS[sid]:[]}
     el.innerHTML=`<span role="status"><b>${n}</b> selected</span><button data-b="all">Select all ${libCur.length} shown</button><button data-b="none">Clear</button><span class="sep"></span>
       ${canAdd?`<button data-b="monitor" ${n?'':'disabled'}>Monitor</button><button data-b="unmonitor" ${n?'':'disabled'}>Unmonitor</button><button data-b="search" ${n?'':'disabled'}>Search</button>
-      <select id="bq" aria-label="Quality profile"><option value="">Quality profile…</option>${libProf.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><button data-b="profile" ${n?'':'disabled'}>Apply</button>
+      ${ALL()&&!one?`<span class="mute">${T('Pick only shows or only movies to change the quality profile')}</span>`:`<select id="bq" aria-label="Quality profile"><option value="">Quality profile…</option>${libProf.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><button data-b="profile" ${n?'':'disabled'}>Apply</button>`}
       ${t?`<select id="bp" aria-label="Monitoring preset"><option value="">Monitor preset…</option><option value="latest">Latest season only</option><option value="future">Future episodes only</option><option value="all">All episodes</option><option value="none">Nothing</option></select><button data-b="preset" ${n?'':'disabled'}>Apply</button>`:''}`:''}
       ${admin?`<button class="danger" data-b="remove" ${n?'':'disabled'}>Remove…</button>`:''}`};
-  const doBulk=async(action,extra,msg)=>{const ids=[...libTicked];if(!ids.length)return;
+  // Each app gets its own part of what is picked (the same number can be a show in Sonarr and a movie in Radarr).
+  const doBulk=async(action,extra,msg)=>{const keys=[...libTicked];if(!keys.length)return;
     const b=$('#bb');b.querySelectorAll('button,select').forEach(x=>x.disabled=true);
-    try{const r=await api('/api/bulk','POST',{sid:libSel,ids,action,...extra});toast(`${msg} (${r.n} ${r.n===1?'item':'items'})`,'ok');await load()}catch(x){toast(x.message,'bad');bar()}};
+    const by={};keys.forEach(k=>{const [sid,id]=[k.slice(0,k.lastIndexOf(':')),+k.slice(k.lastIndexOf(':')+1)];(by[sid]=by[sid]||[]).push(id)});
+    try{let n=0;for(const [sid,ids] of Object.entries(by))n+=(await api('/api/bulk','POST',{sid,ids,action,...extra})).n||0;toast(`${msg} (${n} ${n===1?'item':'items'})`,'ok');await load()}catch(x){toast(x.message,'bad');bar()}};
   $('#bb').onclick=e=>{const b=e.target.closest('[data-b]');if(!b)return;const k=b.dataset.b;
-    if(k==='all'){libCur.forEach(x=>libTicked.add(x.id));paint()}
+    if(k==='all'){libCur.forEach(x=>libTicked.add(K(x)));paint()}
     else if(k==='none'){libTicked.clear();paint()}
     else if(k==='monitor')doBulk('monitor',{},'Now monitored');
     else if(k==='unmonitor')doBulk('unmonitor',{},'No longer monitored');
     else if(k==='search')doBulk('search',{},'Searching');
-    else if(k==='profile'){const v=$('#bq').value;if(!v){toast('Pick a quality profile first','bad');return}doBulk('profile',{qualityProfileId:+v},'Quality profile changed')}
+    else if(k==='profile'){const v=$('#bq')&&$('#bq').value;if(!v){toast('Pick a quality profile first','bad');return}doBulk('profile',{qualityProfileId:+v},'Quality profile changed')}
     else if(k==='preset'){const v=$('#bp').value;if(!v){toast('Pick a monitoring preset first','bad');return}if(!confirm('Change what is monitored for '+libTicked.size+' series?'))return;doBulk('preset',{preset:v},'Monitoring updated')}
-    else if(k==='remove'){const n=libTicked.size,o=modal(`<h2 style="margin-top:0">Remove ${n} ${n===1?'item':'items'}?</h2><p class="mute">They will be taken out of ${esc(opts.find(s=>s.id===libSel).name)}.</p><label class="chk"><input type="checkbox" id="rf3">Also delete the downloaded files from disk</label><div class="row" style="margin-top:14px"><button class="danger" id="ry">Remove</button><button data-x>Cancel</button></div>`);
+    else if(k==='remove'){const n=libTicked.size,o=modal(`<h2 style="margin-top:0">Remove ${n} ${n===1?'item':'items'}?</h2><p class="mute">They will be taken out of ${ALL()?T('Sonarr and Radarr'):esc(opts.find(s=>s.id===libSel).name)}.</p><label class="chk"><input type="checkbox" id="rf3">Also delete the downloaded files from disk</label><div class="row" style="margin-top:14px"><button class="danger" id="ry">Remove</button><button data-x>Cancel</button></div>`);
       o.querySelector('[data-x]').onclick=o.close;o.querySelector('#ry').onclick=()=>{const files=o.querySelector('#rf3').checked;o.close();doBulk('remove',{deleteFiles:files},'Removed')}}};
   if($('#lcol'))$('#lcol').onclick=()=>collectionsPage(libSel);
   if($('#pk'))$('#pk').onclick=async()=>{libPick=!libPick;libTicked.clear();$('#pk').setAttribute('aria-pressed',String(libPick));$('#pk').classList.toggle('primary',libPick);$('#pk').textContent=libPick?'Done selecting':'Select';
-    if(libPick&&!libProf.length)try{libProf=await api('/api/profiles?sid='+libSel)}catch{}paint()};
+    if(libPick&&!libProf.length&&!ALL())try{libProf=await api('/api/profiles?sid='+libSel)}catch{}paint()};
   const readFilters=()=>{const v=i=>$(i)?$(i).value:'';LB.show=v('#f-show')||'all';LB.status=v('#f-status');LB.profile=v('#f-profile');LB.genre=v('#f-genre');LB.maker=v('#f-maker');LB.yf=v('#f-yf');LB.yt=v('#f-yt');LB.rmin=v('#f-rmin');libShown=120;paint()};
-  const load=async()=>{try{libData=await api('/api/library?sid='+libSel);if(tab!=='lib')return;libTicked=new Set([...libTicked].filter(i=>libData.some(x=>x.id===i)));libShown=120;buildFilters();paint();
+  const load=async()=>{try{
+    if(ALL()){const [a,b]=await Promise.all([son,rad].map(sv=>api('/api/library?sid='+sv.id).then(l=>l.map(x=>({...x,_sid:sv.id,_tv:sv.type==='sonarr'})))));libData=[...a,...b]}
+    else libData=(await api('/api/library?sid='+libSel)).map(x=>({...x,_sid:libSel,_tv:tv()}));
+    if(tab!=='lib')return;libTicked=new Set([...libTicked].filter(k=>libData.some(x=>K(x)===k)));libShown=120;buildFilters();paint();
     // Opened from an address like /library/tv/<app>/<id>: show that item now.
-    if(LIB_OPEN&&LIB_OPEN.sid===libSel){const want=LIB_OPEN.id,it=libData.find(x=>String(x.id)===want);LIB_OPEN=null;
-      if(it){PAGE_QUIET=true;openLibItem(opts.find(s=>s.id===libSel),it,{onChange:paint,onRemove:load})}else toast('That title is no longer in the library','bad')}}catch(x){$('#e').textContent=x.message;$('#g').innerHTML=''}};
+    if(LIB_OPEN&&(LIB_OPEN.sid===libSel||(ALL()&&libData.some(x=>x._sid===LIB_OPEN.sid)))){const want=LIB_OPEN.id,ws=LIB_OPEN.sid,it=libData.find(x=>String(x.id)===want&&x._sid===ws);LIB_OPEN=null;
+      if(it){PAGE_QUIET=true;openLibItem(svOf(it),it,{onChange:paint,onRemove:load})}else toast('That title is no longer in the library','bad')}}catch(x){$('#e').textContent=x.message;$('#g').innerHTML=''}};
   $('#fg').oninput=readFilters;$('#fg').onchange=readFilters;
   $('#lq').oninput=e=>{LB.q=e.target.value;libShown=120;paint()};
   $('#sb').onchange=e=>{LB.sort=e.target.value;LB.dir=LSORT[LB.sort][1];libShown=120;paint()};
@@ -3919,7 +3952,8 @@ function libView(){
   $('#vw').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;LB.view=b.dataset.v;paint()};
   $('#fr').onclick=()=>{Object.assign(LB,{show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});buildFilters();paint()};
   $('#ch').onclick=e=>{const a=e.target.closest('[data-x]');if(!a)return;e.preventDefault();const k=a.dataset.x;LB[k]=k==='show'?'all':'';buildFilters();paint()};
-  $('#sv').onchange=e=>{libSel=e.target.value;libProf=[];Object.assign(LB,{q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});libView()};
+  if($('#lk'))$('#lk').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;LB.kind=b.dataset.k;libShown=120;paint()};
+  $('#sv').onchange=e=>{libSel=e.target.value;libProf=[];Object.assign(LB,{kind:'',q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});libView()};
   load();
 }
 const CH_NAMES={ntfy:'ntfy',discord:'Discord',telegram:'Telegram',pushover:'Pushover',gotify:'Gotify',webhook:'Webhook',email:'Email'};

@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **One search for shows and movies:** Add now looks in Sonarr and Radarr at once; each result says Show or Movie, and All / Shows / Movies narrows them. The list next to the box still searches just shows, just movies, or one app.
+- **The library shows shows and movies together:** "Shows and movies" is the default, with All / Shows / Movies (and how many of each) next to the search. Picking one app from the list shows only that library, as before. Selecting several titles works across both apps; changing the quality profile needs titles from one app.
 - **Show and movie pages, more like Sonarr's and Radarr's:**
   - **Refresh** in the toolbar: Sonarr or Radarr looks the title up again and scans its folder, then the page shows what they found.
   - **The quality profile can be changed right on the page:** its label is a list of the app's profiles.
