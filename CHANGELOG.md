@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.42.8 — 2026-12-06
+
 ## v1.0.42.7 — 2026-12-06
 
 - **Fixes from a review of the new features:**
