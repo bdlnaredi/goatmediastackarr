@@ -83,10 +83,10 @@ test('title page: details from Seerr, with cast, trailer, seasons and where it i
     const m = (await k.get('/api/title?type=movie&id=5001')).data;
     assert.equal(m.title, 'Demo movie 5001'); assert.equal(m.year, '2025'); assert.equal(m.runtime, 118); assert.equal(m.trailer, 'dQw4w9WgXcQ');
     assert.deepEqual(m.genres, ['Drama', 'Sci-Fi']); assert.equal(m.cast.length, 3); assert.equal(m.studio, 'Demo Pictures');
-    assert.deepEqual(m.library, { sid: ids.radarr, id: 1, kind: 'movie' }, 'it is already in Radarr');
+    assert.deepEqual(m.library, { sid: ids.radarr, id: 1, kind: 'movie', slug: '5001' }, 'it is already in Radarr');
     const t = (await k.get('/api/title?type=tv&id=7002')).data;
     assert.deepEqual(t.seasons.map(x => x.n), [1, 2, 3], 'specials are left out');
-    assert.equal(t.runtime, 44); assert.deepEqual(t.library, { sid: ids.sonarr, id: 2, kind: 'tv' });
+    assert.equal(t.runtime, 44); assert.deepEqual(t.library, { sid: ids.sonarr, id: 2, kind: 'tv', slug: 'the-long-orbit' });
     assert.equal((await k.get('/api/title?type=movie&id=0')).status, 400);
     // Cast members carry their TMDB number, and "More like this" says what is already in the library.
     assert.deepEqual(m.cast.map(c => c.id), [9001, 9002, 9003]);
