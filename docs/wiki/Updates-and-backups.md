@@ -1,0 +1,17 @@
+# Updates and backups
+
+## Updates
+
+- **Weekly rebuild**: every Monday the image is rebuilt with the newest release of every app, every check runs, and only then is it published as `latest` (also `weekly` and `weekly-YYYYMMDD`). Version tags such as `1.0.43` never change.
+- **You choose when to update**: Unraid's Docker tab shows *update ready*; click **Update** (or let the Auto Update plugin do it). Back up App data first: a newer app can change its database so an older one can't read it.
+- **What's new** (in the menu; More in the app) lists every version's changes and opens once after an update. The Stack page lists each app's version and what changed ("Sonarr 4.0.15 → 4.0.16"), and **App updates** shows which apps have a newer release out.
+- Plex, Emby, FlareSolverr and Byparr are downloaded at start, not in the image, and check for a newer release at each start.
+
+![What's new](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/whats-new.png)
+
+## Backups
+
+- **Backups of the whole stack** (Settings → Backup): every app's settings and databases in one file, daily or weekly. **Put back** restores only the apps you pick, after keeping a copy of how they were.
+- **A copy in the cloud**: Google Drive, OneDrive or iCloud Drive, connected under Settings → Backup; the newest few are kept there.
+- **Maintenance window**: a weekly or daily quiet time when backups, library scans, the duplicate scan and the season-pack search run together, never while someone is watching.
+- **Recycle bin** (Health): deleted torrents with their files, deleted files and removed titles wait 7 days (or 1–30, or off) and can be put back.

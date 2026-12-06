@@ -1,0 +1,1 @@
+[GoatMediaStackarr](https://github.com/bdlnaredi/goatmediastackarr) · [Releases](https://github.com/bdlnaredi/goatmediastackarr/releases) · [Issues](https://github.com/bdlnaredi/goatmediastackarr/issues) · This wiki is kept in the repository under `docs/wiki` and published by a workflow; change it there.

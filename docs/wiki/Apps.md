@@ -1,0 +1,87 @@
+# Apps
+
+Every app has its own **App:** switch in the Unraid template: **true** runs it, **false** leaves it out; then **Apply**. Not on Unraid? Set `GOAT_APP_<NAME>=true` or `false` (`GOAT_APP_SONARR`, `GOAT_APP_CROSS_SEED`, `GOAT_APP_AUDIOBOOKSHELF`…).
+
+> Already have a list in *Apps to run* (`GOAT_ENGINES`)? It keeps deciding, so an updated template can't turn your apps on or off by itself. Set the switches to match, then empty that list (advanced view). The log says which one is in charge at every start.
+
+## What's inside
+
+| App | What it does | Default | Port / where |
+|---|---|---|---|
+| **Sonarr** | Finds and downloads TV shows | on | Stack page |
+| **Radarr** | Finds and downloads movies | on | Stack page |
+| **Lidarr** | Finds and downloads music | on | Stack page |
+| **Prowlarr** | Your indexer sites in one place, given to Sonarr, Radarr and Lidarr | on | Stack page |
+| **Bazarr** | Subtitles | on | Stack page |
+| **qBittorrent** | The main torrent app (VPN when on) | on | Stack page |
+| **SABnzbd** | Usenet (VPN when on) | on | Stack page |
+| **Jellyfin** | Plays your library on TVs, phones and the web | on | 8096 |
+| **Seerr** | Family and friends ask for shows and movies | on | 5055 |
+| **File Browser** | Media and downloads folders in the browser | on | Stack page |
+| **Plex** | A built-in Plex server (downloaded from plex.tv) | off | 32400 |
+| **Tautulli** | Plex statistics, Stats, Year in review | off | Stack page |
+| **FlareSolverr** | Gets past Cloudflare checks on indexer sites (x86 only) | off | inside |
+| **Byparr** | Like FlareSolverr, with a Firefox-based browser | off | inside |
+| **ruTorrent** | Another torrent app (rTorrent) | off | 8090 |
+| **Deluge** | Another torrent app | off | 8112 |
+| **Transmission** | Another torrent app | off | Stack page |
+| **NZBGet** | Another Usenet app | off | Stack page |
+| **Emby** | A media server like Jellyfin (downloaded on first start) | off | 8097 |
+| **Audiobookshelf** | Audiobooks and podcasts, with its own phone app | off | 13378 |
+| **Kometa** | Plex collections and poster badges, every night | off | Stack page |
+| **Wizarr** | Invite links that make a Plex, Jellyfin or Emby account | off | 5690 |
+| **Unpackerr** | Unpacks `.rar`, `.zip`, `.7z` downloads for import | off | inside |
+| **cross-seed** | Seeds your torrents on your other trackers too | off | inside |
+| **autobrr** | Grabs releases from trackers' IRC announce channels | off | Stack page |
+
+**Bring your own:** any of these that you already run elsewhere, plus Readarr, Jackett, Unraid itself and an existing Plex, can be added under **Settings → Apps** with its address and API key (or login). They show on the same pages as the built-in ones.
+
+## Notes for each app that starts off
+
+### Plex
+Map port 32400, put a claim code from [plex.tv/claim](https://plex.tv/claim) in `PLEX_CLAIM` and start within 4 minutes. Its Movies, TV Shows and Music libraries are made for you. Plex is downloaded from plex.tv on first start (it isn't open source), like the official container; `PLEX_UPDATE=false` keeps the installed version. Already have a Plex server? Add it under Settings → Apps instead.
+
+### Tautulli
+Plex statistics, the Stats page and Year in review. Needs Plex (built in, or `PLEX_URL` and `PLEX_TOKEN` for your own).
+
+### FlareSolverr and Byparr
+For indexer sites that show Cloudflare's "checking your browser" page. Each is downloaded on first start with its own browser (about 1.5 GB) and added to Prowlarr as a proxy. Tag the sites that need it `flaresolverr` in Prowlarr. With both on, Byparr gets a `byparr` tag of its own, so you can choose per site. Both follow Prowlarr onto the VPN. FlareSolverr is x86 only.
+
+### ruTorrent, Deluge and Transmission
+More torrent apps next to qBittorrent. Sonarr, Radarr, Lidarr and Prowlarr get them as download clients after qBittorrent (used only when qBittorrent isn't available; change the priorities in their Download Clients settings to make one the main one). They show in Downloads with qBittorrent and follow it onto the VPN.
+
+| | ruTorrent | Deluge | Transmission |
+|---|---|---|---|
+| Its page | `http://<server>:8090` | `http://<server>:8112` | Stack page (`/engines/transmission/web/`) |
+| Sign-in | user `goat` + a password made for you | a password made for you | through GoatMediaStackarr |
+| Torrent port | 50414 | 50415 | 50416 |
+
+### NZBGet
+Another Usenet app next to SABnzbd. Added to Sonarr, Radarr and Lidarr, shown on the Usenet page, and follows SABnzbd onto the VPN. Add your news server in NZBGet's own page (Stack page).
+
+### Emby
+A media server like Jellyfin on port 8097. Downloaded from Emby's releases on first start (`EMBY_UPDATE=false` keeps the installed version) and set up with Movies, TV Shows and Music libraries and an admin account (its login is on the Stack page). Everything that works with Jellyfin works with Emby: Continue watching, Recently added, the title pages in the app, watch parties, offline saving.
+
+### Audiobookshelf
+Audiobooks and podcasts on port 13378, with its own phone app. Put audiobooks in `media/audiobooks` (one folder per book) and podcasts are kept in `media/podcasts`. Audiobooks and Podcasts libraries and an admin login are made for you. Home shows **Continue listening** and **Recently added**.
+
+### Kometa
+Makes Plex collections (new releases, trending, IMDb top, by streaming service, Oscar winners, franchises…) and small badges on posters (4K, HDR, audio, ratings), once a night. On the Stack page, under **Kometa**, tick what you want, choose the time and press **Save and run now**. It needs Plex and a TMDB API key (Settings → Lists; the short *API Key*, not the Read Access Token). To take badges off again, untick them, save and run it once.
+
+### Wizarr
+Invite links that make someone an account on your Plex, Jellyfin or Emby and walk them through the apps, on port 5690. Make its admin account on the first visit, create an API key in Wizarr, then add Wizarr under Settings → Apps. Settings → Users then has a **Wizarr invite link** button.
+
+### Unpackerr
+For downloads that arrive as `.rar` (or `.zip`, `.7z`) archives. It unpacks them, waits for Sonarr, Radarr or Lidarr to import, then removes the unpacked copy (the archive keeps seeding). `UNPACKERR_PROTOCOLS=torrent,usenet` also handles usenet.
+
+### cross-seed
+Finds the torrents you already have on your *other* trackers and seeds them there too, with no extra download (hard links in `downloads/cross-seed`, so no extra space). It uses every torrent tracker in Prowlarr. Each finished torrent is searched right away; **Find on other trackers** on a torrent searches it on demand. After adding a tracker to Prowlarr, restart cross-seed on the Stack page.
+
+### autobrr
+Grabs new releases from your private trackers' IRC announce channels the moment they appear. Open it from the Stack page, make its account, add your trackers' IRC details and filters, and add qBittorrent as its download client (`127.0.0.1:8080` with the qBittorrent login from the Stack page).
+
+## Seerr and its media server
+Seerr works with one media server: Jellyfin when it runs, otherwise Plex. `SEERR_MEDIA_SERVER=plex` picks Plex while both run (decided on Seerr's first setup).
+
+## Restart, stop, start, logins
+The **Stack** page lists every app with its health and version, and **Restart**, **Stop**, **Start**, **Logs** and its own page. *Logins made for you* shows the logins GoatMediaStackarr made, with **Change** where the app allows it (Sonarr, Radarr, Lidarr and Prowlarr are given the new password too).

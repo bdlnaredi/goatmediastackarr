@@ -24,6 +24,7 @@ behind one web page, one Android app and one login, with a VPN and kill switch f
 <a href="#the-vpn">VPN</a> ·
 <a href="#switch-apps-on-and-off">Apps on/off</a> ·
 <a href="docs/FAQ.md">FAQ</a> ·
+<a href="https://github.com/bdlnaredi/goatmediastackarr/wiki">Wiki</a> ·
 <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
