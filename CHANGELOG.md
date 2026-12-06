@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **A Sonarr or Radarr link next to the IMDb, TMDB, TVDB and Trakt links** on every title page: shows, movies, episodes (Sonarr's page for the show) and Discover's title page when the title is in your library. Discover's title page now shows those ID links too. The Sonarr/Radarr link is for admins.
+
 - **Android player: previous and next.**
   - On an episode, next goes to the next episode. Previous goes back to the start, or, in the first few seconds, to the episode before. At the end of an episode the next one starts by itself.
   - This works for episodes played from Plex or Jellyfin and for episodes saved on the phone.

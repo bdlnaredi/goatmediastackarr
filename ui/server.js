@@ -279,7 +279,7 @@ function libIndexBuild() {
       const l = await arrGet(s, s.type === 'radarr' ? '/api/v3/movie' : '/api/v3/series'), k = s.type === 'radarr' ? 'movie' : 'tv';
       for (const x of Array.isArray(l) ? l : []) if (+x.tmdbId > 0) {
         const size = k === 'movie' ? +x.sizeOnDisk || 0 : +(x.statistics || {}).sizeOnDisk || 0, e = out[k].get(+x.tmdbId);
-        if (e) e.size += size; else out[k].set(+x.tmdbId, { size, sid: s.id, id: x.id, cert: String(x.certification || ''), added: x.added || '' });
+        if (e) e.size += size; else out[k].set(+x.tmdbId, { size, sid: s.id, id: x.id, slug: String(x.titleSlug || ''), cert: String(x.certification || ''), added: x.added || '' });
       }
       if (k === 'tv') for (const x of Array.isArray(l) ? l : []) if (+x.tvdbId > 0 && !out.tvdb.has(+x.tvdbId)) out.tvdb.set(+x.tvdbId, { size: +(x.statistics || {}).sizeOnDisk || 0, sid: s.id, id: x.id, tmdb: +x.tmdbId || 0 });
     } catch {} }));
@@ -5115,7 +5115,8 @@ const goatServer = http.createServer(async (req, res) => {
         trailer: trailer ? trailer.key : '', seerr: sv ? sv.id : '', available: +((d.mediaInfo || {}).status) || 0,
         watch: (db.watchlist || []).some(w => w.uid === me.id && w.type === type && w.id === id),
         collection: (c => c && +c.id > 0 ? { id: +c.id, name: cut(c.name, 120), poster: img(pk(c, 'posterPath', 'poster_path'), 'w342') } : null)(d.collection || d.belongs_to_collection),
-        library: libSvc ? { sid: libSvc.id, id: inLib.id, kind: type } : null, request: reqs.length ? { status: reqs[reqs.length - 1].status, stage: reqs[reqs.length - 1].stage || reqs[reqs.length - 1].status } : null });
+        ids: (e => ({ type, tmdb: id, imdb: /^tt\d+$/.test(String(e.imdbId || e.imdb_id || d.imdbId || d.imdb_id || '')) ? String(e.imdbId || e.imdb_id || d.imdbId || d.imdb_id) : '', tvdb: Math.round(+(e.tvdbId || e.tvdb_id || 0)) || 0 }))(d.externalIds || d.external_ids || {}),
+        library: libSvc ? { sid: libSvc.id, id: inLib.id, kind: type, slug: cut(inLib.slug || '', 200) } : null, request: reqs.length ? { status: reqs[reqs.length - 1].status, stage: reqs[reqs.length - 1].stage || reqs[reqs.length - 1].status } : null });
     }
     // More from one studio (movies) or one network (shows), through Seerr or a TMDB key.
     if (p === '/api/maker' && m === 'GET') {
@@ -5242,12 +5243,12 @@ const goatServer = http.createServer(async (req, res) => {
         codec: cut(((f.mediaInfo || {}).videoCodec) || '', 20), added: f.dateAdded || '', path: cut(String(f.path || ''), 600), id: +f.id || 0 } : null;
       if (s.type === 'radarr') {
         const x = await call(s, '/api/v3/movie/' + id);
-        return send(res, 200, { ids: idsOf(x, 'movie'), kind: 'movie', folder: cut(String(x.path || ''), 400), have: !!x.hasFile, monitored: !!x.monitored, released: x.isAvailable !== false, file: x.hasFile ? fileOf(x.movieFile) : null });
+        return send(res, 200, { ids: idsOf(x, 'movie'), slug: cut(String(x.titleSlug || x.tmdbId || ''), 200), kind: 'movie', folder: cut(String(x.path || ''), 400), have: !!x.hasFile, monitored: !!x.monitored, released: x.isAvailable !== false, file: x.hasFile ? fileOf(x.movieFile) : null });
       }
       const x = await call(s, '/api/v3/episode/' + id); let f = x.hasFile ? x.episodeFile : null;
       if (x.hasFile && !f && x.episodeFileId) f = await call(s, '/api/v3/episodefile/' + x.episodeFileId).catch(() => null);
       const dt = x.airDateUtc || x.airDate || '', sr = x.seriesId ? await call(s, '/api/v3/series/' + x.seriesId).catch(() => null) : null;
-      return send(res, 200, { ids: idsOf(sr || {}, 'tv'), kind: 'episode', have: !!x.hasFile, monitored: !!x.monitored, released: !dt || Date.parse(dt) <= Date.now(), file: x.hasFile ? fileOf(f) || {} : null });
+      return send(res, 200, { ids: idsOf(sr || {}, 'tv'), slug: cut(String((sr || {}).titleSlug || ''), 200), kind: 'episode', have: !!x.hasFile, monitored: !!x.monitored, released: !dt || Date.parse(dt) <= Date.now(), file: x.hasFile ? fileOf(f) || {} : null });
     }
     if (p === '/api/artwork' && m === 'GET') {
       const svcs = db.services.filter(arr);
