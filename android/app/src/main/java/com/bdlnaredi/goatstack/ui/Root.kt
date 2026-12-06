@@ -315,6 +315,11 @@ private fun MainShell(state: AppState, me: Me, user: User) {
                     arguments = listOf(navArgument("type") { type = NavType.StringType }, navArgument("id") { type = NavType.LongType }),
                 ) { e -> com.bdlnaredi.goatstack.ui.screens.TitleScreen(e.arguments?.getString("type").orEmpty(), e.arguments?.getLong("id") ?: 0) }
                 composable("watchlist") { com.bdlnaredi.goatstack.ui.screens.WatchlistScreen() }
+                // A title on Plex or Jellyfin (from Continue watching or Recently added): play, save to the phone, open in the app.
+                composable("media/{sid}/{key}?at={at}", arguments = listOf(navArgument("sid") { type = NavType.StringType }, navArgument("key") { type = NavType.StringType },
+                    navArgument("at") { type = NavType.StringType; defaultValue = "0" })) { e ->
+                    com.bdlnaredi.goatstack.ui.screens.MediaItemScreen(e.arguments?.getString("sid").orEmpty(), e.arguments?.getString("key").orEmpty(), e.arguments?.getString("at")?.toDoubleOrNull() ?: 0.0)
+                }
                 composable("collection/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
                     com.bdlnaredi.goatstack.ui.screens.CollectionScreen(e.arguments?.getLong("id") ?: 0)
                 }

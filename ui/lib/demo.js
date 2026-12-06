@@ -319,6 +319,20 @@ function create(opts = {}) {
       if (sub === '/identity') return json(res, { MediaContainer: { machineIdentifier: 'demo-machine-id' } });
       if (sub === '/library/sections') { const all = [{ key: '1', title: 'Movies' }, { key: '2', title: 'TV Shows' }, { key: '3', title: 'Private' }], tk = req.headers['x-plex-token'] || ''; return json(res, { MediaContainer: { Directory: tk.startsWith('demo-user-tok') && !st.plexAll ? all.slice(0, 2) : all } }); }
       { const sm = sub.match(/^\/library\/sections\/(\d+)\/recentlyAdded/); if (sm) return json(res, { MediaContainer: { Metadata: [{ type: 'movie', ratingKey: '8' + sm[1], title: 'Library ' + sm[1] + ' item', year: 2024, addedAt: 1000 + +sm[1], thumb: '/library/metadata/9' + sm[1] + '/thumb' }, { type: 'movie', ratingKey: '7' + sm[1], title: 'Library ' + sm[1] + ' scary item', year: 2023, addedAt: 900 + +sm[1], thumb: '/library/metadata/6' + sm[1] + '/thumb' }] } }); }
+      // Titles for the app's title page: a movie, and Harbor Lights (show 90, seasons 91 and 92, episodes 9SEE).
+      { const mm = sub.match(/^\/library\/metadata\/(\d+)(\/children|\/allLeaves)?$/); if (mm) {
+        const k = mm[1], showM = { type: 'show', ratingKey: '90', title: 'Harbor Lights', year: 2019, childCount: 2, summary: 'A lighthouse keeper and the town that depends on her.', Genre: [{ tag: 'Drama' }], studio: 'Demo TV', thumb: '/library/metadata/90/thumb', librarySectionID: 2 };
+        const season = n => ({ type: 'season', ratingKey: '9' + n, index: n, title: 'Season ' + n, parentTitle: 'Harbor Lights', parentRatingKey: '90', leafCount: 6, viewedLeafCount: n === 1 ? 6 : 4, thumb: '/library/metadata/9' + n + '/thumb', librarySectionID: 2 });
+        const epi = (n, e) => ({ type: 'episode', ratingKey: n === 2 && e === 5 ? '902' : '9' + n + String(e).padStart(2, '0'), parentIndex: n, index: e, title: e === 5 && n === 2 ? 'The Long Night' : 'Episode ' + e, grandparentTitle: 'Harbor Lights', grandparentRatingKey: '90', parentRatingKey: '9' + n,
+          duration: 3.0e6, viewOffset: 0, viewCount: n === 1 || e < 5 ? 1 : 0, summary: 'The keeper finds something on the rocks.', thumb: '/library/metadata/9' + n + String(e).padStart(2, '0') + '/thumb', grandparentThumb: '/library/metadata/90/thumb', librarySectionID: 2 });
+        const all = [1, 2].flatMap(n => [1, 2, 3, 4, 5, 6].map(e => epi(n, e)));
+        let md;
+        if (k === '90') md = showM; else if (k === '91' || k === '92') md = season(+k[1]); else md = all.find(x => x.ratingKey === k);
+        if (!md && (k === '901' || +k >= 300 && +k < 330)) md = { type: 'movie', ratingKey: k, title: k === '901' ? 'Glass Meridian' : 'New item ' + (+k - 300), year: 2024, duration: 7.2e6, viewOffset: k === '901' ? 3.1e6 : 0, summary: 'A pretend movie in the demo.', Genre: [{ tag: 'Sci-Fi' }], studio: 'Demo Pictures', contentRating: 'PG-13', thumb: '/library/metadata/' + k + '/thumb', librarySectionID: 1, Media: [{ Part: [{ key: '/library/parts/' + k + '/file.mkv', container: 'mkv' }] }] };
+        if (md && !mm[2]) return json(res, { MediaContainer: { Metadata: [md] } });
+        if (md && mm[2] === '/allLeaves') return json(res, { MediaContainer: { Metadata: all } });
+        if (md && mm[2] === '/children') return json(res, { MediaContainer: { Metadata: k === '90' ? [season(1), season(2)] : /^9[12]$/.test(k) ? all.filter(x => x.parentRatingKey === k) : [] } });
+      } }
       { const dm = sub.match(/^\/library\/metadata\/(\d+)$/); if (dm) { const k = dm[1], scary = k[0] === '7'; return json(res, { MediaContainer: { Metadata: [{ ratingKey: k, contentRating: scary ? 'R' : 'PG', Genre: [{ tag: scary ? 'Horror' : 'Comedy' }], ...(scary ? { Label: [{ tag: 'Adult' }] } : {}) }] } }); } }
       if (sub === '/hubs/search') { const t = String(q.get('query') || '').toLowerCase(); return json(res, { MediaContainer: { Hub: [{ type: 'movie', Metadata: (st.plexLib || []).filter(m => m.title.toLowerCase().includes(t)) }] } }); }
       if (sub === '/library/sections/all/refresh') { st.calls.push('plex refresh'); res.writeHead(200); return res.end(''); }

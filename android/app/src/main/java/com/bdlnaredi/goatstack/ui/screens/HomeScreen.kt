@@ -217,26 +217,29 @@ fun HomeScreen() {
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(cw) { c ->
-                        val d = cont.value!!
-                        // Open the title where it plays: Plex on the web (or its app), or the Jellyfin page.
-                        val link = when {
-                            c.key.isBlank() -> null
-                            media.type == "plex" -> if (d.machine.isBlank()) null else "https://app.plex.tv/desktop/#!/server/${d.machine}/details?key=" + java.net.URLEncoder.encode("/library/metadata/${c.key}", "UTF-8")
-                            else -> {
-                                val b = if (media.managed || media.url.isBlank()) runCatching { java.net.URI(ctx.api.base).let { "${it.scheme}://${it.host}:8096/" } }.getOrNull() else media.url.trimEnd('/') + "/"
-                                b?.let { "${it}web/index.html#/details?id=${c.key}" + if (d.server.isNotBlank()) "&serverId=${d.server}" else "" }
-                            }
-                        }
-                        // A tap plays it here, in the app's player; a long press opens it in Plex or Jellyfin.
-                        Column(Modifier.width(118.dp).combinedClickable(enabled = c.key.isNotBlank(),
-                            onClickLabel = "Play here", onLongClickLabel = "Open in ${media.name}",
-                            onLongClick = { link?.let { runCatching { uri.openUri(it) } } },
-                            onClick = { com.bdlnaredi.goatstack.PlayerActivity.stream(context, media.id, c.key, c.title, c.sub, if (c.next) 0.0 else c.progress) })) {
+                        // A tap opens the title's page (Resume, Play from the start, save to the phone, open in Plex); nothing plays straight away.
+                        Column(Modifier.width(118.dp).clickable(enabled = c.key.isNotBlank(), onClickLabel = "Open") { ctx.go("media/${media.id}/${c.key}?at=${if (c.next) 0.0 else c.progress}") }) {
                             Poster(ctx.api.mediaImage(media.id, media.type, c.thumb), c.title, Modifier.fillMaxWidth(), corner = 12.dp)
                             Spacer(Modifier.height(6.dp))
                             if (c.next) Text("Up next", style = MaterialTheme.typography.labelSmall, color = g.primary)
                             else Bar(c.progress.toFloat(), height = 4.dp)
                             Spacer(Modifier.height(4.dp))
+                            Text(c.title, style = MaterialTheme.typography.labelLarge, color = g.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (c.sub.isNotBlank()) Text(c.sub, style = MaterialTheme.typography.labelSmall, color = g.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        val ra = cont.value?.recent.orEmpty()
+        if (media != null && ra.isNotEmpty()) {
+            item { SectionTitle("Recently added to ${media.name}") }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(ra) { c ->
+                        Column(Modifier.width(110.dp).clickable(enabled = c.key.isNotBlank(), onClickLabel = "Open") { ctx.go("media/${media.id}/${c.key}") }) {
+                            Poster(ctx.api.mediaImage(media.id, media.type, c.thumb), c.title, Modifier.fillMaxWidth(), corner = 12.dp)
+                            Spacer(Modifier.height(6.dp))
                             Text(c.title, style = MaterialTheme.typography.labelLarge, color = g.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (c.sub.isNotBlank()) Text(c.sub, style = MaterialTheme.typography.labelSmall, color = g.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

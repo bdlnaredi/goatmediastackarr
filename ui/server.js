@@ -1499,6 +1499,62 @@ async function nextUnwatched(u, sv, show, n) {
   const title = (eps[0] || {}).SeriesName || '';
   return { title, items: eps.slice(last + 1).filter(x => !(x.UserData || {}).Played).slice(0, n).map(x => ({ key: x.Id, title, sub: `S${pad2(x.ParentIndexNumber)}E${pad2(x.IndexNumber)} ${x.Name || ''}`.trim() })) };
 }
+/** One title on Plex or Jellyfin for the app's title page: movie, show, season or episode, with its children. */
+async function mediaItem(u, sv, key, want = '') {
+  const no = (m, c = 403) => Object.assign(new Error(m), { code: c });
+  const ep = (sn, en, t) => `S${pad2(sn)}E${pad2(en)}${t ? ' ' + t : ''}`;
+  const out = { sid: sv.id, app: sv.type, appName: sv.name, key, kind: 'movie', title: '', sub: '', year: 0, summary: '', thumb: '', duration: 0, progress: 0, watched: false,
+    genres: [], rating: '', studio: '', showKey: '', seasons: [], episodes: [], next: null, may: false, machine: '', server: '' };
+  if (sv.type === 'plex') {
+    const md = ((((await plexGet(sv, '/library/metadata/' + encodeURIComponent(key))).MediaContainer) || {}).Metadata || [])[0];
+    if (!md) throw no('That title is no longer on Plex', 404);
+    if (u.role !== 'admin') {
+      if (libLimited(u) && !((u.plexLibs || {}).mine || []).map(String).includes(String(md.librarySectionID))) throw no('That title is not in your libraries');
+      const top = md.type === 'episode' ? md.grandparentRatingKey : md.type === 'season' ? md.parentRatingKey : md.ratingKey;
+      if ((u.kids || u.plexRules || ownNames(u)) && isHidden(u, await plexTags(sv, String(top)))) throw no('That title is not available to your profile');
+    }
+    const kind = ['movie', 'episode', 'show', 'season'].includes(md.type) ? md.type : 'movie';
+    const own = u.role === 'admin';  // Plex's watched marks and resume points are the owner's account.
+    Object.assign(out, { kind, year: +md.year || 0, summary: cut(md.summary || '', 2000), duration: Math.round((md.duration || 0) / 1000), genres: (md.Genre || []).map(x => x.tag).slice(0, 6),
+      rating: String(md.contentRating || ''), studio: cut(md.studio || '', 80),
+      progress: own && md.duration && md.viewOffset ? Math.min(1, md.viewOffset / md.duration) : 0, watched: own && md.viewCount > 0 });
+    if (kind === 'episode') Object.assign(out, { title: md.grandparentTitle || '', sub: ep(md.parentIndex, md.index, md.title), thumb: md.thumb || md.grandparentThumb || '', showKey: String(md.grandparentRatingKey || '') });
+    else if (kind === 'season') Object.assign(out, { title: md.parentTitle || '', sub: md.title || 'Season ' + md.index, thumb: md.thumb || md.parentThumb || '', showKey: String(md.parentRatingKey || '') });
+    else Object.assign(out, { title: md.title || '', sub: kind === 'movie' ? String(md.year || '') : `${md.childCount || 0} season${md.childCount === 1 ? '' : 's'}`, thumb: md.thumb || '' });
+    const kids = async k => ((((await plexGet(sv, `/library/metadata/${encodeURIComponent(k)}/children`)).MediaContainer) || {}).Metadata || []);
+    if (kind === 'show') out.seasons = (await kids(key)).filter(x => x.type === 'season').map(x => ({ key: String(x.ratingKey), title: x.title || 'Season ' + x.index, n: +x.leafCount || 0, left: own ? Math.max(0, (x.leafCount || 0) - (x.viewedLeafCount || 0)) : null }));
+    const seasonKey = kind === 'season' ? key : kind === 'show' ? (q => q && q.key)(out.seasons.find(x => x.key === want) || out.seasons.find(x => x.left) || out.seasons[0]) : '';
+    if (seasonKey) { out.season = seasonKey; out.episodes = (await kids(seasonKey)).filter(x => x.type === 'episode').map(x => ({ key: String(x.ratingKey), title: out.title, sub: ep(x.parentIndex, x.index, x.title), thumb: x.thumb || '',
+      duration: Math.round((x.duration || 0) / 1000), progress: own && x.duration && x.viewOffset ? Math.min(1, x.viewOffset / x.duration) : 0, watched: own && x.viewCount > 0 })); }
+    if (kind === 'show' || kind === 'season') { const n = await nextUnwatched(u, sv, out.showKey || key, 1).catch(() => ({ items: [] })); out.next = n.items[0] || null; }
+    if (!plexMidSet[sv.id]) try { plexMidSet[sv.id] = ((((await plexGet(sv, '/identity')).MediaContainer) || {}).machineIdentifier) || ''; } catch {}
+    out.machine = plexMidSet[sv.id] || '';
+  } else {
+    const names = partyNames(u), ju = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase()));
+    if (!ju && u.role !== 'admin') throw no('Your profile has no account on Jellyfin with the same name');
+    const get = async pth => (await jfGet(sv, pth)).json();
+    const md = ju ? await get(`/Users/${ju.Id}/Items/${encodeURIComponent(key)}`).catch(() => null) : (((await get(`/Items?Ids=${encodeURIComponent(key)}&Fields=Overview,Genres,Studios`)).Items) || [])[0];
+    if (!md || !md.Id) throw no('That title is not available to your profile', 404);
+    const ud = md.UserData || {}, kind = md.Type === 'Episode' ? 'episode' : md.Type === 'Series' ? 'show' : md.Type === 'Season' ? 'season' : 'movie';
+    Object.assign(out, { kind, year: +md.ProductionYear || 0, summary: cut(md.Overview || '', 2000), duration: Math.round((md.RunTimeTicks || 0) / 1e7), genres: (md.Genres || []).slice(0, 6),
+      rating: String(md.OfficialRating || ''), studio: cut(((md.Studios || [])[0] || {}).Name || '', 80), progress: Math.min(1, (ud.PlayedPercentage || 0) / 100), watched: !!ud.Played, server: md.ServerId || '' });
+    if (kind === 'episode') Object.assign(out, { title: md.SeriesName || '', sub: ep(md.ParentIndexNumber, md.IndexNumber, md.Name), thumb: md.Id, showKey: md.SeriesId || '' });
+    else if (kind === 'season') Object.assign(out, { title: md.SeriesName || '', sub: md.Name || '', thumb: md.SeriesId || md.Id, showKey: md.SeriesId || '' });
+    else Object.assign(out, { title: md.Name || '', sub: String(md.ProductionYear || ''), thumb: md.Id });
+    const uq = ju ? `&UserId=${ju.Id}` : '';
+    if (kind === 'show') out.seasons = (((await get(`/Shows/${encodeURIComponent(key)}/Seasons?Fields=ChildCount${uq}`)).Items) || []).map(x => ({ key: x.Id, title: x.Name || '', n: +x.ChildCount || 0, left: x.UserData ? +x.UserData.UnplayedItemCount || 0 : null }));
+    const seasonKey = kind === 'season' ? key : kind === 'show' ? (q => q && q.key)(out.seasons.find(x => x.key === want) || out.seasons.find(x => x.left) || out.seasons[0]) : '';
+    if (seasonKey) { out.season = seasonKey; out.episodes = (((await get(`/Shows/${encodeURIComponent(out.showKey || key)}/Episodes?SeasonId=${encodeURIComponent(seasonKey)}&Fields=RunTimeTicks${uq}`)).Items) || []).map(x => ({ key: x.Id, title: out.title,
+      sub: ep(x.ParentIndexNumber, x.IndexNumber, x.Name), thumb: x.Id, duration: Math.round((x.RunTimeTicks || 0) / 1e7), progress: Math.min(1, ((x.UserData || {}).PlayedPercentage || 0) / 100), watched: !!(x.UserData || {}).Played })); }
+    if (kind === 'show' || kind === 'season') { const n = await nextUnwatched(u, sv, out.showKey || key, 1).catch(() => ({ items: [] })); out.next = n.items[0] || null; }
+  }
+  out.title = cut(out.title, 120); out.sub = cut(out.sub, 160);
+  out.may = await offlineMay(u, sv, out.kind === 'show' || out.kind === 'season' ? (out.next ? out.next.key : key) : key).catch(() => false);
+  grant(u, sv.id, [out.thumb, ...out.episodes.map(x => x.thumb)].filter(Boolean));
+  return out;
+}
+/** Plex's own ID for each server, for "Open in Plex". */
+const plexMidSet = {};
 // The episode before and after [key] in its show (for the player's previous and next buttons); null for a movie.
 async function episodeSiblings(sv, key) {
   const pick = (list, i, map) => ({ prev: i > 0 ? map(list[i - 1]) : null, next: i >= 0 && i < list.length - 1 ? map(list[i + 1]) : null });
@@ -4573,6 +4629,13 @@ const goatServer = http.createServer(async (req, res) => {
           for (const c of d.docker.containers) { const u = unraidWebUi(c, host); if (u) out.webui[c.id] = u; } }, true)
       ]);
       return send(res, 200, out);
+    }
+    // A title's page in the app (from Continue watching or Recently added): what it is, where the person stopped,
+    // its seasons or episodes, and whether they may play it here or save it to the phone.
+    if (p === '/api/media/item' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, sv = db.services.find(x => x.id === q.get('sid') && isMS(x) && allowed(x)), key = cut(String(q.get('key') || ''), 80);
+      if (!sv || !key) return send(res, 400, { error: 'Pick a title on Plex or Jellyfin' });
+      try { return send(res, 200, await mediaItem(me, sv, key, String(q.get('season') || ''))); } catch (e) { return send(res, e.code || 502, { error: e.message || 'Could not read that title' }); }
     }
     // Offline sync: the next episodes of a show this person has not watched, for the phone to keep saved.
     if (p === '/api/offline/next' && m === 'GET') {

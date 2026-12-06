@@ -4,6 +4,11 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Android: titles open their own page instead of playing straight away.** Tapping something in Continue watching, or in the new **Recently added to Plex** row on Home, opens a page with the poster, what it is about, and:
+  - **Resume from 43:12** (or **Play**), and **Play from the start**;
+  - **Save to this phone** with a size to pick, and **Play on a TV**;
+  - **Open in Plex** (or Jellyfin);
+  - for a show: its seasons and episodes (an episode opens its own page), **Play** for the next episode, and **Keep the next episodes on this phone**.
 - **Picking downloads or RSS articles no longer pushes the list down:** the actions for what is picked float at the bottom of the screen instead of taking rows at the top. On a phone they are icons, sit above the bottom bar, and scroll sideways if they do not fit.
 - **Health: each app's problems fold away.** A panel shows its app, how many things to check and an arrow; the arrow (or the heading) shows or hides them, and the page remembers which ones you opened. "Needs attention" folds the same way.
 - RSS articles on a phone: the title has the width of the row instead of a narrow column. The demo has a pretend feed to try the RSS page with.
