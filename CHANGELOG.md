@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.43 — 2026-12-06
+
 - **Android: titles open their own page instead of playing straight away.** Tapping something in Continue watching, or in the new **Recently added to Plex** row on Home, opens a page with the poster, what it is about, and:
   - **Resume from 43:12** (or **Play**), and **Play from the start**;
   - **Save to this phone** with a size to pick, and **Play on a TV**;
