@@ -29,10 +29,11 @@ fi
 groups="$PGID"
 vpn_list="${VPN_APPS,,}"
 # FlareSolverr visits indexer sites on Prowlarr's behalf, so it uses the VPN whenever Prowlarr does.
-in_list prowlarr "$vpn_list" && vpn_list="$vpn_list,flaresolverr"
+in_list prowlarr "$vpn_list" && vpn_list="$vpn_list,flaresolverr,byparr"
 # ruTorrent's rTorrent and Deluge's daemon download torrents, so they follow qBittorrent onto the VPN. Their web pages
 # (rutorrent-web, deluge-web) never use the VPN: they must answer on your network.
-in_list qbittorrent "$vpn_list" && vpn_list="$vpn_list,rutorrent,deluge,autobrr,cross-seed"
+in_list qbittorrent "$vpn_list" && vpn_list="$vpn_list,rutorrent,deluge,transmission,autobrr,cross-seed"
+in_list sabnzbd "$vpn_list" && vpn_list="$vpn_list,nzbget"
 # The site browser's helper always uses the VPN when the VPN is on (sites added "without the VPN" do not use it at all).
 vpn_list="$vpn_list,sitefetch"
 if [[ "${VPN_ENABLED,,}" == "true" ]] && in_list "$name" "$vpn_list"; then
@@ -54,8 +55,8 @@ umask "${UMASK:-002}"
 if [[ "${GOAT_LOW_MEMORY:-true}" != false ]]; then
   export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072
   case "$name" in
-    sonarr|radarr|lidarr|prowlarr|jellyfin) export DOTNET_gcServer=0 DOTNET_GCConserveMemory=5 DOTNET_TieredPGO=0 ;;
-    ui|seerr|cross-seed|sitefetch) export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=4" ;;
+    sonarr|radarr|lidarr|prowlarr|jellyfin|emby) export DOTNET_gcServer=0 DOTNET_GCConserveMemory=5 DOTNET_TieredPGO=0 ;;
+    ui|seerr|cross-seed|sitefetch|audiobookshelf) export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=4" ;;
   esac
 fi
 case "$name" in
@@ -259,6 +260,63 @@ case "$name" in
     export UN_FILE_MODE=0664 UN_DIR_MODE=0775 UN_ACTIVITY=false
     echo "[goat] Unpackerr watches $n app(s) for archives in ${DOWNLOADS_DIR:-/downloads}."
     cmd=(/usr/local/bin/unpackerr) ;;
+  transmission)
+    # Transmission's daemon; init.js wrote its settings (only inside the container, page at /engines/transmission/web/).
+    cmd=(/usr/bin/transmission-daemon -f -g /config/transmission --logfile /dev/stdout) ;;
+  nzbget)
+    # NZBGet in the foreground (-s); init.js wrote nzbget.conf. Its page opens through GoatMediaStackarr.
+    cmd=(/opt/nzbget/nzbget -s -c /config/nzbget/nzbget.conf -o OutputMode=log) ;;
+  emby)
+    mkdir -p /config/emby && chown "$PUID:$PGID" /config/emby
+    if ! s6-applyuidgid -u "$PUID" -g "$PGID" -G "$PGID" /opt/goat/bin/emby-install.sh; then sleep 60; exit 1; fi
+    A=/config/emby/app/opt/emby-server
+    export AMDGPU_IDS=$A/share/libdrm/amdgpu.ids FONTCONFIG_PATH=$A/etc/fonts LD_LIBRARY_PATH=$A/lib:$A/extra/lib LIBVA_DRIVERS_PATH=$A/extra/lib/dri \
+      OCL_ICD_VENDORS=$A/extra/etc/OpenCL/vendors PCI_IDS_PATH=$A/share/hwdata/pci.ids SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+    mkdir -p /config/emby/data && chown "$PUID:$PGID" /config/emby/data
+    cmd=("$A/system/EmbyServer" -programdata /config/emby/data -ffdetect "$A/bin/ffdetect" -ffmpeg "$A/bin/ffmpeg" -ffprobe "$A/bin/ffprobe" -restartexitcode 3) ;;
+  audiobookshelf)
+    # Audiobookshelf on its own port (13378) with its own sign-in (made for you; see the Stack page).
+    cd /opt/audiobookshelf || exit 1
+    mkdir -p /config/audiobookshelf/config /config/audiobookshelf/metadata && chown -R "$PUID:$PGID" /config/audiobookshelf
+    export NODE_ENV=production PORT="${GOAT_PORT_AUDIOBOOKSHELF:-13378}" HOST=0.0.0.0 CONFIG_PATH=/config/audiobookshelf/config METADATA_PATH=/config/audiobookshelf/metadata \
+      FFMPEG_PATH=/usr/local/bin/ffmpeg FFPROBE_PATH=/usr/local/bin/ffprobe SOURCE=docker
+    cmd=(/usr/local/bin/node index.js) ;;
+  kometa)
+    # Kometa: Plex collections and overlays. GoatMediaStackarr writes its config.yml (Stack page, Kometa); it then runs
+    # every night at the time set there, and once straight away when asked (the run-now file).
+    mkdir -p /config/kometa && chown "$PUID:$PGID" /config/kometa
+    if [[ ! -s /config/kometa/config.yml ]]; then echo "[goat] Kometa waits to be set up: open GoatMediaStackarr, Stack, Kometa."; sleep 300; exit 1; fi
+    cd /opt/kometa || exit 1
+    if [[ -f /config/kometa/run-now ]]; then
+      rm -f /config/kometa/run-now
+      echo "[goat] Kometa: running now, as asked."
+      s6-applyuidgid -u "$PUID" -g "$PGID" -G "$PGID" /opt/kometa/venv/bin/python kometa.py --config /config/kometa/config.yml --run --read-only-config || echo "[goat] Kometa's run ended with a problem (see its log)."
+    fi
+    t=$(cat /config/kometa/time 2>/dev/null); [[ "$t" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || t=04:00
+    cmd=(/opt/kometa/venv/bin/python kometa.py --config /config/kometa/config.yml --times "$t" --read-only-config) ;;
+  byparr)
+    # Byparr: answers like FlareSolverr, with Camoufox (a Firefox made for this). Downloaded with its browser on first start.
+    by_libs() {
+      echo "[goat] Adding the libraries Byparr's browser needs (first start only)..."
+      if apt-get update -qq && apt-get install -y -qq --no-install-recommends libgtk-3-0t64 libdbus-glib-1-2 libx11-xcb1 libxt6t64 libasound2t64 libxcomposite1 libxdamage1 \
+           libxrandr2 libxfixes3 libxi6 libxext6 libxrender1 libpango-1.0-0 libcairo2 libnss3 libgbm1 fontconfig fonts-liberation xvfb xauth >/dev/null; then
+        mkdir -p /var/lib/goat && touch /var/lib/goat/byparr-libs; rm -rf /var/lib/apt/lists/*
+      else echo "[goat] Could not add them (no internet?). Trying again in a minute."; sleep 60; exit 1; fi
+    }
+    [[ -f /var/lib/goat/byparr-libs ]] || by_libs
+    mkdir -p /config/byparr && chown "$PUID:$PGID" /config/byparr
+    if ! s6-applyuidgid -u "$PUID" -g "$PGID" -G "$PGID" env HOME=/config/byparr /opt/goat/bin/byparr-install.sh; then sleep 300; exit 1; fi
+    cd /config/byparr/app || exit 1
+    export HOST=127.0.0.1 PORT="${GOAT_PORT_BYPARR:-8192}" TZ="${TZ:-UTC}" UV_PYTHON_INSTALL_DIR=/config/byparr/python
+    cmd=(xvfb-run -a /config/byparr/app/.venv/bin/python main.py) ;;
+  wizarr)
+    # Wizarr: invite links for Plex, Jellyfin and Emby, on its own port (5690) so invited people can open them.
+    # Its database is kept in /config/wizarr; the first visit asks you to make its admin account.
+    mkdir -p /config/wizarr/cache && chown -R "$PUID:$PGID" /config/wizarr
+    cd /opt/wizarr || exit 1
+    export FLASK_APP=run.py LOG_LEVEL=INFO DISABLE_BUILTIN_AUTH=false HOME=/config/wizarr
+    s6-applyuidgid -u "$PUID" -g "$PGID" -G "$PGID" /opt/wizarr/.venv/bin/flask db upgrade || { echo "[goat] Wizarr could not prepare its database."; sleep 60; exit 1; }
+    cmd=(/opt/wizarr/.venv/bin/gunicorn --config gunicorn.conf.py --preload --workers 2 --bind "0.0.0.0:${GOAT_PORT_WIZARR:-5690}" --umask 007 run:app) ;;
   sitefetch)
     export HOME=/config/goat SITEFETCH_PORT=8899
     cmd=(/usr/local/bin/node /opt/goat/bin/sitefetch.js) ;;

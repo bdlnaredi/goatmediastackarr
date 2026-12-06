@@ -97,12 +97,18 @@ const delugeValues = (s, cat) => ({ host: '127.0.0.1', port: E.ENGINES.deluge.po
 // Each app checks a download client when it is added, so wait until the new torrent apps answer first.
 const rutorrentUp = s => waitFor('ruTorrent', async () => { const r = await fetch(`${E.url('rutorrent')}/RPC2`, { method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from(`${s.rutorrentUser}:${s.rutorrentPass}`).toString('base64'), 'Content-Type': 'text/xml' },
   body: '<?xml version="1.0"?><methodCall><methodName>system.client_version</methodName><params></params></methodCall>', signal: AbortSignal.timeout(8000) }); if (!r.ok || !/<string>/.test(await r.text())) throw new Error('rTorrent not answering yet'); });
+// Transmission: its RPC at /engines/transmission/rpc inside the container (no password: only answered there).
+const transmissionValues = cat => ({ host: '127.0.0.1', port: E.ENGINES.transmission.port, useSsl: false, urlBase: E.ENGINES.transmission.base + '/', username: '', password: '', '/^(tv|movie|music)Category$/': cat, category: cat });
+const transmissionUp = () => waitFor('Transmission', async () => { const r = await fetch(`${E.url('transmission')}/rpc`, { method: 'POST', body: '{}', signal: AbortSignal.timeout(8000) }); if (r.status !== 409 && !r.ok) throw new Error('Transmission not answering yet'); });
+// NZBGet: no password (it only answers inside the container).
+const nzbgetValues = cat => ({ host: '127.0.0.1', port: E.ENGINES.nzbget.port, useSsl: false, urlBase: '', username: '', password: '', '/^(tv|movie|music)Category$/': cat, category: cat });
 const delugeUp = () => waitFor('Deluge', async () => { const r = await fetch(`${E.url('deluge')}/`, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('Deluge Web UI not answering yet'); });
 // Torrent apps in order of preference: Sonarr and the others use the next one only when the one before it is not available.
 async function addTorrentClients(api, s, on, cat, out) {
   if (on.includes('qbittorrent')) out.qbittorrent = await addFromSchema(api, 'downloadclient', 'QBittorrent', 'qBittorrent', qbitValues(s, cat), { protocol: 'torrent', priority: 1 });
   if (on.includes('rutorrent')) { await rutorrentUp(s); out.rutorrent = await addFromSchema(api, 'downloadclient', 'RTorrent', 'ruTorrent', rutorrentValues(s, cat), { protocol: 'torrent', priority: 2 }); }
   if (on.includes('deluge')) { await delugeUp(); out.deluge = await addFromSchema(api, 'downloadclient', 'Deluge', 'Deluge', delugeValues(s, cat), { protocol: 'torrent', priority: 3 }); }
+  if (on.includes('transmission')) { await transmissionUp(); out.transmission = await addFromSchema(api, 'downloadclient', 'Transmission', 'Transmission', transmissionValues(cat), { protocol: 'torrent', priority: 4 }); }
   for (const k of ['qbittorrent', 'rutorrent', 'deluge']) if (out[k] === 'already there' && (s.passChanged || []).includes(k)) out[k] = await newPassword(api, k, s);
 }
 // A login password changed on the Stack page: the download client this container added (the one at its own address)
@@ -137,6 +143,7 @@ async function wireArr(key, keys, s, on, folder, cat) {
   } else { await api.post('rootfolder', { path: folder }); out.folder = 'added'; }
   await addTorrentClients(api, s, on, cat, out);
   if (on.includes('sabnzbd')) out.sabnzbd = await addFromSchema(api, 'downloadclient', 'Sabnzbd', 'SABnzbd', sabValues(s, cat), { protocol: 'usenet', priority: 1 });
+  if (on.includes('nzbget')) out.nzbget = await addFromSchema(api, 'downloadclient', 'Nzbget', 'NZBGet', nzbgetValues(cat), { protocol: 'usenet', priority: 2 });
   return out;
 }
 
@@ -209,24 +216,85 @@ async function wireJellyfin(s, on) {
   return { out, apiKey: k && k.AccessToken };
 }
 
+// ---------- Emby (optional) ----------
+// Emby works like Jellyfin did before it split off: its first-start wizard, an admin, libraries, and an API key.
+const EMBY = E.url('emby');
+const em = (method, path, opts = {}) => http(method, `${EMBY}${path}`, { retries: 10, ...opts });
+async function wireEmby(s, on) {
+  // The first start downloads Emby, so allow plenty of time.
+  await waitFor('Emby', async () => { const d = (await http('GET', `${EMBY}/System/Info/Public`)).data; if (!d || !d.Version) throw new Error('Emby is still starting'); return d; }, 20);
+  const out = {}, h = { Authorization: jfAuth(), 'X-Emby-Authorization': jfAuth() };
+  const signIn = async () => (await em('POST', `/Users/AuthenticateByName`, { headers: h, body: { Username: s.embyUser, Pw: s.embyPass, Password: s.embyPass } })).data;
+  let login = await signIn().catch(() => null);
+  if (!login || !login.AccessToken) {
+    // Not set up yet: the wizard (each step may not exist in every version; the admin account is the one that counts).
+    for (const [m, p, b] of [['POST', '/Startup/Configuration', { UICulture: 'en-US', MetadataCountryCode: 'US', PreferredMetadataLanguage: 'en' }], ['GET', '/Startup/User'],
+      ['POST', '/Startup/User', { Name: s.embyUser, Password: s.embyPass }], ['POST', '/Startup/Complete']]) await em(m, p, { headers: h, body: b, retries: 2 }).catch(() => {});
+    login = await waitFor('Emby sign-in', async () => { const d = await signIn(); if (!d || !d.AccessToken) throw new Error('not ready'); return d; }, 2);
+    out.setup = 'done';
+  } else out.setup = 'already done';
+  const th = { Authorization: jfAuth(login.AccessToken), 'X-Emby-Token': login.AccessToken };
+  const libs = (await em('GET', `/Library/VirtualFolders`, { headers: th })).data || [];
+  for (const [name, type, dir, needs] of [['Movies', 'movies', E.DIRS.movies, 'radarr'], ['TV Shows', 'tvshows', E.DIRS.tv, 'sonarr'], ['Music', 'music', E.DIRS.music, 'lidarr']]) {
+    if (!on.includes(needs)) continue;
+    if ((Array.isArray(libs) ? libs : libs.Items || []).some(l => (l.Locations || []).includes(dir) || l.Name === name)) { out[name] = 'already there'; continue; }
+    await em('POST', `/Library/VirtualFolders?${new URLSearchParams({ name, collectionType: type, refreshLibrary: 'false', paths: dir })}`, { headers: th, body: { LibraryOptions: { PathInfos: [{ Path: dir }] } } });
+    out[name] = 'added';
+  }
+  const find = async () => (((await em('GET', `/Auth/Keys`, { headers: th })).data || {}).Items || []).find(x => x.AppName === 'GoatMediaStackarr');
+  let k = await find();
+  if (!k) { await em('POST', `/Auth/Keys?App=GoatMediaStackarr&app=GoatMediaStackarr`, { headers: th }); k = await find(); }
+  out.apiKey = k ? 'ready' : 'missing';
+  return { out, apiKey: k && k.AccessToken };
+}
+
+// ---------- Audiobookshelf (optional) ----------
+// Its first start asks for the admin account (made here), then the Audiobooks and Podcasts libraries, and a key for
+// GoatMediaStackarr's Home (an API key on newer versions, the account's token on older ones).
+const ABS = E.url('audiobookshelf');
+async function wireAudiobookshelf(s) {
+  const st = await waitFor('Audiobookshelf', async () => { const d = (await http('GET', `${ABS}/status`)).data; if (!d || !('isInit' in d)) throw new Error('Audiobookshelf is still starting'); return d; });
+  const out = {};
+  if (!st.isInit) { await http('POST', `${ABS}/init`, { body: { newRoot: { username: s.absUser, password: s.absPass } } }); out.setup = 'done'; } else out.setup = 'already done';
+  const login = (await http('POST', `${ABS}/login`, { body: { username: s.absUser, password: s.absPass } })).data || {};
+  const user = login.user || {}, tok = login.accessToken || user.accessToken || user.token;
+  if (!tok) throw new Error('could not sign in to Audiobookshelf with the account made for you');
+  const h = { Authorization: 'Bearer ' + tok };
+  const libs = ((await http('GET', `${ABS}/api/libraries`, { headers: h })).data || {}).libraries || [];
+  for (const [name, dir, mediaType] of [['Audiobooks', E.DIRS.audiobooks, 'book'], ['Podcasts', E.DIRS.podcasts, 'podcast']]) {
+    if (libs.some(l => l.name === name || (l.folders || []).some(f => f.fullPath === dir))) { out[name] = 'already there'; continue; }
+    await http('POST', `${ABS}/api/libraries`, { headers: h, body: { name, mediaType, folders: [{ fullPath: dir }], icon: mediaType === 'podcast' ? 'podcast' : 'audiobookshelf' } });
+    out[name] = 'added';
+  }
+  // A key that does not expire: an API key (2.26 and later), else the account's own token.
+  let key = '';
+  try { const k = (await http('POST', `${ABS}/api/api-keys`, { headers: h, body: { name: 'GoatMediaStackarr', userId: user.id, isActive: true } })).data; key = (k && (k.apiKey && (k.apiKey.apiKey || k.apiKey.token) || k.token)) || ''; } catch {}
+  if (!key) key = user.token || tok;
+  out.apiKey = key ? 'ready' : 'missing';
+  return { out, apiKey: key };
+}
+
 // ---------- FlareSolverr (optional) ----------
 // Added to Prowlarr as its FlareSolverr proxy, linked to a "flaresolverr" tag: indexers given that tag are fetched
 // through it, which gets them past Cloudflare's "checking your browser" page.
-async function wireFlareSolverr(keys) {
-  const FS = E.url('flaresolverr');
-  // The first start downloads FlareSolverr and its browser libraries, so allow plenty of time.
-  await waitFor('FlareSolverr', async () => (await http('GET', `${FS}/`)).data, 15);
+// Byparr answers the same way, so it is added the same way: on the "flaresolverr" tag when it is the only one, else on
+// a "byparr" tag of its own (give an indexer that tag to use Byparr for it).
+async function wireFlareSolverr(keys, which = 'flaresolverr', on = []) {
+  const FS = E.url(which), name = E.ENGINES[which].name;
+  // The first start downloads it and its browser, so allow plenty of time.
+  await waitFor(name, async () => (await http('GET', `${FS}/`)).data, which === 'byparr' ? 25 : 15);
   const api = await waitFor('Prowlarr', () => arr('prowlarr', keys.prowlarr).ready());
+  const label = which === 'byparr' && on.includes('flaresolverr') ? 'byparr' : 'flaresolverr';
   const tags = await api.get('tag');
-  let tag = tags.find(t => t.label === 'flaresolverr');
-  if (!tag) tag = await api.post('tag', { label: 'flaresolverr' });
+  let tag = tags.find(t => t.label === label);
+  if (!tag) tag = await api.post('tag', { label });
   const out = { tag: tag.label };
   const have = await api.get('indexerproxy');
-  if (have.some(x => x.implementation === 'FlareSolverr')) { out.proxy = 'already there'; return out; }
+  if (have.some(x => x.implementation === 'FlareSolverr' && (x.name === name || (x.fields || []).some(f => f.name === 'host' && String(f.value).startsWith(FS))))) { out.proxy = 'already there'; return out; }
   const schema = await api.get('indexerproxy/schema');
   const t = schema.find(x => x.implementation === 'FlareSolverr');
   if (!t) throw new Error('this Prowlarr version offers no FlareSolverr proxy');
-  t.name = 'FlareSolverr'; t.tags = [tag.id]; delete t.id;
+  t.name = name; t.tags = [tag.id]; delete t.id;
   for (const f of t.fields || []) { if (f.name === 'host') f.value = `${FS}/`; if (f.name === 'requestTimeout') f.value = 60; }
   await api.post('indexerproxy?forceSave=true', t);
   out.proxy = 'added';
@@ -426,6 +494,9 @@ async function run() {
     ['jellyfin', async () => { const r = await wireJellyfin(s, on); setKey('jellyfin', r.apiKey); return r.out; }],
     ['plex', async () => { const r = await wirePlex(on); setKey('plex', r.token); return r.out; }],
     ['flaresolverr', async () => { if (!on.includes('prowlarr')) return { proxy: 'Prowlarr is off' }; return wireFlareSolverr(keys); }],
+    ['byparr', async () => { if (!on.includes('prowlarr')) return { proxy: 'Prowlarr is off' }; return wireFlareSolverr(keys, 'byparr', on); }],
+    ['emby', async () => { const r = await wireEmby(s, on); setKey('emby', r.apiKey); return r.out; }],
+    ['audiobookshelf', async () => { const r = await wireAudiobookshelf(s); setKey('audiobookshelf', r.apiKey); return r.out; }],
     ['seerr', async () => {
       // Seerr signs in through its media server, so it can only be set up once that server is.
       const ms = E.seerrServer(process.env, on);

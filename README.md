@@ -4,7 +4,7 @@
 
 <p align="center"><b>Your whole media server in one container.</b><br>
 Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser, already set up and talking to each other,<br>
-plus Plex, Tautulli, FlareSolverr, ruTorrent, Deluge, Unpackerr, cross-seed and autobrr when you switch them on,<br>
+plus Plex, Tautulli, FlareSolverr, Byparr, ruTorrent, Deluge, Transmission, NZBGet, Emby, Audiobookshelf, Kometa, Wizarr, Unpackerr, cross-seed and autobrr when you switch them on,<br>
 behind one web page, one Android app and one login, with a VPN and kill switch for the download apps.</p>
 
 <p align="center">
@@ -59,6 +59,13 @@ Each one has its own **App:** switch in the Unraid template (Yes/No); see [Switc
 | **Unpackerr** | Unpacks `.rar`, `.zip` and `.7z` downloads so they can be imported | off |
 | **cross-seed** | Seeds the torrents you have on your other trackers too, with no extra download | off |
 | **autobrr** | Grabs releases from your trackers' IRC announce channels as they appear | off |
+| **Transmission** | Another torrent app, its page through the Stack page | off |
+| **NZBGet** | Another Usenet app next to SABnzbd | off |
+| **Emby** | A media server like Jellyfin, on port 8097 (downloaded on first start) | off |
+| **Audiobookshelf** | Audiobooks and podcasts, with its own phone app, on port 13378 | off |
+| **Kometa** | Plex collections (trending, Oscar winners…) and poster badges (4K, HDR), every night | off |
+| **Byparr** | Gets past Cloudflare checks like FlareSolverr, with a Firefox-based browser | off |
+| **Wizarr** | Invite links that make someone an account on Plex, Jellyfin or Emby, on port 5690 | off |
 
 **Bring your own:** any of these that you already run elsewhere, plus Readarr, Jackett, Unraid itself and an existing Plex, under Settings → Apps.
 
@@ -122,6 +129,12 @@ What the ones that start off need:
 - **ruTorrent** and **Deluge**: for more torrent apps next to qBittorrent ([below](#rutorrent-and-deluge)).
 - **cross-seed** finds the torrents you already have on your *other* trackers and seeds them there too, with no extra download (hard links in `downloads/cross-seed`, so no extra space either). It is set up from the stack: every torrent tracker in Prowlarr, qBittorrent, Sonarr and Radarr. Each torrent that finishes in qBittorrent is searched right away, single episodes included; **Find on other trackers** on a torrent in Downloads searches it on demand; and it also checks the trackers' new releases every 30 minutes and your recent torrents once a day (`CROSSSEED_RSS_CADENCE`, `CROSSSEED_SEARCH_CADENCE`, `CROSSSEED_EXCLUDE_OLDER`). After adding a tracker to Prowlarr, restart cross-seed on the Stack page. If a tracker had an error or said "too many requests", cross-seed pauses it for a while (Logs → cross-seed: *Failed to reach* or *rate limit*); restarting cross-seed starts every tracker afresh.
 - **autobrr** grabs new releases from your private trackers' IRC announce channels the moment they appear, which is the fastest way to build ratio. Open it from the Stack page (it is at `/engines/autobrr`, admins only), make its account, add your trackers' IRC details and filters, and add qBittorrent as the download client (`127.0.0.1:8080` with the qBittorrent login from the Stack page).
+- **Transmission** and **NZBGet**: another torrent app and another Usenet app. Sonarr, Radarr and Lidarr get them as download clients, and the Downloads and Usenet pages show them like qBittorrent and SABnzbd. Add your news server in NZBGet's own page (Stack page).
+- **Emby**: a media server like Jellyfin, on port 8097. It is downloaded from Emby's releases on first start, set up with Movies, TV Shows and Music libraries and an admin account (its login is on the Stack page), and shows on Home like Jellyfin (Continue watching, Recently added, the app's title pages).
+- **Audiobookshelf**: audiobooks and podcasts, with its own phone app, on port 13378. Put audiobooks in `media/audiobooks` (one folder per book); Audiobooks and Podcasts libraries and an admin login are made for you, and Home shows Continue listening and Recently added.
+- **Kometa**: makes Plex collections (new releases, trending, IMDb top, by streaming service, Oscar winners…) and small badges on posters (4K, HDR, audio, ratings), once a night. Pick them on the Stack page; it needs Plex and a TMDB API key (Settings, Lists).
+- **Byparr**: like FlareSolverr (same kind of proxy in Prowlarr) with a Firefox-based browser that gets through on sites FlareSolverr fails on. Downloaded on first start (about 1.5 GB). Alone it uses the `flaresolverr` tag; next to FlareSolverr it gets a `byparr` tag of its own.
+- **Wizarr**: invite links that make someone an account on your Plex, Jellyfin or Emby and walk them through the apps, on port 5690. Make its admin account on the first visit, create an API key there, and add it under Settings, Apps: the Users page then has a **Wizarr invite link** button.
 - **Unpackerr**: for downloads that arrive as `.rar` (or `.zip`, `.7z`) archives, which Sonarr, Radarr and Lidarr can't import on their own. It unpacks them in the downloads folder, waits for the import, then removes the unpacked copy (the archive keeps seeding). It is connected to Sonarr, Radarr and Lidarr for you and has no page of its own; it shows on the Stack page. `UNPACKERR_PROTOCOLS=torrent,usenet` also handles usenet (SABnzbd unpacks its own by default).
 
 Seerr works with one media server: Jellyfin when it runs, otherwise Plex. `SEERR_MEDIA_SERVER=plex` picks Plex while both run (decided on Seerr's first setup).

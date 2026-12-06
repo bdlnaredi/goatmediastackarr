@@ -107,7 +107,7 @@ private fun appDest(s: Service, admin: Boolean): AppDest? = when (s.type) {
     "sonarr" -> AppDest(Icons.Rounded.Tv, "Your shows", "library")
     "radarr" -> AppDest(Icons.Rounded.Movie, "Your movies", "library")
     in TORRENT_CLIENTS -> AppDest(Icons.Rounded.Download, "Its torrents", "downloads")
-    "sabnzbd" -> AppDest(Icons.Rounded.Dns, "Its Usenet downloads", "downloads")
+    "sabnzbd", "nzbget" -> AppDest(Icons.Rounded.Dns, "Its Usenet downloads", "downloads")
     "prowlarr" -> if (admin) AppDest(Icons.Rounded.TravelExplore, "The sites it searches", "indexers") else null
     "lidarr" -> AppDest(Icons.Rounded.LibraryMusic, "Your artists", "music")
     "bazarr" -> AppDest(Icons.Rounded.Subtitles, "Missing subtitles", "subtitles")
@@ -116,7 +116,7 @@ private fun appDest(s: Service, admin: Boolean): AppDest? = when (s.type) {
     "unraid" -> if (admin) AppDest(Icons.Rounded.Storage, "Array, disks, containers", "unraid") else null
     // The rest: their own web page (signing in to GoatMediaStackarr in the browser once, for the apps inside it).
     else -> if (!admin) null else AppDest(when (s.type) {
-        "plex", "jellyfin" -> Icons.Rounded.PlayCircle
+        "plex", "jellyfin", "emby" -> Icons.Rounded.PlayCircle
         "readarr" -> Icons.Rounded.Book
         "jackett" -> Icons.Rounded.TravelExplore
         else -> Icons.Rounded.Apps

@@ -103,6 +103,8 @@ private val ENGINE_NOTES = mapOf(
     "sonarr" to "Shows", "radarr" to "Movies", "lidarr" to "Music", "prowlarr" to "Indexers", "bazarr" to "Subtitles",
     "qbittorrent" to "Torrents", "rutorrent" to "Torrents · page on port 8090", "deluge" to "Torrents · page on port 8112", "sabnzbd" to "Usenet", "jellyfin" to "Media server", "plex" to "Media server",
     "seerr" to "Requests", "tautulli" to "Plex statistics", "flaresolverr" to "Cloudflare helper",
+    "transmission" to "Torrents", "nzbget" to "Usenet", "emby" to "Media server · port 8097", "audiobookshelf" to "Audiobooks and podcasts · port 13378",
+    "kometa" to "Plex collections and badges", "byparr" to "Cloudflare helper", "wizarr" to "Invite links · port 5690",
 )
 
 @Composable
@@ -276,8 +278,8 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             if (ctx.user.kids == null) Dest(Icons.Rounded.Search, "Search", "Find a show or movie") { ctx.go("search") } else null,
             if (ctx.user.kids == null) Dest(Icons.Rounded.Bookmark, "Watchlist", "What you want to watch") { ctx.go("watchlist") } else null,
             Dest(Icons.Rounded.CalendarMonth, "Upcoming", "New episodes and releases") { ctx.go("upcoming") },
-            if (ctx.user.kids == null && (has("plex") || has("jellyfin"))) Dest(Icons.Rounded.Groups, "Watch together", "A title, a time, and friends") { ctx.go("parties") } else null,
-            if (ctx.user.kids == null && (has("plex") || has("jellyfin"))) Dest(Icons.Rounded.DownloadForOffline, "Offline", "Saved on this phone, for a flight") { ctx.go("offline") } else null,
+            if (ctx.user.kids == null && (has("plex") || has("jellyfin") || has("emby"))) Dest(Icons.Rounded.Groups, "Watch together", "A title, a time, and friends") { ctx.go("parties") } else null,
+            if (ctx.user.kids == null && (has("plex") || has("jellyfin") || has("emby"))) Dest(Icons.Rounded.DownloadForOffline, "Offline", "Saved on this phone, for a flight") { ctx.go("offline") } else null,
             if (ctx.user.can("request") && has("seerr")) Dest(Icons.Rounded.PlaylistAdd, "Lists you follow", "IMDb, Letterboxd, Trakt") { ctx.go("follows") } else null,
             if (has("lidarr")) Dest(Icons.Rounded.LibraryMusic, "Music", "Your artists, from Lidarr") { ctx.go("music") } else null,
             if (has("tautulli")) Dest(Icons.Rounded.Insights, "Stats", "What gets watched") { ctx.go("stats") } else null,
@@ -290,7 +292,7 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             if (has("qbittorrent")) Dest(Icons.Rounded.RssFeed, "RSS", "Feeds and auto-download rules") { ctx.go("rss") } else null,
             if (admin && has("qbittorrent")) Dest(Icons.Rounded.Language, "Trackers", "Search or browse trackers") { ctx.go("trackers") } else null,
             if (admin && has("prowlarr")) Dest(Icons.Rounded.TravelExplore, "Indexers", "The sites Prowlarr searches") { ctx.go("indexers") } else null,
-            if (admin && has("sabnzbd")) Dest(Icons.Rounded.Dns, "Usenet servers", "Your news servers") { ctx.go("newsservers") } else null,
+            if (admin && (has("sabnzbd") || has("nzbget"))) Dest(Icons.Rounded.Dns, "Usenet servers", "Your news servers") { ctx.go("newsservers") } else null,
             if (has("bazarr")) Dest(Icons.Rounded.Subtitles, "Subtitles", "Missing subtitles") { ctx.go("subtitles") } else null,
         ),
         "Server" to if (!admin) emptyList() else listOfNotNull(

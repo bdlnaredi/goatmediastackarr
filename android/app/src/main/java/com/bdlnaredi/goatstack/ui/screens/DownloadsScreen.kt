@@ -83,7 +83,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-val TORRENT_CLIENTS = listOf("qbittorrent", "rutorrent", "deluge")
+val TORRENT_CLIENTS = listOf("qbittorrent", "rutorrent", "deluge", "transmission")
+/** SABnzbd, and NZBGet (the server answers for it the same way). */
+val USENET_CLIENTS = listOf("sabnzbd", "nzbget")
+/** Media servers the app plays from: Jellyfin and Emby answer the same way. */
+val JF_TYPES = listOf("jellyfin", "emby")
 
 private val FILTERS = listOf("active" to "Active", "all" to "All", "done" to "Finished", "paused" to "Paused")
 
@@ -92,14 +96,14 @@ fun DownloadsScreen() {
     val svcs = services()
     // Torrents from qBittorrent, ruTorrent or Deluge: the server answers the same way for all three.
     val qbs = svcs.filter { it.type in TORRENT_CLIENTS }
-    val sabs = svcs.filter { it.type == "sabnzbd" }
+    val sabs = svcs.filter { it.type in USENET_CLIENTS }
     val kinds = buildList { qbs.forEach { add(it.id to it.name) }; sabs.forEach { add(it.id to it.name) } }
     var sel by rememberSaveable { mutableStateOf(kinds.firstOrNull()?.first ?: "") }
     // Picked in the side menu: that download app.
     val want by com.bdlnaredi.goatstack.ui.LocalCtx.current.app.openService.collectAsStateWithLifecycle()
     val app = com.bdlnaredi.goatstack.ui.LocalCtx.current.app
     androidx.compose.runtime.LaunchedEffect(want, kinds) { want?.let { id -> if (kinds.any { it.first == id }) { sel = id; app.openService.value = null } } }
-    val cur = svcs.firstOrNull { it.id == sel } ?: svcs.firstOrNull { it.type in TORRENT_CLIENTS || it.type == "sabnzbd" }
+    val cur = svcs.firstOrNull { it.id == sel } ?: svcs.firstOrNull { it.type in TORRENT_CLIENTS || it.type in USENET_CLIENTS }
     val g = LocalGoat.current
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {

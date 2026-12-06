@@ -65,7 +65,7 @@ object TvRows {
     suspend fun update(ctx: Context, api: com.bdlnaredi.goatstack.data.Api) {
         if (!isTv(ctx)) return
         val services = runCatching { api.get<List<Service>>("/api/services") }.getOrNull() ?: return
-        val ms = services.firstOrNull { it.type == "plex" } ?: services.firstOrNull { it.type == "jellyfin" } ?: return
+        val ms = services.firstOrNull { it.type == "plex" } ?: services.firstOrNull { it.type in com.bdlnaredi.goatstack.ui.screens.JF_TYPES } ?: return
         val now = runCatching { api.get<MediaNow>("/api/${ms.type}/${ms.id}/now") }.getOrNull() ?: return
         val cr = ctx.contentResolver
         // Play next: what was started and not finished. The rows put there before are replaced.

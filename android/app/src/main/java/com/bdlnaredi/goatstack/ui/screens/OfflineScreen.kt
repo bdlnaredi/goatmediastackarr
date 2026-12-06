@@ -74,7 +74,7 @@ fun OfflineScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val toast = toaster()
-    val apps = services().filter { it.type == "plex" || it.type == "jellyfin" }
+    val apps = services().filter { it.type == "plex" || it.type in JF_TYPES }
     var sid by remember { mutableStateOf(apps.firstOrNull()?.id ?: "") }
     var q by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<PartyHit>>(emptyList()) }

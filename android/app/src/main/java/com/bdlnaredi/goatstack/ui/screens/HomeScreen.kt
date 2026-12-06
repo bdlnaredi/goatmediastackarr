@@ -92,7 +92,7 @@ fun HomeScreen() {
     val healthy = l?.health?.values?.count { it } ?: 0
     val known = l?.health?.size ?: 0
 
-    val media = svcs.firstOrNull { it.type == "plex" } ?: svcs.firstOrNull { it.type == "jellyfin" }
+    val media = svcs.firstOrNull { it.type == "plex" } ?: svcs.firstOrNull { it.type in JF_TYPES }
     val cont = rememberLoad(media?.id) { media?.let { m -> runCatching { ctx.api.get<com.bdlnaredi.goatstack.data.MediaNow>("/api/${m.type}/${m.id}/now") }.getOrNull() } }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val feed = rememberLoad { ctx.api.get<com.bdlnaredi.goatstack.data.Feed>("/api/notifications") }
@@ -195,7 +195,7 @@ fun HomeScreen() {
                             Spacer(Modifier.height(6.dp))
                             Bar(p.progress.toFloat(), height = 4.dp)
                             if (ctx.user.admin && p.id.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (type == "jellyfin") androidx.compose.material3.TextButton(onClick = { streamAsk = Triple(sid, type, p) to "message" }) { Text("Message", color = g.primary) }
+                                if (type in JF_TYPES) androidx.compose.material3.TextButton(onClick = { streamAsk = Triple(sid, type, p) to "message" }) { Text("Message", color = g.primary) }
                                 androidx.compose.material3.TextButton(onClick = { streamAsk = Triple(sid, type, p) to "end" }) { Text("End stream", color = g.bad) }
                             }
                         }

@@ -63,10 +63,20 @@ RUN python3 -m venv --system-site-packages /opt/deluge && \
     /opt/deluge/bin/pip install --no-cache-dir "setuptools<81" "pyopenssl<24.3" "deluge$([ "$DELUGE_VERSION" = latest ] || echo "==${DELUGE_VERSION#deluge-}")" && \
     /opt/deluge/bin/python -W ignore -c 'import pkg_resources, deluge.pluginmanagerbase; from OpenSSL.crypto import X509Req' && \
     /opt/deluge/bin/pip show deluge | sed -n 's/^Version: //p' > /opt/deluge/.goat-version && cat /opt/deluge/.goat-version
+# Kometa (Plex collections and overlays), from its own release, with its packages in its own environment.
+ARG KOMETA_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    set -e; tag="${KOMETA_VERSION}"; \
+    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/Kometa-Team/Kometa/releases/latest | jq -r .tag_name); \
+    echo "Kometa $tag"; mkdir -p /opt/kometa; \
+    curl -fsSL --retry 4 "https://github.com/Kometa-Team/Kometa/archive/refs/tags/${tag}.tar.gz" | tar -xz -C /opt/kometa --strip-components=1; \
+    rm -rf /opt/kometa/.github /opt/kometa/docs /opt/kometa/tests; \
+    python3 -m venv /opt/kometa/venv && /opt/kometa/venv/bin/pip install --no-cache-dir -r /opt/kometa/requirements.txt; \
+    echo "${tag#v}" > /opt/kometa/.goat-version
 # Security fixes for Python packages the apps bring along, when their own release has an older one (the image scan
 # fails on a critical hole that has a fix): the newest certifi (the list of trusted certificate authorities) and PyJWT
 # in each app's environment, and in the copy Bazarr carries in its libs folder.
-RUN for py in /opt/bazarr/venv/bin/python /opt/sabnzbd/venv/bin/python /opt/deluge/bin/python; do \
+RUN for py in /opt/bazarr/venv/bin/python /opt/sabnzbd/venv/bin/python /opt/deluge/bin/python /opt/kometa/venv/bin/python; do \
       for pkg in certifi pyjwt; do if "$py" -m pip show -q "$pkg" >/dev/null 2>&1; then "$py" -m pip install --no-cache-dir -q --upgrade "$pkg"; fi; done; \
     done && \
     if ls -d /opt/bazarr/libs/certifi* >/dev/null 2>&1; then \
@@ -74,7 +84,7 @@ RUN for py in /opt/bazarr/venv/bin/python /opt/sabnzbd/venv/bin/python /opt/delu
     if ls -d /opt/bazarr/libs/[Pp]y[Jj][Ww][Tt]* /opt/bazarr/libs/jwt >/dev/null 2>&1; then \
       rm -rf /opt/bazarr/libs/jwt /opt/bazarr/libs/[Pp]y[Jj][Ww][Tt]-*.dist-info && /opt/bazarr/venv/bin/pip install --no-cache-dir -q --no-deps --target /opt/bazarr/libs pyjwt; fi
 # Compiled caches are rebuilt when needed.
-RUN find /opt/bazarr /opt/sabnzbd /opt/deluge -name __pycache__ -prune -exec rm -rf {} +
+RUN find /opt/bazarr /opt/sabnzbd /opt/deluge /opt/kometa -name __pycache__ -prune -exec rm -rf {} +
 
 # ---------- rTorrent (the downloader behind ruTorrent), built from its own source: github.com/rakshasa ----------
 FROM ubuntu:24.04 AS rtorrent
@@ -114,6 +124,36 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
     npm install --omit=dev --no-audit --no-fund "cross-seed@${CROSSSEED_VERSION}" && \
     node -e "console.log('cross-seed', require('/opt/cross-seed/node_modules/cross-seed/package.json').version)" && \
     node -p "require('/opt/cross-seed/node_modules/cross-seed/package.json').version" > /opt/cross-seed/.goat-version
+
+# ---------- Audiobookshelf (audiobooks and podcasts), built from its own release: its page, then its server ----------
+FROM node:${NODE_VERSION}-bookworm AS audiobookshelf
+ARG AUDIOBOOKSHELF_VERSION=latest
+ARG VERSION=dev
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    set -e; tag="${AUDIOBOOKSHELF_VERSION}"; \
+    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/advplyr/audiobookshelf/releases/latest | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).tag_name'); \
+    echo "Audiobookshelf $tag"; \
+    git clone -q --depth 1 --branch "$tag" https://github.com/advplyr/audiobookshelf /opt/audiobookshelf; \
+    cd /opt/audiobookshelf/client && npm ci --no-audit --no-fund && npm run generate && rm -rf node_modules .nuxt; \
+    cd /opt/audiobookshelf && npm ci --omit=dev --no-audit --no-fund && rm -rf .git test docs .github; \
+    test -f /opt/audiobookshelf/client/dist/index.html; echo "${tag#v}" > /opt/audiobookshelf/.goat-version
+
+# ---------- Wizarr (invite links for Plex, Jellyfin and Emby), with its own Python (uv) and its page's styles ----------
+FROM node:${NODE_VERSION}-bookworm AS wizarr
+ARG WIZARR_VERSION=latest
+ARG VERSION=dev
+ENV UV_PYTHON_INSTALL_DIR=/opt/wizarr/.python UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    set -e; tag="${WIZARR_VERSION}"; \
+    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/wizarrrr/wizarr/releases/latest | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).tag_name'); \
+    echo "Wizarr $tag"; a=$(uname -m); \
+    mkdir -p /usr/local/uv && curl -fsSL --retry 4 "https://github.com/astral-sh/uv/releases/latest/download/uv-${a}-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/uv --strip-components=1; \
+    git clone -q --depth 1 --branch "$tag" https://github.com/wizarrrr/wizarr /opt/wizarr; cd /opt/wizarr; \
+    /usr/local/uv/uv sync --frozen --no-dev --python-preference only-managed; \
+    /usr/local/uv/uv run --frozen --no-dev pybabel compile -d app/translations || true; \
+    npm --prefix app/static install --no-audit --no-fund && npm --prefix app/static run build:css && rm -rf app/static/node_modules; \
+    rm -rf database .cache .git && ln -s /config/wizarr database && ln -s /config/wizarr/cache .cache; \
+    echo "${tag#v}" > /opt/wizarr/.goat-version
 
 # ---------- Final image ----------
 FROM ubuntu:24.04
@@ -173,7 +213,7 @@ RUN chmod +x /usr/local/bin/fetch-release && \
       libicu74 libsqlite3-0 sqlite3 mediainfo \
       python3 python3-venv libxml2 libxslt1.1 \
       par2 7zip unrar \
-      php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-sqlite3 php8.3-zip unzip python3-libtorrent libncursesw6 && \
+      php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-sqlite3 php8.3-zip unzip python3-libtorrent libncursesw6 transmission-daemon && \
     install -d /etc/apt/keyrings && \
     curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg && \
     echo "deb [signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list && \
@@ -246,6 +286,13 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     mkdir -p /tmp/ab && tar -xzf /tmp/autobrr.tgz -C /tmp/ab && mv /tmp/ab/autobrr /usr/local/bin/autobrr && ([ -f /tmp/ab/autobrrctl ] && mv /tmp/ab/autobrrctl /usr/local/bin/ || true) && \
     rm -rf /tmp/ab /tmp/autobrr.tgz && chmod +x /usr/local/bin/autobrr && /usr/local/bin/autobrr version
 
+# NZBGet (optional usenet app): its official Linux installer, which carries its own unrar and 7-Zip.
+ARG NZBGET_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    fetch-release nzbgetcom/nzbget "${NZBGET_VERSION}" '^nzbget-[0-9.]+-bin-linux\.run$' /tmp/nzbget.run /opt/goat/versions/nzbget && \
+    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && \
+    sh /tmp/nzbget.run --destdir /opt/nzbget --arch "$a" && rm /tmp/nzbget.run && test -x /opt/nzbget/nzbget && test -f /opt/nzbget/nzbget.conf && /opt/nzbget/nzbget -v | head -n1
+
 # Bazarr and SABnzbd, built in the python stage above.
 COPY --from=python /opt/bazarr /opt/bazarr
 COPY --from=python /opt/sabnzbd /opt/sabnzbd
@@ -281,6 +328,9 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=seerr /app /opt/seerr
 COPY --from=crossseed /opt/cross-seed /opt/cross-seed
+COPY --from=python /opt/kometa /opt/kometa
+COPY --from=audiobookshelf /opt/audiobookshelf /opt/audiobookshelf
+COPY --from=wizarr /opt/wizarr /opt/wizarr
 RUN cp /opt/cross-seed/.goat-version /opt/goat/versions/cross-seed 2>/dev/null || true
 
 # GoatMediaStackarr itself: the UI (built from MediaHub), the setup scripts and the service definitions.
@@ -301,6 +351,8 @@ RUN chmod +x /opt/goat/bin/*.sh /opt/goat/bin/*.js && \
     # what an update changed.
     v=/opt/goat/versions && cp /opt/bazarr/.goat-version $v/bazarr && cp /opt/sabnzbd/.goat-version $v/sabnzbd && \
     cp /opt/rtorrent/.goat-version $v/rtorrent && cp /opt/deluge/.goat-version $v/deluge && \
+    cp /opt/kometa/.goat-version $v/kometa && cp /opt/audiobookshelf/.goat-version $v/audiobookshelf && cp /opt/wizarr/.goat-version $v/wizarr && \
+    dpkg-query -W -f='${Version}' transmission-daemon | sed 's/[-+~].*//' > $v/transmission && \
     jq -r .commitTag /opt/seerr/committag.json > $v/seerr && \
     dpkg-query -W -f='${Version}' jellyfin-server | sed 's/[+-].*//' > $v/jellyfin && \
     (cd $v && for f in *; do printf '%s\t%s\n' "$f" "$(tr -d '\r\n' < "$f")"; done) | \
@@ -313,7 +365,8 @@ VOLUME ["/config"]
 # 2806 = GoatMediaStackarr, 8096 = Jellyfin, 5055 = Seerr's request page, 32400 = Plex (when turned on), 50413 = torrent port when the VPN is off
 # (not 6881: trackers block 6881-6889; set TORRENT_PORT for another one). When turned on: 8090 = ruTorrent, 8112 = Deluge,
 # with 50414 and 50415 as their torrent ports.
-EXPOSE 2806 8096 5055 32400 50413 50413/udp 8090 8112 50414 50414/udp 50415 50415/udp
+# 8097 = Emby, 13378 = Audiobookshelf, 5690 = Wizarr (when turned on); 50416 = Transmission's torrent port.
+EXPOSE 2806 8096 5055 32400 50413 50413/udp 8090 8112 50414 50414/udp 50415 50415/udp 8097 13378 5690 50416 50416/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
   CMD curl -fsS http://127.0.0.1:2806/api/health >/dev/null || exit 1

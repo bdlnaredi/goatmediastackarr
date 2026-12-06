@@ -4,6 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Seven more apps**, each off until you switch it on (Unraid template, *App:* switches), and each also connectable from outside the container under Settings, Apps:
+  - **Transmission** (torrents) and **NZBGet** (Usenet): added to Sonarr, Radarr and Lidarr by themselves; the Downloads and Usenet pages, Home and the phone app show them like qBittorrent and SABnzbd. They follow qBittorrent and SABnzbd onto the VPN.
+  - **Emby**: a media server like Jellyfin (port 8097), downloaded on first start and set up with its libraries and an admin login. Everything that works with Jellyfin works with it: Continue watching, Recently added, title pages, watch parties, offline saving.
+  - **Audiobookshelf** (port 13378): audiobooks and podcasts, set up with Audiobooks and Podcasts libraries; Home shows Continue listening and Recently added.
+  - **Kometa**: Plex collections and poster badges every night, picked on the Stack page (Save and run now).
+  - **Byparr**: a Cloudflare helper like FlareSolverr that gets through on more sites, added to Prowlarr by itself.
+  - **Wizarr** (port 5690): invite links that make an account on Plex, Jellyfin or Emby; the Users page makes them once Wizarr is added under Settings, Apps.
+
 ## v1.0.43 — 2026-12-06
 
 - **Android: titles open their own page instead of playing straight away.** Tapping something in Continue watching, or in the new **Recently added to Plex** row on Home, opens a page with the poster, what it is about, and:

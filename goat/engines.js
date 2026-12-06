@@ -41,6 +41,22 @@ const ENGINES = {
   autobrr:     { name: 'autobrr',     port: 7474, base: '/engines/autobrr' },
   // Always there unless GOAT_FILEBROWSER=false: the media and downloads folders in the browser, for admins.
   filebrowser: { name: 'File Browser', port: 8095, base: '/engines/filebrowser' },
+  // Off unless switched on. Transmission and NZBGet: another torrent app and another usenet app, next to qBittorrent
+  // and SABnzbd (their pages open through GoatMediaStackarr, for admins).
+  transmission: { name: 'Transmission', port: 9091, base: '/engines/transmission', peer: 50416 },
+  nzbget:      { name: 'NZBGet',      port: 6789, base: '' },
+  // Emby: a media server like Jellyfin (its own port, 8097, since Jellyfin has 8096). Free to use but not open
+  // source, so like Plex it is downloaded from Emby's releases on first start instead of being in the image.
+  emby:        { name: 'Emby',        port: 8097, base: '' },
+  // Audiobookshelf: audiobooks and podcasts, with its own phone app and its own sign-in (port 13378).
+  audiobookshelf: { name: 'Audiobookshelf', port: 13378, base: '' },
+  // Kometa: makes Plex collections (trending, award winners…) and poster overlays (4K, HDR) once a night. No page.
+  kometa:      { name: 'Kometa',      port: 0, base: '' },
+  // Byparr: gets past Cloudflare checks like FlareSolverr (same API), with a Firefox-based browser that works on
+  // sites FlareSolverr fails on. Downloaded on first start.
+  byparr:      { name: 'Byparr',      port: 8192, base: '' },
+  // Wizarr: invite links that make someone a Plex, Jellyfin or Emby account and walk them through it (port 5690).
+  wizarr:      { name: 'Wizarr',      port: 5690, base: '' },
 };
 
 // Tests run fake engines on spare ports: GOAT_PORT_SONARR=12345 and so on.
@@ -53,6 +69,8 @@ const DIRS = {
   music: `${MEDIA}/music`,
   torrents: `${DOWNLOADS}/torrents`,
   usenet: `${DOWNLOADS}/usenet`,
+  audiobooks: `${MEDIA}/audiobooks`,
+  podcasts: `${MEDIA}/podcasts`,
 };
 
 const DEFAULT_ENGINES = 'sonarr,radarr,lidarr,prowlarr,bazarr,qbittorrent,sabnzbd,jellyfin,seerr';
@@ -77,9 +95,10 @@ const vpnApps = (env = process.env) => {
   if (String(env.VPN_ENABLED).toLowerCase() !== 'true') return [];
   const l = list(env.VPN_APPS, DEFAULT_VPN_APPS);
   // FlareSolverr is the one that actually visits indexer sites for Prowlarr, so it follows Prowlarr onto the VPN.
-  if (l.includes('prowlarr') && !l.includes('flaresolverr') && enabled(env).includes('flaresolverr')) l.push('flaresolverr');
-  // ruTorrent and Deluge download torrents too, so they follow qBittorrent onto the VPN.
-  if (l.includes('qbittorrent')) for (const k of ['rutorrent', 'deluge']) if (!l.includes(k) && enabled(env).includes(k)) l.push(k);
+  for (const k of ['flaresolverr', 'byparr']) if (l.includes('prowlarr') && !l.includes(k) && enabled(env).includes(k)) l.push(k);
+  // ruTorrent, Deluge and Transmission download torrents too, so they follow qBittorrent onto the VPN; NZBGet follows SABnzbd.
+  if (l.includes('sabnzbd') && !l.includes('nzbget') && enabled(env).includes('nzbget')) l.push('nzbget');
+  if (l.includes('qbittorrent')) for (const k of ['rutorrent', 'deluge', 'transmission']) if (!l.includes(k) && enabled(env).includes(k)) l.push(k);
   return l;
 };
 // Seerr works with one media server. SEERR_MEDIA_SERVER picks it; otherwise Jellyfin if it runs, else Plex.

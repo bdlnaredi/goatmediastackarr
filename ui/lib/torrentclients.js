@@ -1,4 +1,4 @@
-// ruTorrent (rTorrent) and Deluge as download clients, shaped like qBittorrent so the Downloads page, the phone app
+// ruTorrent (rTorrent), Deluge and Transmission as download clients, shaped like qBittorrent so the Downloads page, the phone app
 // and everything else that lists torrents can use them unchanged.
 //
 // ruTorrent: rTorrent's own XML-RPC commands, sent through ruTorrent's httprpc plugin
@@ -287,7 +287,91 @@ function deluge(s) {
   };
 }
 
-const TYPES = ['rutorrent', 'deluge'];
-const clientFor = s => s && s.type === 'rutorrent' ? rutorrent(s) : s && s.type === 'deluge' ? deluge(s) : null;
+// ---------- Transmission ----------
+// Its RPC (/transmission/rpc): every call carries a session id, which a 409 answer hands out (and changes now and then).
+const trSessions = new Map(); // service id -> X-Transmission-Session-Id
+function transmission(s) {
+  const url = () => { const b = base(s); return /\/rpc$/.test(b) ? b : /\/transmission$/.test(b) ? b + '/rpc' : b + '/transmission/rpc'; };
+  async function call(method, args = {}) {
+    for (let i = 0; i < 2; i++) {
+      let r;
+      try { r = await fetch(url(), { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth(s), ...(trSessions.get(s.id) ? { 'X-Transmission-Session-Id': trSessions.get(s.id) } : {}) },
+        body: JSON.stringify({ method, arguments: args }), signal: AbortSignal.timeout(20000) }); }
+      catch (e) { throw plain(`Could not reach Transmission at ${base(s)} (${why(e)}).`); }
+      if (r.status === 409) { trSessions.set(s.id, r.headers.get('x-transmission-session-id') || ''); continue; }
+      if (r.status === 401) throw plain('Transmission refused the username or password.');
+      if (!r.ok) throw plain(`Transmission answered ${r.status}. Use the address you open Transmission's web page with (like http://192.168.1.10:9091).`);
+      let j; try { j = await r.json(); } catch { throw plain('Transmission sent something that is not its RPC answer. Check the address.'); }
+      if (j.result !== 'success') throw plain('Transmission said: ' + cut(j.result || 'error', 200));
+      return j.arguments || {};
+    }
+    throw plain('Transmission kept asking for a new session.');
+  }
+  const F = ['hashString', 'name', 'status', 'percentDone', 'rateDownload', 'rateUpload', 'sizeWhenDone', 'totalSize', 'addedDate', 'eta', 'uploadRatio', 'peersSendingToUs',
+    'peersGettingFromUs', 'labels', 'downloadDir', 'queuePosition', 'error', 'errorString', 'isPrivate', 'leftUntilDone', 'trackerStats'];
+  // 0 stopped, 1 waiting to check, 2 checking, 3 waiting to download, 4 downloading, 5 waiting to seed, 6 seeding.
+  const stateOf = x => {
+    const done = +x.percentDone >= 1 || (+x.leftUntilDone === 0 && +x.sizeWhenDone > 0);
+    if (+x.error === 3) return 'error';
+    switch (+x.status) {
+      case 0: return done ? 'pausedUP' : 'pausedDL';
+      case 1: case 2: return 'checkingDL';
+      case 3: return 'queuedDL';
+      case 4: return +x.rateDownload > 0 ? 'downloading' : 'stalledDL';
+      case 5: return 'queuedUP';
+      case 6: return +x.rateUpload > 0 ? 'uploading' : 'stalledUP';
+      default: return done ? 'stalledUP' : 'stalledDL';
+    }
+  };
+  const seedsOf = x => Math.max(0, ...((x.trackerStats || []).map(t => +t.seederCount || 0)), +x.peersSendingToUs || 0);
+  const torrents = async (fields = F, ids) => (await call('torrent-get', { fields, ...(ids ? { ids } : {}) })).torrents || [];
+  const ids = async hashes => hashes === 'all' ? (await torrents(['hashString'])).map(x => x.hashString) : hashes;
+  return {
+    kind: 'transmission',
+    async test() { const x = await call('session-get', { fields: ['version'] }); return { version: String(x.version || '') }; },
+    /** Bytes received and sent since Transmission started (for the data per day). */
+    async totals() { const x = await call('session-stats'); const c = x['current-stats'] || {}; return { d: +c.downloadedBytes || 0, u: +c.uploadedBytes || 0 }; },
+    async list() {
+      const [l, st, ss] = await Promise.all([torrents(), call('session-stats'), call('session-get', { fields: ['alt-speed-enabled'] }).catch(() => ({}))]);
+      return { dl: +st.downloadSpeed || 0, ul: +st.uploadSpeed || 0, alt: !!ss['alt-speed-enabled'], torrents: l.map(x => ({ hash: String(x.hashString).toLowerCase(), name: x.name, state: stateOf(x),
+        progress: +x.percentDone || 0, dlspeed: +x.rateDownload || 0, upspeed: +x.rateUpload || 0, size: +x.sizeWhenDone || +x.totalSize || 0, added: +x.addedDate || 0,
+        eta: +x.eta > 0 ? +x.eta : 8640000, ratio: +x.uploadRatio > 0 ? +x.uploadRatio : 0, seeds: seedsOf(x), peers: +x.peersGettingFromUs || 0,
+        category: (x.labels || [])[0] || '', tags: (x.labels || []).slice(1).join(','), path: x.downloadDir, prio: +x.queuePosition, private: typeof x.isPrivate === 'boolean' ? x.isPrivate : null })) };
+    },
+    async act(action, hashes, o = {}) {
+      const l = await ids(hashes); if (!l.length) return;
+      const m = { pause: 'torrent-stop', resume: 'torrent-start', force: 'torrent-start-now', recheck: 'torrent-verify', reannounce: 'torrent-reannounce',
+        top: 'queue-move-top', up: 'queue-move-up', down: 'queue-move-down', bottom: 'queue-move-bottom' }[action];
+      if (m) return call(m, { ids: l });
+      if (action === 'delete') return call('torrent-remove', { ids: l, 'delete-local-data': !!o.files });
+      if (action === 'category') return call('torrent-set', { ids: l, labels: o.value ? [cut(o.value, 100)] : [] });
+      if (action === 'location') return call('torrent-set-location', { ids: l, location: cut(o.value, 500), move: true });
+      throw plain('Transmission cannot do that.');
+    },
+    async add({ urls = [], files = [], category = '', paused = false }) {
+      const extra = { paused: !!paused, ...(category ? { labels: [cut(category, 100)] } : {}) };
+      for (const u of urls) await call('torrent-add', { filename: u, ...extra });
+      for (const f of files) await call('torrent-add', { metainfo: f.buf.toString('base64'), ...extra });
+    },
+    async meta() {
+      const [l, ses] = await Promise.all([torrents(['labels']), call('session-get', { fields: ['download-dir'] })]);
+      const free = await call('free-space', { path: ses['download-dir'] || '/' }).then(x => +x['size-bytes']).catch(() => null);
+      return { free, categories: [...new Set(l.flatMap(x => x.labels || []).filter(Boolean))].sort().map(n => ({ name: n, path: '' })), tags: [] };
+    },
+    async info(hash) {
+      const x = (await torrents(['downloadDir', 'totalSize', 'addedDate', 'doneDate', 'uploadRatio', 'downloadedEver', 'uploadedEver', 'secondsSeeding', 'comment', 'peersConnected',
+        'files', 'fileStats', 'trackerStats', 'peers'], [hash]))[0];
+      if (!x) throw plain('Transmission does not have that torrent any more.');
+      return { props: { path: x.downloadDir, size: +x.totalSize, added: +x.addedDate || 0, done: +x.doneDate || 0, ratio: +x.uploadRatio, down: +x.downloadedEver, up: +x.uploadedEver,
+        seedTime: +x.secondsSeeding || 0, comment: x.comment || '', conns: +x.peersConnected || 0 },
+        files: (x.files || []).map((f, i) => ({ i, name: f.name, size: +f.length, progress: +f.length ? +f.bytesCompleted / +f.length : 0, prio: ((x.fileStats || [])[i] || {}).wanted === false ? 0 : 1 })),
+        trackers: (x.trackerStats || []).map(t => ({ url: t.announce, status: t.lastAnnounceSucceeded ? 2 : 0, seeds: Math.max(0, +t.seederCount || 0), peers: Math.max(0, +t.leecherCount || 0), msg: t.lastAnnounceResult || '' })),
+        peers: (x.peers || []).slice(0, 100).map(p => ({ ip: p.address, client: p.clientName, progress: +p.progress, dl: +p.rateToClient, up: +p.rateToPeer })) };
+    },
+  };
+}
+
+const TYPES = ['rutorrent', 'deluge', 'transmission'];
+const clientFor = s => s && s.type === 'rutorrent' ? rutorrent(s) : s && s.type === 'deluge' ? deluge(s) : s && s.type === 'transmission' ? transmission(s) : null;
 
 module.exports = { clientFor, TYPES, xmlCall, xmlParse };

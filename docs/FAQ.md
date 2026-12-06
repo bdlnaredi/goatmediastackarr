@@ -70,7 +70,7 @@ In Unraid, edit the container: each app has its own **App:** switch (for example
 You probably still have a list of your own in **Apps to run (list)** (advanced view). That list decides while it holds one, so that updating the template can't turn your apps on or off by itself. Set the switches to match what you run, empty the list, and press **Apply**. The container's log shows `[goat] Apps to run: …` at every start, so you can check what it picked.
 
 **Which apps are on unless I turn them off?**
-Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser. Plex, Tautulli, FlareSolverr, ruTorrent, Deluge, Unpackerr, cross-seed and autobrr start off.
+Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser. Plex, Tautulli, FlareSolverr, Byparr, ruTorrent, Deluge, Transmission, NZBGet, Emby, Audiobookshelf, Kometa, Wizarr, Unpackerr, cross-seed and autobrr start off.
 
 **I turned an app off. Is its data gone?**
 No. Its folder in App data stays, and so do its login and keys. Turn it back on and it carries on where it was.
@@ -132,6 +132,18 @@ Turn on *App: cross-seed* (it needs qBittorrent). It finds the torrents you alre
 
 **autobrr**
 Turn on *App: autobrr*. Open it from the Stack page (at `/engines/autobrr`, admins only) and make its account. Then add your trackers' IRC details and filters, and add qBittorrent as its download client: host `127.0.0.1`, port `8080`, with the qBittorrent login from the Stack page.
+
+**Transmission, NZBGet**
+Turn on *App: Transmission* or *App: NZBGet*. Each is added to Sonarr, Radarr and Lidarr as a download client by itself and shows on the Downloads (or Usenet) page. Open their pages from the Stack page; add your news server in NZBGet's own Settings.
+
+**Emby, Audiobookshelf, Wizarr**
+Turn on the app and map its port: Emby 8097, Audiobookshelf 13378, Wizarr 5690. Emby and Audiobookshelf are set up for you (logins on the Stack page). Wizarr asks you to make its admin account on the first visit; then make an API key in Wizarr and add Wizarr under Settings, Apps to make Wizarr invite links from the Users page.
+
+**Kometa**
+Turn on *App: Kometa*, then on the Stack page pick the collections and poster badges and press *Save and run now*. It needs Plex and a TMDB API key (Settings, Lists, the short API key). It runs again every night at the time you set.
+
+**Byparr**
+Turn on *App: Byparr* when FlareSolverr does not get past a site. Tag the indexer `flaresolverr` in Prowlarr (or `byparr` when FlareSolverr is on too).
 
 **File Browser**
 On unless *App: File Browser* is false. Stack page → File Browser (admins only) shows your media and downloads folders in the browser.

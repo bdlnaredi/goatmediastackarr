@@ -242,7 +242,7 @@ fun NewsServersScreen() {
     val g = LocalGoat.current
     val scope = rememberCoroutineScope()
     val toast = toaster()
-    val sab = services().firstOrNull { it.type == "sabnzbd" }
+    val sab = services().firstOrNull { it.type in USENET_CLIENTS }
     var edit by remember { mutableStateOf<NewsServer?>(null) }
     var removing by remember { mutableStateOf<NewsServer?>(null) }
     Column(Modifier.fillMaxSize()) {

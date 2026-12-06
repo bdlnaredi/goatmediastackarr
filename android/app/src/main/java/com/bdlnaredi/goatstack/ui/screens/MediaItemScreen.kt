@@ -81,8 +81,9 @@ internal fun mediaWebLink(apiBase: String, media: Service, key: String, machine:
     key.isBlank() -> null
     media.type == "plex" -> if (machine.isBlank()) null else "https://app.plex.tv/desktop/#!/server/$machine/details?key=" + java.net.URLEncoder.encode("/library/metadata/$key", "UTF-8")
     else -> {
-        val b = if (media.managed || media.url.isBlank()) runCatching { java.net.URI(apiBase).let { "${it.scheme}://${it.host}:8096/" } }.getOrNull() else media.url.trimEnd('/') + "/"
-        b?.let { "${it}web/index.html#/details?id=$key" + if (server.isNotBlank()) "&serverId=$server" else "" }
+        val b = if (media.managed || media.url.isBlank()) runCatching { java.net.URI(apiBase).let { "${it.scheme}://${it.host}:${if (media.type == "emby") 8097 else 8096}/" } }.getOrNull() else media.url.trimEnd('/') + "/"
+        // Emby's pages are #!/item, Jellyfin's #/details.
+        b?.let { "${it}web/index.html" + (if (media.type == "emby") "#!/item?id=$key" else "#/details?id=$key") + if (server.isNotBlank()) "&serverId=$server" else "" }
     }
 }
 
@@ -120,7 +121,7 @@ fun MediaItemScreen(sid: String, key: String, seen: Double = 0.0) {
     var busy by remember { mutableStateOf(false) }
     var casting by remember { mutableStateOf<CastWhat?>(null) }
     casting?.let { w -> CastDialog(w) { casting = null } }
-    val appName = media?.name ?: if (media?.type == "jellyfin") "Jellyfin" else "Plex"
+    val appName = media?.name ?: when (media?.type) { "jellyfin" -> "Jellyfin"; "emby" -> "Emby"; else -> "Plex" }
 
     Column(Modifier.fillMaxSize()) {
         BackPage(data.value?.title ?: "", data.value?.appName ?: appName)

@@ -147,7 +147,7 @@ async function readyFlush() {
   }
 }
 setInterval(() => readyFlush().catch(() => {}), READY_MS).unref();
-const KINDS = ['sonarr', 'radarr', 'prowlarr', 'jackett', 'qbittorrent', 'rutorrent', 'deluge', 'seerr', 'unraid', 'plex', 'jellyfin', 'tautulli', 'sabnzbd', 'bazarr', 'lidarr', 'readarr'];
+const KINDS = ['sonarr', 'radarr', 'prowlarr', 'jackett', 'qbittorrent', 'rutorrent', 'deluge', 'transmission', 'seerr', 'unraid', 'plex', 'jellyfin', 'emby', 'tautulli', 'sabnzbd', 'nzbget', 'bazarr', 'lidarr', 'readarr', 'audiobookshelf', 'wizarr'];
 const SESSF = path.join(DATA, 'sessions.json'), th = t => crypto.createHash('sha256').update(String(t || '')).digest('hex');
 let sessions; try { sessions = new Map(Object.entries(JSON.parse(fs.readFileSync(SESSF))).map(([k, v]) => [k, typeof v === 'string' ? { uid: v, at: 0, seen: 0, ua: '', ip: '' } : v])); } catch { sessions = new Map(); }
 const saveSess = () => { if (DEMO) return; try { fs.writeFileSync(SESSF, JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 }); } catch (e) { saveErr(e); } };
@@ -483,7 +483,9 @@ const goatStatus = () => {
     logins: { jellyfin: sec.jellyfinUser && db.services.some(x => x.managed === 'jellyfin') ? { user: sec.jellyfinUser, pass: sec.jellyfinPass } : null,
       qbittorrent: sec.qbitUser && db.services.some(x => x.managed === 'qbittorrent') ? { user: sec.qbitUser, pass: sec.qbitPass } : null,
       rutorrent: sec.rutorrentPass && db.services.some(x => x.managed === 'rutorrent') ? { user: sec.rutorrentUser, pass: sec.rutorrentPass } : null,
-      deluge: sec.delugePass && db.services.some(x => x.managed === 'deluge') ? { user: '(password only)', pass: sec.delugePass } : null } };
+      deluge: sec.delugePass && db.services.some(x => x.managed === 'deluge') ? { user: '(password only)', pass: sec.delugePass } : null,
+      emby: sec.embyPass && db.services.some(x => x.managed === 'emby') ? { user: sec.embyUser, pass: sec.embyPass } : null,
+      audiobookshelf: sec.absPass && db.services.some(x => x.managed === 'audiobookshelf') ? { user: sec.absUser, pass: sec.absPass } : null } };
 };
 // For the setup checklist: how many indexers the built-in Prowlarr has and how many news servers SABnzbd has.
 // null when that app is off or not answering.
@@ -533,7 +535,8 @@ goatSync(); goatOwnPlex();
 // Which version of each app the image carries (written while it is built). Compared with the last one this server ran,
 // so an update (the weekly rebuild, say) says what it changed: on the Stack page, in the bell, and to alert channels.
 const GOAT_VERSIONS = process.env.GOAT_VERSIONS || '/opt/goat/versions.json';
-const APP_NAME = { sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', prowlarr: 'Prowlarr', bazarr: 'Bazarr', qbittorrent: 'qBittorrent', sabnzbd: 'SABnzbd', jellyfin: 'Jellyfin', seerr: 'Seerr', tautulli: 'Tautulli', rutorrent: 'ruTorrent', rtorrent: 'rTorrent', deluge: 'Deluge' };
+const APP_NAME = { sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', prowlarr: 'Prowlarr', bazarr: 'Bazarr', qbittorrent: 'qBittorrent', sabnzbd: 'SABnzbd', jellyfin: 'Jellyfin', seerr: 'Seerr', tautulli: 'Tautulli', rutorrent: 'ruTorrent', rtorrent: 'rTorrent', deluge: 'Deluge',
+  transmission: 'Transmission', nzbget: 'NZBGet', emby: 'Emby', audiobookshelf: 'Audiobookshelf', kometa: 'Kometa', byparr: 'Byparr', wizarr: 'Wizarr' };
 const appVersions = () => (goatRead(GOAT_VERSIONS) || {}).apps || {};
 function goatVersionCheck() {
   const now = appVersions(); if (!Object.keys(now).length) return;
@@ -558,7 +561,8 @@ setTimeout(goatVersionCheck, Number(process.env.GOAT_VERSION_CHECK_MS) || 20000)
 const APP_REPOS = { sonarr: 'Sonarr/Sonarr', radarr: 'Radarr/Radarr', lidarr: 'Lidarr/Lidarr', prowlarr: 'Prowlarr/Prowlarr', bazarr: 'morpheus65535/bazarr',
   sabnzbd: 'sabnzbd/sabnzbd', qbittorrent: 'userdocs/qbittorrent-nox-static', jellyfin: 'jellyfin/jellyfin', seerr: 'seerr-team/seerr', tautulli: 'Tautulli/Tautulli',
   rutorrent: 'Novik/ruTorrent', rtorrent: 'rakshasa/rtorrent', filebrowser: 'filebrowser/filebrowser', unpackerr: 'Unpackerr/unpackerr', autobrr: 'autobrr/autobrr',
-  'cross-seed': 'cross-seed/cross-seed', flaresolverr: 'FlareSolverr/FlareSolverr' };
+  'cross-seed': 'cross-seed/cross-seed', flaresolverr: 'FlareSolverr/FlareSolverr', transmission: 'transmission/transmission', nzbget: 'nzbgetcom/nzbget',
+  audiobookshelf: 'advplyr/audiobookshelf', kometa: 'Kometa-Team/Kometa', wizarr: 'wizarrrr/wizarr' };
 const APP_TITLES = { ...APP_NAME, filebrowser: 'File Browser', unpackerr: 'Unpackerr', autobrr: 'autobrr', 'cross-seed': 'cross-seed', flaresolverr: 'FlareSolverr' };
 const cleanVer = v => String(v || '').trim().replace(/^(v|release-)/i, '').replace(/_v[0-9.]+$/, '');
 // Every number counts (Sonarr has four: 4.0.11.2680); a version with fewer numbers is padded with zeros.
@@ -626,7 +630,7 @@ if (GOAT_MANAGED) setTimeout(() => goatLinks(), 20000).unref();
 // Admins can open each built-in engine's own page at /engines/<name>/ (the "Advanced" pages), signed in through
 // GoatMediaStackarr. The engines themselves listen only inside the container, so this is the only way in.
 // Seerr has no setting for living under a sub-path, and Jellyfin has its own port, so they are not proxied.
-const GOAT_PROXIED = ['sonarr', 'radarr', 'lidarr', 'prowlarr', 'bazarr', 'qbittorrent', 'sabnzbd', 'tautulli', 'filebrowser', 'autobrr'];
+const GOAT_PROXIED = ['sonarr', 'radarr', 'lidarr', 'prowlarr', 'bazarr', 'qbittorrent', 'sabnzbd', 'tautulli', 'filebrowser', 'autobrr', 'transmission', 'nzbget'];
 const goatTarget = rawUrl => {
   const m = String(rawUrl || '').match(/^\/engines\/([a-z]+)(\/.*)?$/); if (!m || !GOAT_PROXIED.includes(m[1])) return null;
   // File Browser has no app entry of its own (nothing else talks to it): it is on when the container lists it.
@@ -789,8 +793,11 @@ async function test(s) {
   }
   if (s.type === 'jackett')
     return (await fetch(u + '/api/v2.0/indexers/all/results/torznab/api?t=caps&apikey=' + encodeURIComponent(s.apiKey || ''), t)).ok;
-  if (s.type === 'jellyfin') return (await fetch(u + (s.apiKey ? '/System/Info' : '/System/Info/Public'), { ...t, headers: { 'X-Emby-Token': s.apiKey || '' } })).ok;
+  if (isJF(s)) return (await fetch(u + (s.apiKey ? '/System/Info' : '/System/Info/Public'), { ...t, headers: { 'X-Emby-Token': s.apiKey || '' } })).ok;
   if (s.type === 'plex') return (await fetch(u + '/library/sections', { ...t, headers: { 'X-Plex-Token': s.apiKey || '' } })).ok;
+  if (s.type === 'nzbget') { await require('./lib/nzbget').nzbget(s).test(); return true; }
+  if (s.type === 'audiobookshelf') return (await fetch(u + '/api/libraries', { ...t, headers: { Authorization: 'Bearer ' + (s.apiKey || '') } })).ok;
+  if (s.type === 'wizarr') return (await fetch(u + '/api/status', { ...t, headers: { 'X-API-Key': s.apiKey || '' } })).ok;
   if (s.type === 'sabnzbd') { const r = await fetch(`${u}/api?mode=version&output=json&apikey=${encodeURIComponent(s.apiKey || '')}`, t); return r.ok && !!((await r.json().catch(() => ({}))).version); }
   if (s.type === 'tautulli') { const r = await fetch(`${u}/api/v2?apikey=${encodeURIComponent(s.apiKey || '')}&cmd=arnold`, t); return r.ok && ((await r.json().catch(() => ({}))).response || {}).result === 'success'; }
   if (s.type === 'bazarr') return (await fetch(u + '/api/system/status', { ...t, headers: { 'X-API-KEY': s.apiKey || '' } })).ok;
@@ -893,13 +900,18 @@ function jfWhy(ti) {
 }
 const jfGet = async (s, pth, opt = {}) => {
   const x = await fetch(s.url.replace(/\/+$/, '') + pth, { signal: AbortSignal.timeout(8000), ...opt, headers: { 'X-Emby-Token': s.apiKey || '', Accept: 'application/json', ...(opt.headers || {}) } });
-  if (!x.ok) throw new Error('Jellyfin returned ' + x.status); return x;
+  if (!x.ok) throw new Error((s.type === 'emby' ? 'Emby' : 'Jellyfin') + ' returned ' + x.status); return x;
 };
+// Emby answers like Jellyfin (Jellyfin began as a copy of it), so it goes through the same code.
+const isJF = s => !!s && (s.type === 'jellyfin' || s.type === 'emby');
 const jfSessions = async s => ((await (await jfGet(s, '/Sessions')).json()) || []).filter(x => x && x.NowPlayingItem).map(jfMap);
-const isMS = s => s.type === 'plex' || s.type === 'jellyfin';
-const mediaSessions = s => s.type === 'jellyfin' ? jfSessions(s) : plexSessions(s);
+const isMS = s => s.type === 'plex' || isJF(s);
+const mediaSessions = s => isJF(s) ? jfSessions(s) : plexSessions(s);
 const plexSessions = async s => (((await plexGet(s, '/status/sessions')).MediaContainer || {}).Metadata || []).map(plexMap);
+// SABnzbd, or NZBGet answering the same way (lib/nzbget.js).
+const isSab = s => !!s && (s.type === 'sabnzbd' || s.type === 'nzbget');
 const sabGet = async (s, q) => {
+  if (s.type === 'nzbget') return require('./lib/nzbget').nzbget(s).sab(q);
   const x = await fetch(`${s.url.replace(/\/+$/, '')}/api?output=json&apikey=${encodeURIComponent(s.apiKey)}&${q}`, { signal: AbortSignal.timeout(8000) });
   if (!x.ok) throw new Error('SABnzbd returned ' + x.status); return x.json();
 };
@@ -962,7 +974,7 @@ async function liveSvc(s, slot) {
 async function liveBuild() {
   const jobs = [];
   for (const s of db.services) {
-    const slot = { qbittorrent: 'qb', unraid: 'unraid', plex: 'plex', jellyfin: 'plex', sabnzbd: 'sab' }[s.type]; if (!slot) continue;
+    const slot = { qbittorrent: 'qb', unraid: 'unraid', plex: 'plex', jellyfin: 'plex', emby: 'plex', sabnzbd: 'sab', nzbget: 'sab' }[s.type]; if (!slot) continue;
     if (!live.run[s.id]) jobs.push(live.run[s.id] = liveSvc(s, slot).finally(() => { delete live.run[s.id]; }));
   }
   if (jobs.length) await Promise.race([Promise.all(jobs), new Promise(r => setTimeout(r, 800))]);
@@ -1406,7 +1418,7 @@ async function partyView(x) {
   let machine = '', server = '';
   const plexMidCache = globalThis.__plexMid || (globalThis.__plexMid = {});
   if (sv && sv.type === 'plex') { if (!plexMidCache[sv.id]) try { plexMidCache[sv.id] = (((await plexGet(sv, '/identity')).MediaContainer) || {}).machineIdentifier || ''; } catch {} machine = plexMidCache[sv.id] || ''; }
-  if (sv && sv.type === 'jellyfin') try { server = ((await (await jfGet(sv, '/System/Info/Public')).json()) || {}).Id || ''; } catch {}
+  if (sv && isJF(sv)) try { server = ((await (await jfGet(sv, '/System/Info/Public')).json()) || {}).Id || ''; } catch {}
   return { id: x.id, sid: x.sid, app: sv ? sv.type : '', appName: sv ? sv.name : '', managed: !!(sv && sv.managed), url: sv && !sv.managed ? String(sv.url || '') : '', machine, server,
     key: x.key, title: x.title, sub: x.sub, kind: x.kind, thumb: x.thumb, at: x.at, now: at, hostName: host ? host.name : '', people: rows };
 }
@@ -1821,7 +1833,7 @@ async function maintTick() {
   if (await watchingNow()) { if (st.key !== w.key) { st.key = w.key; st.done = false; st.waited = true; save(); } return; }
   st.key = w.key; st.done = true; st.at = Date.now(); st.ran = []; save();
   if (c.scans) for (const sv of db.services.filter(isMS)) {
-    try { if (sv.type === 'jellyfin') await jfGet(sv, '/Library/Refresh', { method: 'POST' }); else await fetch(sv.url.replace(/\/+$/, '') + '/library/sections/all/refresh', { signal: AbortSignal.timeout(8000), headers: { 'X-Plex-Token': sv.apiKey || '' } });
+    try { if (isJF(sv)) await jfGet(sv, '/Library/Refresh', { method: 'POST' }); else await fetch(sv.url.replace(/\/+$/, '') + '/library/sections/all/refresh', { signal: AbortSignal.timeout(8000), headers: { 'X-Plex-Token': sv.apiKey || '' } });
       st.ran.push(`${sv.name}: library scan`); } catch {}
   }
   if (c.dupes && db.services.some(x => x.type === 'radarr' || x.type === 'sonarr')) { dupScan().catch(() => {}); st.ran.push('Duplicate copies: scan'); }
@@ -2379,7 +2391,7 @@ async function onMediaServer(x) {
 // Ask the media servers to look for new files (once per request), so "available" does not wait for their next scan.
 async function askScan() {
   for (const s of db.services.filter(isMS)) {
-    if (s.type === 'jellyfin') await jfGet(s, '/Library/Refresh', { method: 'POST' }).catch(() => {});
+    if (isJF(s)) await jfGet(s, '/Library/Refresh', { method: 'POST' }).catch(() => {});
     else await fetch(s.url.replace(/\/+$/, '') + '/library/sections/all/refresh', { signal: AbortSignal.timeout(8000), headers: { 'X-Plex-Token': s.apiKey || '' } }).catch(() => {});
   }
 }
@@ -2754,7 +2766,7 @@ const nextMonth = () => { const d = new Date(); return new Date(d.getFullYear(),
 const streamSeen = {}, streamStopped = {};
 let streamSavedAt = 0;
 async function stopStream(s, x, why) {
-  if (s.type === 'jellyfin') {
+  if (isJF(s)) {
     await jfGet(s, `/Sessions/${x.id}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: 'Streaming limit reached', Text: why, TimeoutMs: 15000 }) }).catch(() => {});
     await jfGet(s, `/Sessions/${x.id}/Playing/Stop`, { method: 'POST' });
   } else {
@@ -3101,7 +3113,7 @@ async function diskGuard() {
     const by = new Map();
     for (const { s, x } of await allTorrents()) if (x.progress < 1 && ACTIVE_DL.test(x.state || '')) { if (!by.has(s)) by.set(s, []); by.get(s).push(x.hash); }
     for (const [s, hs] of by) { try { await torrentsDo(s, 'pause', hs); rec.hashes[s.id] = [...new Set([...(rec.hashes[s.id] || []), ...hs])]; n += hs.length; } catch (e) { console.log('[disk guard] could not pause', s.name + ':', e.message); } }
-    if (!st) for (const s of db.services.filter(x => x.type === 'sabnzbd')) { try { await sabGet(s, 'mode=pause'); rec.sab.push(s.id); } catch {} }
+    if (!st) for (const s of db.services.filter(isSab)) { try { await sabGet(s, 'mode=pause'); rec.sab.push(s.id); } catch {} }
     if (!st || n) {
       db.diskPaused = rec; save();
       if (!st) {
@@ -3571,7 +3583,7 @@ function plexCfg() {
 const plexPend = new Map(), plexAsk = {}, plexBad = {};
 class PlexDeny extends Error { constructor(m, code = 403) { super(m); this.code = code; } }
 // ---------- The friends' status page (/status).
-const STATUS_TYPES = ['plex', 'jellyfin', 'emby', 'seerr', 'tautulli', 'sonarr', 'radarr', 'lidarr', 'prowlarr', 'bazarr', 'qbittorrent', 'sabnzbd', 'deluge', 'rutorrent', 'unraid'];
+const STATUS_TYPES = ['plex', 'jellyfin', 'emby', 'seerr', 'tautulli', 'sonarr', 'radarr', 'lidarr', 'prowlarr', 'bazarr', 'qbittorrent', 'sabnzbd', 'nzbget', 'deluge', 'rutorrent', 'transmission', 'unraid', 'audiobookshelf', 'wizarr'];
 const STATUS_DEFAULT = ['plex', 'jellyfin', 'emby', 'seerr'];
 const statusCfg = () => { const c = db.settings.status || {}; return { on: !!c.on, title: c.title || '', note: c.note || '', apps: Array.isArray(c.apps) ? c.apps : null, downloads: c.downloads !== false }; };
 const statusApps = c => db.services.filter(x => STATUS_TYPES.includes(x.type) && (c.apps ? c.apps.includes(x.id) : STATUS_DEFAULT.includes(x.type)));
@@ -4166,9 +4178,10 @@ const goatServer = http.createServer(async (req, res) => {
     if ((r = p.match(/^\/api\/clients\/(\w+)\/arr$/)) && m === 'POST') {
       if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
       const c = db.services.find(x => x.id === r[1] && tclients.TYPES.includes(x.type)); if (!c) return send(res, 404, { error: 'Not found' });
-      const impl = c.type === 'deluge' ? 'Deluge' : 'RTorrent', label = `${c.type === 'deluge' ? 'Deluge' : 'ruTorrent'} (${c.name})`;
+      const impl = { deluge: 'Deluge', transmission: 'Transmission' }[c.type] || 'RTorrent', label = `${{ deluge: 'Deluge', transmission: 'Transmission' }[c.type] || 'ruTorrent'} (${c.name})`;
       let u; try { u = new URL(c.url); } catch { return send(res, 400, { error: 'The address is not valid' }); }
       let urlBase = u.pathname.replace(/^\/+|\/+$/g, '');
+      if (c.type === 'transmission') urlBase = urlBase.replace(/\/?rpc$/, '') || 'transmission';
       if (c.type === 'rutorrent') { try { urlBase = new URL(await tclients.clientFor(c).endpoint()).pathname.replace(/^\/+/, ''); } catch (e) { return send(res, 400, { error: e.message }); } }
       const values = { host: u.hostname, port: +u.port || (u.protocol === 'https:' ? 443 : 80), useSsl: u.protocol === 'https:', urlBase, username: c.user || '', password: c.pass || '' };
       const out = [];
@@ -4219,7 +4232,8 @@ const goatServer = http.createServer(async (req, res) => {
         if (k === 'tv' && +made.tvdbId > 0) libIdx.v.tvdb.set(+made.tvdbId, { size: 0, sid: s.id, id: made.id, tmdb: +made.tmdbId }); }
       return send(res, 200, made && made.id ? { sid: s.id, id: made.id } : {});
     }
-    const svcOf = (id, t) => { const s = db.services.find(x => x.id === id); return s && allowed(s) && s.type === t ? s : null; };
+    // SABnzbd's pages also take NZBGet, and Jellyfin's take Emby (they answer the same way here).
+    const svcOf = (id, t) => { const s = db.services.find(x => x.id === id); return s && allowed(s) && (s.type === t || (t === 'sabnzbd' && s.type === 'nzbget') || (t === 'jellyfin' && s.type === 'emby')) ? s : null; };
     const addOpts = b => ({ ...(b.category ? { category: cut(b.category) } : {}),
       ...(b.savepath && me.role === 'admin' && !/[\r\n]/.test(b.savepath) ? { savepath: cut(b.savepath, 500) } : {}), ...(b.paused ? { paused: 'true', stopped: 'true' } : {}) });
     const hs = v => { const a = Array.isArray(v) ? v : [v]; return a.length && a.length <= 500 && a.every(x => /^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(x)) ? a.join('|') : null; };
@@ -4243,14 +4257,37 @@ const goatServer = http.createServer(async (req, res) => {
       const t = await Promise.all(list.map(async r => ({ id: r.id, name: r.name, country: r.country, pf: r.pf, ms: await goatPia.latency(((r.meta || [])[0] || (r.wg || [])[0] || {}).ip) })));
       return send(res, 200, t.filter(x => Number.isFinite(x.ms)).sort((a, b) => a.ms - b.ms).slice(0, 8));
     }
+    // Kometa (Stack page): its choices, the Plex servers and whether a TMDB key is there, and the end of its log.
+    if (p === '/api/goat/kometa' && m === 'GET') {
+      if (adminOnly()) return;
+      const K = require('./lib/kometa'), dir = path.join(GOAT_CONFIG, 'kometa');
+      let log = ''; try { const t = fs.readFileSync(require('path').join(dir, 'logs', 'meta.log'), 'utf8'); log = t.split('\n').slice(-60).join('\n').replace(/(token|apikey)(["']?:\s*)\S+/gi, '$1$2…'); } catch {}
+      return send(res, 200, { on: !!(GOAT_MANAGED && ((goatRead(GOAT_MANAGED) || {}).extras || []).some(x => x.key === 'kometa')), cfg: (db.settings || {}).kometa || null,
+        plex: db.services.filter(x => x.type === 'plex').map(x => ({ id: x.id, name: x.name })), tmdb: !!listKeys().tmdb,
+        collections: Object.entries(K.COLLECTIONS).map(([k, v]) => ({ key: k, name: v[0] })), overlays: Object.entries(K.OVERLAYS).map(([k, v]) => ({ key: k, name: v[0] })), log });
+    }
     if (p === '/api/goat/vpn/speed' && m === 'GET') { if (adminOnly()) return; return send(res, 200, (db.settings || {}).vpnSpeed || null); }
     if (p.startsWith('/api/goat/') && m === 'POST') {
       if (adminOnly()) return;
       if (DEMO) return send(res, 403, { error: 'This is turned off in the demo' });
+      if (p === '/api/goat/kometa') {
+        const K = require('./lib/kometa'), b = await readBody(req), sv = db.services.find(x => x.type === 'plex' && x.id === b.plex) || db.services.find(x => x.type === 'plex');
+        if (!sv) return send(res, 400, { error: 'Connect Plex first (Settings, Apps)' });
+        const pick = (l, t) => [...new Set((Array.isArray(l) ? l : []).map(String))].filter(k => t[k]);
+        const cfg = { plex: sv.id, collections: pick(b.collections, K.COLLECTIONS), overlays: pick(b.overlays, K.OVERLAYS), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '') ? b.time : '04:00' };
+        let libs; try { libs = ((((await plexGet(sv, '/library/sections')).MediaContainer) || {}).Directory || []).map(d => ({ name: d.title, type: d.type })); } catch (e) { return send(res, 502, { error: 'Could not ask Plex for its libraries: ' + e.message }); }
+        let text; try { text = K.build({ plexUrl: sv.url.replace(/\/+$/, ''), plexToken: sv.apiKey, tmdbKey: listKeys().tmdb, libs, collections: cfg.collections, overlays: cfg.overlays }); } catch (e) { return send(res, 400, { error: e.message }); }
+        const dir = path.join(GOAT_CONFIG, 'kometa');
+        try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(require('path').join(dir, 'config.yml'), text, { mode: 0o600 }); fs.writeFileSync(require('path').join(dir, 'time'), cfg.time + '\n'); if (b.run) fs.writeFileSync(require('path').join(dir, 'run-now'), ''); }
+        catch (e) { return send(res, 500, { error: 'Could not write Kometa\'s settings: ' + e.message }); }
+        db.settings.kometa = cfg; save(); audit(me.name, 'Changed Kometa', `${cfg.collections.length} collection sets, ${cfg.overlays.length} overlays${b.run ? ', running now' : ''}`);
+        const x = await goatControl({ cmd: 'restart', engine: 'kometa' }).catch(e => ({ ok: false, error: e.message }));
+        return send(res, 200, { ok: true, restarted: !!(x && x.ok) });
+      }
       // The addresses Jellyfin, Seerr and Plex have from outside the home (a Cloudflare hostname, say), for the Open buttons.
       if (p === '/api/goat/outside') {
         const b = await readBody(req), o = {};
-        for (const k of ['jellyfin', 'seerr', 'plex', 'rutorrent', 'deluge']) { const v = String(b[k] || '').trim().replace(/\/+$/, ''); if (v && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v)) return send(res, 400, { error: `The ${k} address must start with https:// (or http://)` }); if (v) o[k] = v.slice(0, 300); }
+        for (const k of ['jellyfin', 'seerr', 'plex', 'rutorrent', 'deluge', 'transmission', 'nzbget', 'emby', 'audiobookshelf', 'wizarr']) { const v = String(b[k] || '').trim().replace(/\/+$/, ''); if (v && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v)) return send(res, 400, { error: `The ${k} address must start with https:// (or http://)` }); if (v) o[k] = v.slice(0, 300); }
         db.settings.outside = o; save(); goatLinks(); return send(res, 200, o);
       }
       if (p === '/api/goat/settings') {
@@ -4335,7 +4372,7 @@ const goatServer = http.createServer(async (req, res) => {
     }
     // ruTorrent and Deluge answer the same /api/qb/... pages as qBittorrent, through lib/torrentclients.js.
     const tcOf = id => { const x = db.services.find(y => y.id === id); return x && allowed(x) && (x.type === 'qbittorrent' || tclients.TYPES.includes(x.type)) ? x : null; };
-    const tcOnly = x => x && x.type !== 'qbittorrent' ? (send(res, 400, { error: `${x.type === 'deluge' ? 'Deluge' : 'ruTorrent'} cannot do this here; it is a qBittorrent feature.` }), true) : false;
+    const tcOnly = x => x && x.type !== 'qbittorrent' ? (send(res, 400, { error: `${{ deluge: 'Deluge', transmission: 'Transmission' }[x.type] || 'ruTorrent'} cannot do this here; it is a qBittorrent feature.` }), true) : false;
     if ((r = p.match(/^\/api\/qb\/(\w+)\/list$/))) {
       const s = tcOf(r[1]); if (!s) return send(res, 404, { error: 'Not found' });
       const hit = qbListCache[s.id]; if (hit && Date.now() - hit.t < 800) return send(res, 200, hit.d);
@@ -4348,7 +4385,7 @@ const goatServer = http.createServer(async (req, res) => {
     }
     // The last days' downloads and uploads in bytes: torrents (qBittorrent) and Usenet (SABnzbd).
     if (p === '/api/traffic' && m === 'GET') {
-      const qbs = db.services.filter(x => (x.type === 'qbittorrent' || tclients.TYPES.includes(x.type)) && allowed(x)), sabs = db.services.filter(x => x.type === 'sabnzbd' && allowed(x));
+      const qbs = db.services.filter(x => (x.type === 'qbittorrent' || tclients.TYPES.includes(x.type)) && allowed(x)), sabs = db.services.filter(x => isSab(x) && allowed(x));
       if (!qbs.length && !sabs.length) return send(res, 404, { error: 'Needs qBittorrent or SABnzbd' });
       const n = Math.min(90, Math.max(1, +new URL(req.url, 'http://x').searchParams.get('days') || 7)), days = [], t = db.traffic || { days: {} };
       const usenet = {};
@@ -4630,6 +4667,43 @@ const goatServer = http.createServer(async (req, res) => {
       ]);
       return send(res, 200, out);
     }
+    // Wizarr: a new invite link (Wizarr makes the account on Plex, Jellyfin or Emby). Admins only.
+    if ((r = p.match(/^\/api\/wizarr\/(\w+)\/invite$/)) && m === 'POST') {
+      if (adminOnly()) return;
+      if (DEMO) return send(res, 403, { error: 'This is turned off in the demo' });
+      const sv = db.services.find(x => x.id === r[1] && x.type === 'wizarr'); if (!sv) return send(res, 404, { error: 'Not found' });
+      const b = await readBody(req), base = sv.url.replace(/\/+$/, ''), h = { 'X-API-Key': sv.apiKey || '', 'Content-Type': 'application/json', Accept: 'application/json' };
+      const days = Math.max(0, Math.min(365, +b.days || 0)), uses = Math.max(0, Math.min(100, +b.uses || 0));
+      // Every media server Wizarr knows, so the link works for whichever one the person uses.
+      let servers = []; try { const x = await fetch(base + '/api/servers', { headers: h, signal: AbortSignal.timeout(10000) }); if (x.ok) { const d = await x.json(); servers = (Array.isArray(d) ? d : d.servers || []).map(s => s.id).filter(v => v != null); } } catch {}
+      const body = { expires_in_days: days || null, unlimited: uses === 0, ...(servers.length ? { server_ids: servers } : {}) };
+      let x; try { x = await fetch(base + '/api/invitations', { method: 'POST', headers: h, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) }); } catch (e) { return send(res, 502, { error: 'Could not reach Wizarr: ' + e.message }); }
+      const d = await x.json().catch(() => ({}));
+      if (!x.ok) return send(res, 502, { error: 'Wizarr said: ' + cut(d.error || d.message || x.status, 200) });
+      const inv = d.invitation || d, code = inv.code || inv.invite_code || '';
+      const url = inv.url || inv.invite_url || (code ? `${(db.settings.outside || {}).wizarr || base}/j/${code}` : '');
+      if (!url) return send(res, 502, { error: 'Wizarr did not send a link' });
+      audit(me.name, 'Made a Wizarr invite', code || url); return send(res, 200, { url, code });
+    }
+    // Audiobookshelf: what the person is listening to and what was added lately (the token's account), for Home.
+    if ((r = p.match(/^\/api\/abs\/(\w+)\/home$/)) && m === 'GET') {
+      const sv = db.services.find(x => x.id === r[1] && x.type === 'audiobookshelf' && allowed(x)); if (!sv) return send(res, 404, { error: 'Not found' });
+      const get = async pth => { const x = await fetch(sv.url.replace(/\/+$/, '') + pth, { headers: { Authorization: 'Bearer ' + (sv.apiKey || '') }, signal: AbortSignal.timeout(10000) }); if (!x.ok) throw new Error('Audiobookshelf returned ' + x.status); return x.json(); };
+      const item = x => { const md = ((x.media || {}).metadata) || {}; return { id: String(x.id), title: cut(md.title || x.name || '', 120), sub: cut(md.authorName || md.author || (x.mediaType === 'podcast' ? 'Podcast' : ''), 120), kind: x.mediaType || 'book' }; };
+      const [meR, prog, libs] = await Promise.all([get('/api/me').catch(() => ({})), get('/api/me/items-in-progress').catch(() => ({})), get('/api/libraries').catch(() => ({}))]);
+      const pr = new Map(((meR || {}).mediaProgress || []).filter(x => !x.episodeId).map(x => [String(x.libraryItemId), +x.progress || 0]));
+      const cont = ((prog || {}).libraryItems || []).slice(0, 16).map(x => ({ ...item(x), progress: pr.get(String(x.id)) || 0 }));
+      const recent = (await Promise.all(((libs || {}).libraries || []).slice(0, 6).map(l => get(`/api/libraries/${encodeURIComponent(l.id)}/items?sort=addedAt&desc=1&limit=12&minified=1`).then(d => (d.results || []).map(x => ({ ...item(x), added: +x.addedAt || 0 }))).catch(() => []))))
+        .flat().sort((a, b) => b.added - a.added).slice(0, 18);
+      return send(res, 200, { cont, recent, open: sv.url.replace(/\/+$/, '') });
+    }
+    if ((r = p.match(/^\/api\/abs\/(\w+)\/cover\/([\w-]{1,64})$/)) && m === 'GET') {
+      const sv = db.services.find(x => x.id === r[1] && x.type === 'audiobookshelf' && allowed(x)); if (!sv) return send(res, 404, { error: 'Not found' });
+      const x = await fetch(`${sv.url.replace(/\/+$/, '')}/api/items/${r[2]}/cover?width=400`, { headers: { Authorization: 'Bearer ' + (sv.apiKey || '') }, signal: AbortSignal.timeout(10000) });
+      if (!x.ok) return send(res, 404, { error: 'No cover' });
+      res.writeHead(200, { 'Content-Type': x.headers.get('content-type') || 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+      return res.end(Buffer.from(await x.arrayBuffer()));
+    }
     // A title's page in the app (from Continue watching or Recently added): what it is, where the person stopped,
     // its seasons or episodes, and whether they may play it here or save it to the phone.
     if (p === '/api/media/item' && m === 'GET') {
@@ -4680,7 +4754,7 @@ const goatServer = http.createServer(async (req, res) => {
       const b = await readBody(req), sv = db.services.find(x => x.id === b.sid && isMS(x) && allowed(x)), key = String(b.key || '');
       if (!sv || !key) return send(res, 400, { error: 'Bad request' });
       try {
-        if (sv.type === 'jellyfin') {
+        if (isJF(sv)) {
           const names = partyNames(me), ju = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase()));
           if (ju) await jfGet(sv, `/Users/${ju.Id}/PlayedItems/${encodeURIComponent(key)}`, { method: 'POST' });
         } else if (me.role === 'admin') await fetch(`${sv.url.replace(/\/+$/, '')}/:/scrobble?identifier=com.plexapp.plugins.library&key=${encodeURIComponent(key)}`, { headers: { 'X-Plex-Token': sv.apiKey || '' }, signal: AbortSignal.timeout(8000) });
@@ -5041,7 +5115,7 @@ const goatServer = http.createServer(async (req, res) => {
       const seeds = [], add = (type, id, title, source) => { if (id > 0 && ['movie', 'tv'].includes(type) && !seeds.some(x => x.type === type && x.id === id)) seeds.push({ type, id, title, source }); };
       const watched = new Set();
       // Jellyfin: the person's own account, matched by name.
-      for (const sv of db.services.filter(x => x.type === 'jellyfin' && allowed(x))) { try {
+      for (const sv of db.services.filter(x => isJF(x) && allowed(x))) { try {
         const u = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase())); if (!u) continue;
         const l = (await (await jfGet(sv, `/Users/${u.Id}/Items?Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie,Episode&Fields=ProviderIds&Limit=60`)).json()).Items || [];
         const series = [...new Set(l.filter(x => x.Type === 'Episode' && x.SeriesId).map(x => x.SeriesId))].slice(0, 20);
@@ -5403,7 +5477,7 @@ const goatServer = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': x.headers.get('content-type') || 'image/jpeg', 'Cache-Control': 'private, max-age=3600' });
       return res.end(Buffer.from(await x.arrayBuffer()));
     }
-    if ((r = p.match(/^\/api\/jellyfin\/(\w+)\/now$/))) {
+    if ((r = p.match(/^\/api\/(?:jellyfin|emby)\/(\w+)\/now$/))) {
       const s = svcOf(r[1], 'jellyfin'); if (!s) return send(res, 404, { error: 'Not found' });
       const [sessions, b] = await Promise.all([jfSessions(s), jfGet(s, '/Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie,Series&Fields=DateCreated&Limit=60').then(x => x.json())]);
       const mineJ = mineOnly(me, sessions);
@@ -5416,7 +5490,7 @@ const goatServer = http.createServer(async (req, res) => {
           thumb: x.Type === 'Episode' && x.SeriesId ? x.SeriesId : x.Id, key: x.Id, progress: Math.min(1, ((x.UserData || {}).PlayedPercentage || 0) / 100) })); } catch {}
       grant(me, s.id, [...mineJ.map(x => x.thumb), ...cont.map(x => x.thumb)]); return send(res, 200, { cont, sessions: mineJ, recent: ownNames(me) ? [] : pickRecent(b.Items || [], x => Date.parse(x.DateCreated)).map(x => ({ title: cut(x.Name, 120), sub: String(x.ProductionYear || ''), thumb: x.Id, key: x.Id })), server: b.ServerId || ((b.Items || [])[0] || {}).ServerId || '' });
     }
-    if ((r = p.match(/^\/api\/jellyfin\/(\w+)\/img$/))) {
+    if ((r = p.match(/^\/api\/(?:jellyfin|emby)\/(\w+)\/img$/))) {
       const s = svcOf(r[1], 'jellyfin'), id = new URL(req.url, 'http://x').searchParams.get('p') || '';
       if (!s || !/^[0-9a-fA-F-]{32,36}$/.test(id)) return send(res, 400, { error: 'Bad request' });
       if (!mayImg(me, s.id, id)) return send(res, 403, { error: 'Not available to your profile' });
@@ -5424,7 +5498,7 @@ const goatServer = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': x.headers.get('content-type') || 'image/jpeg', 'Cache-Control': 'private, max-age=3600' });
       return res.end(Buffer.from(await x.arrayBuffer()));
     }
-    if ((r = p.match(/^\/api\/jellyfin\/(\w+)\/terminate$/)) && m === 'POST') {
+    if ((r = p.match(/^\/api\/(?:jellyfin|emby)\/(\w+)\/terminate$/)) && m === 'POST') {
       const s = svcOf(r[1], 'jellyfin'), b = await readBody(req); if (!s || !/^[0-9a-fA-F-]{8,64}$/.test(b.session || '')) return send(res, 400, { error: 'Bad request' });
       // The reason first, as a message on their screen (Plex shows its own), then stop.
       if (b.reason) await jfGet(s, `/Sessions/${b.session}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: 'GoatMediaStackarr', Text: cut(b.reason, 200), TimeoutMs: 10000 }) }).catch(() => {});
@@ -5432,7 +5506,7 @@ const goatServer = http.createServer(async (req, res) => {
       audit(me.name, 'Ended a Jellyfin stream', s.name); return send(res, 200, {});
     }
     // A message on a Jellyfin viewer's screen, without stopping (Plex has no way to do this).
-    if ((r = p.match(/^\/api\/jellyfin\/(\w+)\/message$/)) && m === 'POST') {
+    if ((r = p.match(/^\/api\/(?:jellyfin|emby)\/(\w+)\/message$/)) && m === 'POST') {
       if (adminOnly()) return;
       const s = svcOf(r[1], 'jellyfin'), b = await readBody(req); if (!s || !/^[0-9a-fA-F-]{8,64}$/.test(b.session || '') || !String(b.text || '').trim()) return send(res, 400, { error: 'Bad request' });
       await jfGet(s, `/Sessions/${b.session}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: cut(b.header || 'GoatMediaStackarr', 60), Text: cut(b.text, 300), TimeoutMs: 15000 }) });
@@ -5525,7 +5599,7 @@ const goatServer = http.createServer(async (req, res) => {
         const d = await qb(s, '/api/v2/log/main?last_known_id=-1'), tp = { 1: 'info', 2: 'info', 4: 'warn', 8: 'error' };
         return AL2.fromRows(src, (Array.isArray(d) ? d : []).slice(-max), x => ({ t: t(x.timestamp), level: tp[x.type] || 'info', msg: x.message }));
       }
-      if (s.type === 'sabnzbd') { const d = await sabGet(s, 'mode=warnings'); return AL2.fromRows(src, (d && d.warnings) || [], x => typeof x === 'string' ? { t: 0, msg: x } : { t: t(x.time), level: x.type, msg: x.text }); }
+      if (isSab(s)) { const d = await sabGet(s, 'mode=warnings'); return AL2.fromRows(src, (d && d.warnings) || [], x => typeof x === 'string' ? { t: 0, msg: x } : { t: t(x.time), level: x.type, msg: x.text }); }
       if (s.type === 'bazarr') { const d = await bz(s, '/api/system/logs'); return AL2.fromRows(src, ((d && d.data) || []).slice(0, max), x => ({ t: t(x.timestamp), level: x.type, msg: (x.message || '') + (x.exception ? '\n' + x.exception : '') })); }
       if (s.type === 'tautulli') { const d = await taut(s, 'get_logs', `&end=${max}`); return AL2.fromRows(src, Array.isArray(d) ? d : (d && d.data) || [], x => ({ t: t(x.time), level: x.loglevel, msg: (x.thread ? x.thread + ': ' : '') + (x.msg || '') })); }
       if (s.type === 'seerr') { const d = await call(s, `/api/v1/settings/logs?take=${Math.min(max, 500)}&skip=0&filter=debug`); return AL2.fromRows(src, (d && d.results) || [], x => ({ t: t(x.timestamp), level: x.level, msg: (x.label ? x.label + ': ' : '') + (x.message || '') })); }
@@ -5767,9 +5841,9 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/downloads/all' && m === 'POST') {
       if (deny('control', 'control downloads')) return;
       const b = await readBody(req), op = b.op === 'resume' ? 'resume' : 'pause', done = [], failed = [];
-      for (const s of db.services.filter(x => svcOk(me, x) && (x.type === 'qbittorrent' || x.type === 'sabnzbd' || tclients.TYPES.includes(x.type)))) { try {
+      for (const s of db.services.filter(x => svcOk(me, x) && (x.type === 'qbittorrent' || isSab(x) || tclients.TYPES.includes(x.type)))) { try {
         delete qbListCache[s.id];
-        if (s.type === 'sabnzbd') await sabGet(s, 'mode=' + op);
+        if (isSab(s)) await sabGet(s, 'mode=' + op);
         else if (s.type === 'qbittorrent') { const n = op === 'pause' ? ['stop', 'pause'] : ['start', 'resume'];
           try { await qb(s, '/api/v2/torrents/' + n[0], { hashes: 'all' }); } catch (e) { if (!e.nf) throw e; await qb(s, '/api/v2/torrents/' + n[1], { hashes: 'all' }); } }
         else await tclients.clientFor(s).act(op, 'all', {});
@@ -6033,6 +6107,12 @@ const goatServer = http.createServer(async (req, res) => {
     if ((r = p.match(/^\/api\/sab\/(\w+)\/add$/)) && m === 'POST') {
       if (deny('add', 'add downloads')) return;
       const sv = svcOf(r[1], 'sabnzbd'), b = await readBody(req); if (!sv) return send(res, 404, { error: 'Not found' });
+      if (sv.type === 'nzbget') {
+        if (b.url && !/^https?:\/\//i.test(b.url)) return send(res, 400, { error: 'Enter a web address starting with http' });
+        const buf = b.nzb ? Buffer.from(String(b.nzb), 'base64') : null; if (!b.url && !(buf && buf.length && buf.length <= 8e6)) return send(res, 400, { error: 'Choose an NZB file or enter an address' });
+        await require('./lib/nzbget').nzbget(sv).add({ url: b.url, buf, name: b.nzb ? cut(String(b.name || 'upload.nzb').replace(/[^\w.\- ]/g, '_'), 120) : '', category: cut(b.category || '', 60) });
+        audit(me.name, 'Added an NZB', b.name || b.url || ''); return send(res, 200, {});
+      }
       const base = sv.url.replace(/\/+$/, '') + '/api?output=json&apikey=' + encodeURIComponent(sv.apiKey) + (b.category ? '&cat=' + encodeURIComponent(cut(b.category, 60)) : '');
       let x;
       if (b.url) { if (!/^https?:\/\//i.test(b.url)) return send(res, 400, { error: 'Enter a web address starting with http' }); x = await fetch(base + '&mode=addurl&name=' + encodeURIComponent(b.url), { signal: AbortSignal.timeout(20000) }); }
@@ -6256,7 +6336,7 @@ const goatServer = http.createServer(async (req, res) => {
         if (health[sv.id] && !health[sv.id].ok) return add(sv, 'bad', `${sv.name} is not answering.`, { fix: sv.managed ? 'restart' : '' });
         if (ARRV[sv.type]) for (const x of await ext(sv, `/api/${ARRV[sv.type]}/health`)) add(sv, x.type === 'error' ? 'bad' : 'warn', x.message || x.source, { wiki: /^https:\/\//.test(x.wikiUrl || '') ? cut(x.wikiUrl, 300) : '', fix: warnFix(sv.type, x.message || x.source) });
         else if (sv.type === 'bazarr') { const d = await ext(sv, '/api/system/health'); for (const x of (d && d.data) || []) add(sv, 'warn', [x.object, x.issue].filter(Boolean).join(': ')); }
-        else if (sv.type === 'sabnzbd') { const d = await sabGet(sv, 'mode=warnings'); for (const x of ((d && d.warnings) || []).slice(-5)) add(sv, /error/i.test(x.type || '') ? 'bad' : 'warn', typeof x === 'string' ? x : x.text || ''); }
+        else if (isSab(sv)) { const d = await sabGet(sv, 'mode=warnings'); for (const x of ((d && d.warnings) || []).slice(-5)) add(sv, /error/i.test(x.type || '') ? 'bad' : 'warn', typeof x === 'string' ? x : x.text || ''); }
         else if (sv.type === 'qbittorrent') { const d = await qb(sv, '/api/v2/transfer/info'); if (d && d.connection_status === 'firewalled') add(sv, 'warn', 'qBittorrent is firewalled: other people cannot connect to it, so torrents are slower. Open the incoming port (or turn on port forwarding in the VPN).');
           else if (d && d.connection_status === 'disconnected') add(sv, 'bad', 'qBittorrent has no connection to the internet.'); }
       } catch {} }));

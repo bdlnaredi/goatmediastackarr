@@ -520,8 +520,8 @@ function trace(series,h,label){
     series.map((s,i)=>s.v.length<2?'':(i===0?`<path d="${line(s.v)}L${W},${h}L${x(s.v,0)},${h}Z" fill="url(#${gid})"/>`:'')+`<path d="${line(s.v)}" fill="none" style="stroke:${s.c}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`).join('')+'</svg>';
 }
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SVC_ICON={sonarr:['tv','#2fb4e6','#16709f'],radarr:['film','#e6a100','#a86400'],prowlarr:['find','#ff8a3d','#bd4a14'],jackett:['idx','#d9822b','#9a4410'],qbittorrent:['dl','#4a8de0','#274ca0'],seerr:['rq','#9a6bff','#5a30c4'],unraid:['ur','#ff7a45','#cf3a14'],plex:['play','#d9960a','#8f5a00'],jellyfin:['play','#8b5cf6','#3b6fe0'],tautulli:['stats','#c99a1f','#7d5a0e'],sabnzbd:['nzb','#e0a000','#9c6000'],bazarr:['sub','#3fb6cd','#1d7186'],lidarr:['mb','#2fbf71','#127a46'],readarr:['book','#d9534f','#8a2420'],rutorrent:['dl','#7b5ce0','#43309c'],deluge:['dl','#2f8fd6','#1d5590']};
-const svcGuess=n=>{n=String(n||'').toLowerCase();return Object.keys(SVC_ICON).find(k=>n.includes(k))||(/rutorrent|rtorrent/.test(n)?'rutorrent':/deluge/.test(n)?'deluge':/transmission/.test(n)?'qbittorrent':/overseerr|jellyseerr/.test(n)?'seerr':/emby/.test(n)?'jellyfin':'')};
+const SVC_ICON={sonarr:['tv','#2fb4e6','#16709f'],radarr:['film','#e6a100','#a86400'],prowlarr:['find','#ff8a3d','#bd4a14'],jackett:['idx','#d9822b','#9a4410'],qbittorrent:['dl','#4a8de0','#274ca0'],seerr:['rq','#9a6bff','#5a30c4'],unraid:['ur','#ff7a45','#cf3a14'],plex:['play','#d9960a','#8f5a00'],jellyfin:['play','#8b5cf6','#3b6fe0'],tautulli:['stats','#c99a1f','#7d5a0e'],sabnzbd:['nzb','#e0a000','#9c6000'],bazarr:['sub','#3fb6cd','#1d7186'],lidarr:['mb','#2fbf71','#127a46'],readarr:['book','#d9534f','#8a2420'],rutorrent:['dl','#7b5ce0','#43309c'],deluge:['dl','#2f8fd6','#1d5590'],transmission:['dl','#d6403a','#8f1f1b'],nzbget:['nzb','#3fa34d','#1f6a2a'],emby:['play','#52b54b','#2a7a25'],audiobookshelf:['book','#c88b3a','#7c4f17'],wizarr:['users','#7c5cff','#3f2bb0']};
+const svcGuess=n=>{n=String(n||'').toLowerCase();return Object.keys(SVC_ICON).find(k=>n.includes(k))||(/rutorrent|rtorrent/.test(n)?'rutorrent':/deluge/.test(n)?'deluge':/transmission/.test(n)?'transmission':/nzbget/.test(n)?'nzbget':/audiobookshelf/.test(n)?'audiobookshelf':/overseerr|jellyseerr/.test(n)?'seerr':/emby/.test(n)?'emby':'')};
 // A small coloured tile with the app's icon; with an id it also carries the online/offline dot.
 // The real logos come from the public dashboard-icons set, loaded by the browser. If they cannot be reached (no internet, or ICON_BASE is empty) the drawn tile above stays.
 let ICONB='';
@@ -532,7 +532,7 @@ const svcIcon=(type,id,name,url)=>{const k=SVC_ICON[type]?type:svcGuess(name||ty
   return `<span class="si" style="--a:${d[1]};--b:${d[2]}">${ic(d[0])}${lg}${dot}</span>`};
 document.addEventListener('load',e=>{const i=e.target;if(i.classList&&i.classList.contains('lg'))i.parentNode.classList.add('lgon')},true);
 document.addEventListener('error',e=>{const i=e.target;if(!(i.classList&&i.classList.contains('lg')))return;const n=(i.dataset.alt||'').split(',').filter(Boolean);if(n.length){i.dataset.alt=n.slice(1).join(',');i.src=ICONB+n[0]+'.svg'}else i.remove()},true);
-const TYPES={sonarr:'Sonarr',radarr:'Radarr',prowlarr:'Prowlarr',jackett:'Jackett',qbittorrent:'qBittorrent',rutorrent:'ruTorrent',deluge:'Deluge',seerr:'Seerr',unraid:'Unraid',plex:'Plex',jellyfin:'Jellyfin',tautulli:'Tautulli',sabnzbd:'SABnzbd',bazarr:'Bazarr',lidarr:'Lidarr',readarr:'Readarr'};
+const TYPES={sonarr:'Sonarr',radarr:'Radarr',prowlarr:'Prowlarr',jackett:'Jackett',qbittorrent:'qBittorrent',rutorrent:'ruTorrent',deluge:'Deluge',transmission:'Transmission',seerr:'Seerr',unraid:'Unraid',plex:'Plex',jellyfin:'Jellyfin',emby:'Emby',tautulli:'Tautulli',sabnzbd:'SABnzbd',nzbget:'NZBGet',bazarr:'Bazarr',lidarr:'Lidarr',readarr:'Readarr',audiobookshelf:'Audiobookshelf',wizarr:'Wizarr'};
 let me=null,tab='dash',services=[],users=[];
 async function api(url,method='GET',body){
   const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
@@ -822,8 +822,15 @@ function invitePanel(){
       ${services.some(x=>x.type==='plex')?`<div style="margin-top:12px"><label class="chk"><input type="checkbox" name="plexon">Share my Plex libraries with them (they give their Plex account's email; plex.tv sends them the invite)</label><div id="ivpl" class="mute" style="margin:4px 0 0 28px"></div></div>`:''}
       ${services.some(x=>x.type==='jellyfin')?`<label class="chk" style="margin-top:8px"><input type="checkbox" name="jfon">Make them a Jellyfin account (same name and password)</label>`:''}
       <label class="mute blk" style="margin-top:12px">Welcome note (shown when they first sign in)<textarea name="welcome" rows="2" maxlength="800" placeholder="Hi! Ask for anything in Discover. Please don't share your password."></textarea></label>
-      <div class="row" style="margin-top:12px"><button class="primary">${ic('rq')}${T('Make invite link')}</button></div><div class="err" id="ive"></div></form>
+      <div class="row" style="margin-top:12px"><button class="primary">${ic('rq')}${T('Make invite link')}</button>${ofType('wizarr').length?`<button type="button" id="wzi" title="${T('A Wizarr link: it makes them an account on your Plex, Jellyfin or Emby and walks them through the apps')}">${ic('usr')}${T('Wizarr invite link')}</button>`:''}</div><div class="err" id="ive"></div></form>
     <div id="ivl" style="margin-top:12px"></div></div>`;
+}
+// A Wizarr invite (Wizarr makes the account on the media server and shows the person how to start watching).
+async function wizarrInvite(){
+  const f=$('#ivf'),days=f?+f.days.value:7,max=f?+f.max.value:1,w=first('wizarr');if(!w)return;
+  try{const r=await api(`/api/wizarr/${w.id}/invite`,'POST',{days,uses:max});
+    const o=modal(`<h2 style="margin-top:0">${T('Wizarr invite link')}</h2><p class="mute">${T('Send this link. Whoever opens it gets an account on your media server through Wizarr.')}</p><div class="row"><input readonly value="${esc(r.url)}" style="flex:1"><button id="wzc">${ic('copy')}${T('Copy')}</button></div><div class="row" style="margin-top:12px"><button data-x>${T('Close')}</button></div>`);
+    o.querySelector('#wzc').onclick=()=>copyText(r.url);o.querySelector('[data-x]').onclick=o.close}catch(x){toast(x.message,'bad')}
 }
 async function inviteList(){
   const el=$('#ivl');if(!el)return;let l=[];try{l=await api('/api/invites')}catch{return}
@@ -834,7 +841,7 @@ async function inviteList(){
     try{await api('/api/invites/'+id,'DELETE');inviteList()}catch(x){toast(x.message,'bad')}};
 }
 function inviteWire(){
-  const f=$('#ivf');if(!f)return;inviteList();
+  const f=$('#ivf');if(!f)return;inviteList();if($('#wzi'))$('#wzi').onclick=wizarrInvite;
   // Which Plex libraries to share (all ticked to start with).
   if($('#ivpl'))api('/api/invites/plexlibs').then(l=>{if($('#ivpl'))$('#ivpl').innerHTML=l.map(x=>`<label class="chk" style="margin:4px 14px 0 0"><input type="checkbox" data-pl="${esc(x.key)}" checked>${esc(x.title)}</label>`).join('')}).catch(()=>{});
   f.onsubmit=async e=>{e.preventDefault();$('#ive').textContent='';
@@ -929,7 +936,7 @@ const NAVD={dash:'Your home page',disc:'Trending and popular',lib:'Everything yo
   hl:'Problems and stuck downloads',goat:'Apps, VPN, connections',ur:'Disks and containers',logs:'What every app is writing',sug:'Ideas and problems to fix',set:'Apps, people, alerts…'};
 const navGroupOf=k=>{const g=NAVG.find(([,l])=>l.includes(k));return g&&k!=='dash'?g[0]:''};
 const TABS=[['dash','Home'],['find','Search'],['disc','Discover'],['wl','Watchlist'],['rq','Requests'],['lib','Library'],['wt','Wanted'],['dl','Downloads'],['rss','RSS'],['up','Upcoming'],['idx','Indexers'],['trk','Trackers'],['mb','Music & books'],['sub','Subtitles'],['nzb','Usenet'],['hl','Health'],['ur','Unraid'],['stats','Watch stats'],['goat','Stack'],['logs','Logs'],['sug','Suggestions'],['set','Settings']];
-const TYPE_TABS={trk:['qbittorrent'],find:['sonarr','radarr'],rq:['seerr'],lib:['sonarr','radarr'],wt:['sonarr','radarr'],dl:['qbittorrent','rutorrent','deluge'],rss:['qbittorrent'],up:['sonarr','radarr'],idx:['jackett','prowlarr'],mb:['lidarr','readarr'],sub:['bazarr'],nzb:['sabnzbd'],ur:['unraid'],stats:['tautulli']};
+const TYPE_TABS={trk:['qbittorrent'],find:['sonarr','radarr'],rq:['seerr'],lib:['sonarr','radarr'],wt:['sonarr','radarr'],dl:['qbittorrent','rutorrent','deluge','transmission'],rss:['qbittorrent'],up:['sonarr','radarr'],idx:['jackett','prowlarr'],mb:['lidarr','readarr'],sub:['bazarr'],nzb:['sabnzbd'],ur:['unraid'],stats:['tautulli']};
 const PICK={sub:'bazarr',nzb:'sabnzbd',dl:'torrent',rss:'qbittorrent',idx:'jackett',ur:'unraid',rq:'seerr',stats:'tautulli'};
 const visibleTabs=()=>TABS.filter(([k])=>!TYPE_TABS[k]||TYPE_TABS[k].some(t=>ofType(t).length)).filter(([k])=>k!=='disc'||Object.values(me.lists||{}).some(Boolean)).filter(([k])=>k!=='hl'||(me.role==='admin'&&services.some(s=>['sonarr','radarr','lidarr','readarr','prowlarr'].includes(s.type)))).filter(([k])=>k!=='goat'||(GOAT&&me.role==='admin')).filter(([k])=>k!=='trk'||me.role==='admin').filter(([k])=>k!=='logs'||me.role==='admin').filter(([k])=>!me.kids||KIDS_TABS.includes(k));
 // Kids profiles get a short, simple menu: what is here to watch, and their own settings.
@@ -1050,7 +1057,7 @@ document.addEventListener('keydown',e=>{if(!me)return;const t=(e.target&&e.targe
 // A section title with back and forward buttons that scroll the row under it.
 const rowHead=(t,sub)=>`<div class="cn-rh"><h2 class="sec">${T(t)}${sub?`<small class="cn-sub">${esc(sub)}</small>`:''}</h2><span class="cn-arrows" data-row><button type="button" data-s="-1" aria-label="Back" title="Back">‹</button><button type="button" data-s="1" aria-label="Forward" title="Forward">›</button></span></div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-row] [data-s]');if(!b)return;const h=b.closest('.cn-rh'),sc=h&&h.nextElementSibling;if(sc)sc.scrollBy({left:+b.dataset.s*sc.clientWidth*.8,behavior:reduceMotion()?'auto':'smooth'})});
-const DSEC=[['plexnew','Recently added to Plex'],['foryou','Because you watched'],['ticker','Poster ticker (Radarr and Sonarr)'],['hero','Featured'],['attn','Needs attention'],['tiles','Live tiles'],['rails','Recently added to Radarr and Sonarr, and top rated'],['plex','Who is watching'],['dl','Downloading now'],['sab','Usenet'],['apps','Apps'],['up','Coming up']];
+const DSEC=[['plexnew','Recently added to Plex'],['books','Audiobooks: continue listening and new'],['foryou','Because you watched'],['ticker','Poster ticker (Radarr and Sonarr)'],['hero','Featured'],['attn','Needs attention'],['tiles','Live tiles'],['rails','Recently added to Radarr and Sonarr, and top rated'],['plex','Who is watching'],['dl','Downloading now'],['sab','Usenet'],['apps','Apps'],['up','Coming up']];
 const dashLayout=()=>{const d=me.dash||{},o=(d.order||[]).filter(k=>DSEC.some(s=>s[0]===k)),keys=DSEC.map(s=>s[0]);keys.forEach((k,i)=>{if(o.includes(k))return;const prev=keys.slice(0,i).reverse().find(x=>o.includes(x));o.splice(prev?o.indexOf(prev)+1:0,0,k)});return{order:o,hidden:me.kids?keys.filter(k=>!KIDS_DASH.includes(k)):d.hidden||[]}};
 function dashCustomize(){
   const L=dashLayout();let order=[...L.order];const hidden=new Set(L.hidden);
@@ -1115,7 +1122,7 @@ async function wrappedOpen(year=wrapYear(),uid=me.id){
 }
 function dashView(){
   const hr=new Date().getHours(),g=T(hr<12?'Good morning':hr<18?'Good afternoon':'Good evening');
-  const q=first('qbittorrent'),u=first('unraid'),sb=first('sabnzbd'),plx=services.filter(x=>x.type==='plex'||x.type==='jellyfin'),sk=first('seerr'),arrOn=services.some(s=>s.type==='sonarr'||s.type==='radarr'),arrNames=['radarr','sonarr'].filter(t=>services.some(s=>s.type===t)).map(t=>TYPES[t]||t).join(' '+T('and')+' ');
+  const q=first('qbittorrent'),u=first('unraid'),sb=first('sabnzbd'),plx=services.filter(x=>['plex','jellyfin','emby'].includes(x.type)),sk=first('seerr'),arrOn=services.some(s=>s.type==='sonarr'||s.type==='radarr'),arrNames=['radarr','sonarr'].filter(t=>services.some(s=>s.type===t)).map(t=>TYPES[t]||t).join(' '+T('and')+' ');
   dlH.length=ulH.length=cpuH.length=0;
   const fd=s=>new Date(s).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
   const L=dashLayout(),set=(i,v)=>{const e=$(i);if(e)e.textContent=v};
@@ -1134,6 +1141,7 @@ function dashView(){
     tiles:tiles.length?`<div class="tiles">${tiles.join('')}</div>`:'',
     plex:plx.length?'<div id="np"></div>':'',
     plexnew:plx.length?'<div id="plx"></div>':'',
+    books:first('audiobookshelf')?'<div id="abs"></div>':'',
     dl:q?'<div id="dlnow"></div>':arrOn?'<h2 class="sec">Downloading now</h2><div id="dq"></div>':'',
     sab:sb?'<div id="sab"></div>':'',
     apps:services.length?`<h2 class="sec">Apps</h2><div class="panel" style="padding:4px 18px">${services.map(s=>`<div class="srow">${svcIcon(s.type,s.id)}<b>${esc(s.name)}</b>
@@ -1200,7 +1208,7 @@ function dashView(){
           <div class="row" style="gap:6px;margin:8px 0"><span class="pill ${dc[x.decision][1]}"${x.why?` title="${esc(x.why)}"`:''}>${T(dc[x.decision][0])}</span>${x.res?`<span class="pill">${esc(x.res)}</span>`:''}${x.kbps?`<span class="pill">${(x.kbps/1000).toFixed(1)} Mbps</span>`:''}${x.state!=='playing'?`<span class="pill">${esc(x.state==='paused'?T('Paused'):x.state==='buffering'?T('Buffering'):x.state)}</span>`:''}</div>
           ${x.decision==='transcode'&&x.why?`<div class="mute" style="font-size:12.5px;margin:-2px 0 6px">${esc(x.why[0].toUpperCase()+x.why.slice(1))}</div>`:''}
           <progress class="npp" value="${x.progress}" max="1" aria-label="Playback position"></progress><div class="mute npt">${clock(x.offset)} / ${clock(x.duration)}</div></div>
-          ${me.role==='admin'&&x.id?`<div class="row" style="gap:6px">${(services.find(z=>z.id===x.svc)||{}).type==='jellyfin'?`<button data-msg="${esc(x.id)}" data-svc="${x.svc}">Message</button>`:''}<button data-end="${esc(x.id)}" data-svc="${x.svc}">End stream</button></div>`:''}</div>`).join('')}</div>`:'';
+          ${me.role==='admin'&&x.id?`<div class="row" style="gap:6px">${['jellyfin','emby'].includes((services.find(z=>z.id===x.svc)||{}).type)?`<button data-msg="${esc(x.id)}" data-svc="${x.svc}">Message</button>`:''}<button data-end="${esc(x.id)}" data-svc="${x.svc}">End stream</button></div>`:''}</div>`).join('')}</div>`:'';
         el.querySelectorAll('[data-msg]').forEach(b=>b.onclick=async()=>{const t=prompt('Message to show on their screen:','');if(!t)return;
           try{await api(`${msBase(b.dataset.svc)}/message`,'POST',{session:b.dataset.msg,text:t});toast('Message sent','ok')}catch(x){toast(x.message,'bad')}});
         el.querySelectorAll('[data-end]').forEach(b=>b.onclick=async()=>{const why=prompt('Message shown to the viewer:','Stopped by the server owner');if(why===null)return;
@@ -1226,7 +1234,7 @@ function dashView(){
         showDetail({title:x.title,sub:x.sub,poster:x.poster,overview:x.overview,about:x.about,meta:[x.status,x.timeleft?x.timeleft+' left':'',x.meta].filter(Boolean).join(', ')})};
         c.onclick=f;c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}})}
   }).catch(()=>{});
-  const slow=()=>{if(q)vpnPill(q,'#vp');if(plx[0])loadPlex(plx[0])};
+  const slow=()=>{if(q)vpnPill(q,'#vp');if(plx[0])loadPlex(plx[0]);if(first('audiobookshelf'))loadAbs(first('audiobookshelf'))};
   // start: show the last picture straight away, then follow the live stream
   for(const id in LIVE.hist){if(q&&id===q.id){dlH.push(...LIVE.hist[id].dl.slice(-HIST));ulH.push(...LIVE.hist[id].ul.slice(-HIST))}}
   if(LIVE.d&&Date.now()-LIVE.at<10000)apply(LIVE.d);
@@ -1551,7 +1559,9 @@ function copyText(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promi
 const APPS={sonarr:{port:8989,key:'In Sonarr: Settings, then General, then API Key.'},radarr:{port:7878,key:'In Radarr: Settings, then General, then API Key.'},prowlarr:{port:9696,key:'In Prowlarr: Settings, then General, then API Key.'},
  jackett:{port:9117,admin:true,key:'The API key is at the top right of the Jackett page. The admin password is only needed to add indexers from GoatMediaStackarr, and only if Jackett has one.'},qbittorrent:{port:8080,user:true,key:'Use the same username and password as the qBittorrent web page.'},rutorrent:{port:8080,user:true,key:'The address you open ruTorrent with, and its username and password if it asks for one. Its httprpc plugin must be on (it is by default). An rTorrent RPC2 address works too.'},deluge:{port:8112,pwOnly:true,key:'The address of Deluge\'s Web UI (port 8112 unless changed) and the Web UI password. Turn on Deluge\'s Label plugin to use categories.'},
  seerr:{port:5055,key:'In Seerr: Settings, then General, then API Key.'},unraid:{port:80,key:'In Unraid: Settings, then Management Access, then API Keys. Allow viewing the system and controlling Docker.'},
- jellyfin:{port:8096,key:'In Jellyfin open Dashboard, then API Keys, and create a key named GoatMediaStackarr. Emby works the same way.'},plex:{port:32400,key:'Needs your Plex token. In Plex Web open any item, choose Get Info, then View XML. The token is at the end of the address.'},tautulli:{port:8181,key:'In Tautulli: Settings, then Web Interface, then API Key.'},
+ jellyfin:{port:8096,key:'In Jellyfin open Dashboard, then API Keys, and create a key named GoatMediaStackarr.'},emby:{port:8096,key:'In Emby open Settings, then API Keys, and create a key named GoatMediaStackarr.'},
+ transmission:{port:9091,user:true,key:'The address of Transmission\'s web page, and its username and password if it has one.'},nzbget:{port:6789,user:true,key:'NZBGet\'s ControlUsername and ControlPassword (Settings, then Security).'},
+ audiobookshelf:{port:13378,key:'In Audiobookshelf: Settings, then API Keys, and create one (older versions: Settings, Users, your user, API Token).'},wizarr:{port:5690,key:'In Wizarr: Settings, then API Keys, and create one.'},plex:{port:32400,key:'Needs your Plex token. In Plex Web open any item, choose Get Info, then View XML. The token is at the end of the address.'},tautulli:{port:8181,key:'In Tautulli: Settings, then Web Interface, then API Key.'},
  sabnzbd:{port:8080,key:'In SABnzbd: Config, then General, then API Key.'},bazarr:{port:6767,key:'In Bazarr: Settings, then General, then API Key.'},lidarr:{port:8686,key:'In Lidarr: Settings, then General, then API Key.'},readarr:{port:8787,key:'In Readarr: Settings, then General, then API Key.'}};
 function appDialog(existing,done){
   const e0=existing||{type:'sonarr'};
@@ -1579,7 +1589,7 @@ function appDialog(existing,done){
 function svcView(){
   $('#m').innerHTML=`<div class="row" style="margin-bottom:14px"><span class="mute grow">The apps GoatMediaStackarr talks to. Most pages only appear once the matching app is added.</span><button class="primary" id="aa">${ic('rq')}Add an app</button></div><div class="panel" style="padding:4px 18px" id="al3"></div>`;
   const draw=()=>{$('#al3').innerHTML=services.map(s=>`<div class="srow" style="grid-template-columns:40px 1fr auto auto">${svcIcon(s.type,s.id)}<div style="min-width:0"><b>${esc(s.name)}</b> <span class="mute">${esc(TYPES[s.type]||s.type)}</span>${s.managed?` <span class="pill">${T('Built in')}</span>`:''}<div class="mute" style="word-break:break-all">${svcOpen(s)?`<a href="${esc(svcOpen(s))}" target="_blank" rel="noopener">${esc(svcShown(s))}</a>`:esc(svcShown(s))}</div></div>
-      <span class="mute" id="t${s.id}">Checking</span><span class="row">${['rutorrent','deluge'].includes(s.type)&&!s.managed&&services.some(x=>['sonarr','radarr','lidarr'].includes(x.type))?`<button data-ua="${s.id}" title="Add it to Sonarr, Radarr and Lidarr as a download client">Use in Sonarr/Radarr</button>`:''}${s.managed?`<span class="mute" style="font-size:12px" title="${T('Built-in apps talk to each other inside the container; this is kept up to date by itself.')}">${T('Set up by the stack')}</span>`:`<button data-e="${s.id}">Edit</button><button class="danger" data-x="${s.id}">Remove</button>`}</span></div>`).join('')||empty('No apps yet','Add Sonarr, Radarr, qBittorrent or any other app to get started.');
+      <span class="mute" id="t${s.id}">Checking</span><span class="row">${['rutorrent','deluge','transmission'].includes(s.type)&&!s.managed&&services.some(x=>['sonarr','radarr','lidarr'].includes(x.type))?`<button data-ua="${s.id}" title="Add it to Sonarr, Radarr and Lidarr as a download client">Use in Sonarr/Radarr</button>`:''}${s.managed?`<span class="mute" style="font-size:12px" title="${T('Built-in apps talk to each other inside the container; this is kept up to date by itself.')}">${T('Set up by the stack')}</span>`:`<button data-e="${s.id}">Edit</button><button class="danger" data-x="${s.id}">Remove</button>`}</span></div>`).join('')||empty('No apps yet','Add Sonarr, Radarr, qBittorrent or any other app to get started.');
     services.forEach(async s=>{let ok=false;try{ok=(await api('/api/status/'+s.id)).ok}catch{}const d=$('#d'+s.id);if(!d)return;d.className='dot '+(ok?'ok':'bad');$('#t'+s.id).textContent=ok?'Online':'Not reachable'})};
   draw();
   $('#aa').onclick=()=>appDialog(null,render);
@@ -1613,8 +1623,8 @@ async function stRules(){
   let thr={on:false,active:false};try{thr=await api('/api/throttle')}catch{}
   $('#m').insertAdjacentHTML('beforeend',`<div class="panel" style="max-width:760px;margin-top:16px"><h3 style="margin-top:0">Slow downloads while someone streams</h3>
     <p class="mute">When someone is watching on Plex, GoatMediaStackarr turns on qBittorrent's alternative speed limits (set them in Downloads) so playback stays smooth, then puts the normal speed back when the stream ends. If you already switched to the slow limits yourself, GoatMediaStackarr leaves them alone.</p>
-    ${services.some(x=>x.type==='plex'||x.type==='jellyfin')?'':'<p class="mute"><b>Connect Plex or Jellyfin first</b> (Settings, then Apps) so GoatMediaStackarr can see who is streaming.</p>'}
-    <label class="chk"><input type="checkbox" id="th2" ${thr.on?'checked':''} ${services.some(x=>x.type==='plex'||x.type==='jellyfin')?'':'disabled'}>Slow downloads during Plex or Jellyfin streams</label> <span class="pill ${thr.active?'warn':''}" id="th3">${thr.active?'Slowed right now':''}</span></div>`);
+    ${services.some(x=>['plex','jellyfin','emby'].includes(x.type))?'':'<p class="mute"><b>Connect Plex or Jellyfin first</b> (Settings, then Apps) so GoatMediaStackarr can see who is streaming.</p>'}
+    <label class="chk"><input type="checkbox" id="th2" ${thr.on?'checked':''} ${services.some(x=>['plex','jellyfin','emby'].includes(x.type))?'':'disabled'}>Slow downloads during Plex or Jellyfin streams</label> <span class="pill ${thr.active?'warn':''}" id="th3">${thr.active?'Slowed right now':''}</span></div>`);
   $('#th2').onchange=async e=>{try{await api('/api/throttle','PUT',{on:e.target.checked});toast(e.target.checked?'On':'Off','ok')}catch(x){toast(x.message,'bad');e.target.checked=!e.target.checked}};
   const sf=$('#sf').elements;sf.days.value=String(Math.min(2,sch.days||0));sf.action.value=String(sch.action||0);
   $('#sf').onsubmit=async e=>{e.preventDefault();try{await api(`/api/qb/${s.id}/schedule`,'POST',{on:sf.on.checked,from:sf.from.value,to:sf.to.value,days:+sf.days.value,action:+sf.action.value});toast('Schedule saved','ok')}catch(x){toast(x.message,'bad')}};
@@ -2234,8 +2244,9 @@ let timer;
 const fmt=b=>b>=1e12?(b/1e12).toFixed(2)+' TB':b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?(b/1e6).toFixed(0)+' MB':((b||0)/1e3|0)+' KB';
 const can=k=>me.role==='admin'||!me.perms||me.perms[k]!==false;
 // 'torrent' stands for every torrent client: qBittorrent, ruTorrent and Deluge.
-const TCLIENTS=['qbittorrent','rutorrent','deluge'];
-const ofType=t=>services.filter(s=>t==='torrent'?TCLIENTS.includes(s.type):s.type===t);
+const TCLIENTS=['qbittorrent','rutorrent','deluge','transmission'];
+// SABnzbd's pages also show NZBGet, and Jellyfin's show Emby: the server answers for them the same way.
+const ofType=t=>services.filter(s=>t==='torrent'?TCLIENTS.includes(s.type):t==='sabnzbd'?['sabnzbd','nzbget'].includes(s.type):t==='jellyfin'?['jellyfin','emby'].includes(s.type):s.type===t);
 const msBase=id=>'/api/'+((services.find(x=>x.id===id)||{}).type||'plex')+'/'+id;
 const first=t=>{const l=ofType(t);return l.find(s=>s.id===UI['pick_'+t])||l[0]};
 const ago=t=>{const s=(Date.now()-t)/1000;return !t?'a while ago':s<90?'just now':s<5400?Math.round(s/60)+' min ago':s<129600?Math.round(s/3600)+' h ago':Math.round(s/86400)+' days ago'};
@@ -3298,19 +3309,30 @@ async function vpnPill(s,sel){
     el.className='pill '+(d.vpn===true?'ok':d.vpn===false?'bad':'');
     el.textContent=d.vpn===true?'VPN active '+d.ip:d.vpn===false?'Not using the VPN':'VPN status unknown'}catch{}
 }
+// Audiobookshelf on Home: what you are listening to, and the newest books and podcasts. Each opens in Audiobookshelf.
+async function loadAbs(s){
+  try{const d=await api(`/api/abs/${s.id}/home`),el=$('#abs');if(!el||tab!=='dash')return;
+    const open=x=>`${d.open}/audiobookshelf/item/${encodeURIComponent(x.id)}`,cv=x=>`/api/abs/${s.id}/cover/${encodeURIComponent(x.id)}`;
+    const card=(x,p)=>`<a class="pc" href="${esc(open(x))}" target="_blank" rel="noopener" title="${T('Open in Audiobookshelf')}"><div class="pw" style="aspect-ratio:1"><img src="${esc(cv(x))}" alt="" loading="lazy">${p?`<span class="pcp" aria-hidden="true"><i style="width:${Math.max(3,Math.round((x.progress||0)*100))}%"></i></span>`:''}</div><b>${esc(x.title)}</b><div class="mute">${esc(x.sub||'')}</div></a>`;
+    el.innerHTML=(d.cont.length?`${rowHead('Continue listening',T('Audiobooks and podcasts you started'))}<div class="strip">${d.cont.map(x=>card(x,true)).join('')}</div>`:'')
+      +(d.recent.length?`${rowHead('Recently added to Audiobookshelf')}<div class="strip">${d.recent.map(x=>card(x,false)).join('')}</div>`:'');
+  }catch{}
+}
 async function loadPlex(s){
   try{const d=await api(`/api/${s.type}/${s.id}/now`),el=$('#plx');if(!el||tab!=='dash')return;setTimeout(partyStrip,0);
     const img=t=>t?`/api/${s.type}/${s.id}/img?p=${encodeURIComponent(t)}`:'';
     // Each one opens in Plex (or Jellyfin) itself: the built-in one on this server's address, another one on its own page.
     const plexBase=s.managed?goatOpen('plex'):'https://app.plex.tv/desktop/',jfBase=s.managed?goatOpen('jellyfin'):String(s.url||'').replace(/\/*$/,'/');
-    const href=x=>!x.key?'':s.type==='plex'?(d.machine?`${plexBase}#!/server/${d.machine}/details?key=${encodeURIComponent('/library/metadata/'+x.key)}`:''):`${jfBase}web/index.html#/details?id=${encodeURIComponent(x.key)}${d.server?'&serverId='+encodeURIComponent(d.server):''}`;
-    const cont=(d.cont||[]).length?`${rowHead(T('Continue watching'),s.type==='plex'?T('Pick up where you stopped, in Plex'):T('Pick up where you stopped, in Jellyfin'))}<div class="strip">${d.cont.map(x=>{const h=href(x);return `<a class="pc"${h?` href="${esc(h)}" target="_blank" rel="noopener" title="${T(s.type==='plex'?'Resume in Plex':'Resume in Jellyfin')}"`:''} aria-label="${esc(x.title)} ${esc(x.sub||'')}"><div class="pw">${x.thumb?`<img src="${esc(img(x.thumb))}" alt="" loading="lazy">`:''}<span class="pcp" aria-hidden="true"><i style="width:${Math.max(3,Math.round((x.progress||0)*100))}%"></i></span>${x.next?`<span class="cn-have dh">${T('Up next')}</span>`:''}</div><b>${esc(x.title)}</b><div class="mute">${esc(x.sub||'')}</div></a>`}).join('')}</div>`:'';
-    el.innerHTML=`<div id="pty" style="margin-bottom:10px"></div>`+cont+(d.recent.length?`${rowHead(s.type==='plex'?'Recently added to Plex':'Recently added to Jellyfin',T('Ready to watch now'))}<div class="strip">${d.recent.map(x=>{const h=href(x);return `<a class="pc"${h?` href="${esc(h)}" target="_blank" rel="noopener" title="${T(s.type==='plex'?'Open in Plex':'Open in Jellyfin')}"`:' style="cursor:default"'}><div class="pw">${x.thumb?`<img src="${img(x.thumb)}" alt="" loading="lazy">`:''}</div><b>${esc(x.title)}</b><div class="mute">${esc(x.sub)}</div></a>`}).join('')}</div>`:'');
+    const href=x=>!x.key?'':s.type==='plex'?(d.machine?`${plexBase}#!/server/${d.machine}/details?key=${encodeURIComponent('/library/metadata/'+x.key)}`:''):jfLink(s.type,jfBase,x.key,d.server);
+    const cont=(d.cont||[]).length?`${rowHead(T('Continue watching'),s.type==='plex'?T('Pick up where you stopped, in Plex'):s.type==='emby'?T('Pick up where you stopped, in Emby'):T('Pick up where you stopped, in Jellyfin'))}<div class="strip">${d.cont.map(x=>{const h=href(x);return `<a class="pc"${h?` href="${esc(h)}" target="_blank" rel="noopener" title="${T(s.type==='plex'?'Resume in Plex':'Resume in Jellyfin')}"`:''} aria-label="${esc(x.title)} ${esc(x.sub||'')}"><div class="pw">${x.thumb?`<img src="${esc(img(x.thumb))}" alt="" loading="lazy">`:''}<span class="pcp" aria-hidden="true"><i style="width:${Math.max(3,Math.round((x.progress||0)*100))}%"></i></span>${x.next?`<span class="cn-have dh">${T('Up next')}</span>`:''}</div><b>${esc(x.title)}</b><div class="mute">${esc(x.sub||'')}</div></a>`}).join('')}</div>`:'';
+    el.innerHTML=`<div id="pty" style="margin-bottom:10px"></div>`+cont+(d.recent.length?`${rowHead(s.type==='plex'?'Recently added to Plex':s.type==='emby'?'Recently added to Emby':'Recently added to Jellyfin',T('Ready to watch now'))}<div class="strip">${d.recent.map(x=>{const h=href(x);return `<a class="pc"${h?` href="${esc(h)}" target="_blank" rel="noopener" title="${T(s.type==='plex'?'Open in Plex':'Open in Jellyfin')}"`:' style="cursor:default"'}><div class="pw">${x.thumb?`<img src="${img(x.thumb)}" alt="" loading="lazy">`:''}</div><b>${esc(x.title)}</b><div class="mute">${esc(x.sub)}</div></a>`}).join('')}</div>`:'');
   }catch{}
 }
 const DS={src:'',kind:'movie',list:'trending'};let dsTok=0;
 // ---------- Watch together: a watch party for a title on Plex or Jellyfin, with friends.
-const partyHref=(v,base)=>v.app==='plex'?(v.machine?`${base}#!/server/${v.machine}/details?key=${encodeURIComponent('/library/metadata/'+v.key)}`:''):`${base}web/index.html#/details?id=${encodeURIComponent(v.key)}${v.server?'&serverId='+encodeURIComponent(v.server):''}`;
+// A title's page in Jellyfin's web app, or Emby's (its pages are #!/item).
+const jfLink=(type,base,key,server)=>type==='emby'?`${base}web/index.html#!/item?id=${encodeURIComponent(key)}${server?'&serverId='+encodeURIComponent(server):''}`:`${base}web/index.html#/details?id=${encodeURIComponent(key)}${server?'&serverId='+encodeURIComponent(server):''}`;
+const partyHref=(v,base)=>v.app==='plex'?(v.machine?`${base}#!/server/${v.machine}/details?key=${encodeURIComponent('/library/metadata/'+v.key)}`:''):jfLink(v.app,base,v.key,v.server);
 const partyBase=v=>v.managed?goatOpen(v.app):v.app==='plex'?'https://app.plex.tv/desktop/':String(v.url||'').replace(/\/*$/,'/');
 const partyWhen=t=>{const m=Math.round((t-Date.now())/60000);return m<=0?T('now'):m<60?`${T('in')} ${m} min`:new Date(t).toLocaleString(undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'})};
 async function partyStrip(){
@@ -4228,8 +4250,8 @@ async function subView(){
 }
 
 // ---------- Stack: the apps inside the GoatMediaStackarr container
-const GOAT_PAGES={sonarr:1,radarr:1,lidarr:1,prowlarr:1,bazarr:1,qbittorrent:1,sabnzbd:1,tautulli:1,filebrowser:1,autobrr:1};
-const GOAT_VPNAPPS=[['qbittorrent','qBittorrent (and ruTorrent, Deluge)'],['sabnzbd','SABnzbd'],['prowlarr','Prowlarr (and FlareSolverr)']];
+const GOAT_PAGES={sonarr:1,radarr:1,lidarr:1,prowlarr:1,bazarr:1,qbittorrent:1,sabnzbd:1,tautulli:1,filebrowser:1,autobrr:1,transmission:'/engines/transmission/web/',nzbget:1};
+const GOAT_VPNAPPS=[['qbittorrent','qBittorrent (and ruTorrent, Deluge, Transmission)'],['sabnzbd','SABnzbd (and NZBGet)'],['prowlarr','Prowlarr (and FlareSolverr, Byparr)']];
 // Jellyfin, Seerr and Plex have their own ports. Opened through a domain name (a Cloudflare tunnel, say) those ports
 // are not reachable, so the address from outside the home is used when one is set.
 let GOAT_OUT={};
@@ -4238,7 +4260,8 @@ const viaDomain=()=>!/^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\]|.*\.local|.*\.lan|.*
 // address (Jellyfin, Seerr, Plex, ruTorrent, Deluge). Never 127.0.0.1, which is inside the container.
 const svcOpen=s=>s.managed?goatOpen(s.managed):s.url;
 const svcShown=s=>{const u=svcOpen(s);if(!s.managed)return s.url;if(!u)return T('Inside the container, no page of its own');return /^\//.test(u)?location.origin+u:u};
-const goatOpen=k=>GOAT_PAGES[k]?`/engines/${k}/`:GOAT_OUT[k]&&viaDomain()?GOAT_OUT[k]+(k==='plex'&&!/\/web\b/.test(GOAT_OUT[k])?'/web/':'/'):k==='jellyfin'?`${location.protocol}//${location.hostname}:8096/`:k==='plex'?`${location.protocol}//${location.hostname}:32400/web/`:k==='seerr'?`${location.protocol}//${location.hostname}:5055/`:k==='rutorrent'?`${location.protocol}//${location.hostname}:8090/`:k==='deluge'?`${location.protocol}//${location.hostname}:8112/`:'';
+const GOAT_PORTS={jellyfin:8096,seerr:5055,rutorrent:8090,deluge:8112,emby:8097,audiobookshelf:13378,wizarr:5690};
+const goatOpen=k=>GOAT_PAGES[k]?(typeof GOAT_PAGES[k]==='string'?GOAT_PAGES[k]:`/engines/${k}/`):GOAT_OUT[k]&&viaDomain()?GOAT_OUT[k]+(k==='plex'&&!/\/web\b/.test(GOAT_OUT[k])?'/web/':'/'):k==='plex'?`${location.protocol}//${location.hostname}:32400/web/`:GOAT_PORTS[k]?`${location.protocol}//${location.hostname}:${GOAT_PORTS[k]}/`:'';
 let goatPoll=0,goatQuiet=false;
 // A new password for one of the logins made for you (qBittorrent, ruTorrent, Deluge, Jellyfin).
 function goatPassword(app,name){
@@ -4251,6 +4274,26 @@ function goatPassword(app,name){
     if(v.length<8||v.length>128||!/^[\x21-\x7e]+$/.test(v)){er.textContent=T('8 to 128 characters: letters, numbers and symbols, no spaces.');return}
     const b=o.querySelector('#cps');b.disabled=true;b.textContent=T('Saving…');
     try{await api('/api/goat/login','POST',{app,password:v});o.close();toast(T('Password changed'),'ok');render()}catch(x){er.textContent=x.message;b.disabled=false;b.textContent=T('Save')}};
+}
+// Kometa: pick the ready-made collections and overlays, the Plex server and the time; saved as its config.yml.
+async function komPanel(){
+  const el=$('#kom');if(!el)return;let d;try{d=await api('/api/goat/kometa')}catch(x){el.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
+  const c=d.cfg||{collections:['basic','tmdb','imdb'],overlays:['resolution'],time:'04:00'};
+  const box=(k,l,on,g)=>`<label class="chk" style="margin:4px 14px 4px 0"><input type="checkbox" data-${g}="${k}" ${on?'checked':''}>${esc(l)}</label>`;
+  el.innerHTML=`<p class="mute" style="margin-top:0">${T('Kometa makes Plex collections (trending, Oscar winners, by streaming service…) and adds small badges to posters (4K, HDR, ratings). It runs once a night.')}</p>
+    ${d.plex.length?'':`<p class="err">${T('Connect Plex first (Settings, Apps), or turn on the built-in Plex.')}</p>`}
+    ${d.tmdb?'':`<p class="err">${T('Kometa needs a TMDB API key: add one in Settings, Lists.')}</p>`}
+    <b>${T('Collections')}</b><div style="margin:4px 0 10px">${d.collections.map(x=>box(x.key,x.name,c.collections.includes(x.key),'kc')).join('')}</div>
+    <b>${T('Poster badges')}</b><div style="margin:4px 0 10px">${d.overlays.map(x=>box(x.key,x.name,c.overlays.includes(x.key),'ko')).join('')}</div>
+    <div class="row" style="gap:10px">${d.plex.length>1?`<select id="kpx" aria-label="Plex">${d.plex.map(p=>`<option value="${p.id}" ${p.id===c.plex?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`:''}
+      <label class="mute">${T('Every night at')} <input id="ktm" type="time" value="${esc(c.time||'04:00')}"></label>
+      <button id="ksv">${T('Save')}</button><button class="primary" id="krn">${T('Save and run now')}</button></div><div class="err" id="ke"></div>
+    ${d.log?`<details style="margin-top:10px"><summary>${T('Its log (last lines)')}</summary><pre class="logs" style="max-height:300px;overflow:auto;font-size:12px">${esc(d.log)}</pre></details>`:''}
+    <p class="mute" style="margin-bottom:0">${T('Badges change the posters in Plex. To take them off again, untick them, save, and run it once.')}</p>`;
+  const go=async run=>{$('#ke').textContent='';
+    try{await api('/api/goat/kometa','POST',{plex:$('#kpx')?$('#kpx').value:(d.plex[0]||{}).id,time:$('#ktm').value,run,collections:[...el.querySelectorAll('[data-kc]:checked')].map(i=>i.dataset.kc),overlays:[...el.querySelectorAll('[data-ko]:checked')].map(i=>i.dataset.ko)});
+      toast(run?T('Saved. Kometa is running now; it can take a while.'):T('Saved'),'ok');komPanel()}catch(x){$('#ke').textContent=x.message}};
+  $('#ksv').onclick=()=>go(false);$('#krn').onclick=()=>go(true);
 }
 async function goatView(){
   clearTimeout(goatPoll);
@@ -4314,12 +4357,13 @@ async function goatView(){
   <h2 class="sec">From outside your home</h2>
   <div class="panel"><p class="mute" style="margin-top:0">Sonarr, Radarr and the other apps open through this page's own address, so they work wherever this page works (a Cloudflare tunnel or Tailscale). Phone apps for them (nzb360, LunaSea and similar) use this address plus <code>/engines/sonarr</code> (or radarr, prowlarr…) and that app's API key. For qBittorrent apps, use this address plus <code>/engines/qbittorrent</code> with the qBittorrent login below (after a few wrong passwords, that phone waits 10 minutes).</p>
     <p class="mute">Jellyfin, Seerr and Plex use their own ports. With Tailscale those work as they are. With a Cloudflare tunnel, give each one its own hostname in the tunnel (for example jellyfin.example.com to http://<i>Unraid's address</i>:8096) and enter it here, so the Open buttons use it when you are away.</p>
-    <form id="gof" class="row" style="gap:10px;align-items:flex-end">${[['jellyfin','Jellyfin','https://jellyfin.example.com'],['seerr','Seerr','https://requests.example.com'],['plex','Plex','https://app.plex.tv'],...st.engines.filter(e=>['rutorrent','deluge'].includes(e.key)).map(e=>[e.key,e.name,`https://${e.key}.example.com`])].map(([k,n,ph])=>`<label class="mute">${n}<input name="${k}" value="${esc(GOAT_OUT[k]||'')}" placeholder="${ph}" style="min-width:220px"></label>`).join('')}<button class="primary">Save</button></form><div class="err" id="goe"></div></div>
+    <form id="gof" class="row" style="gap:10px;align-items:flex-end">${[['jellyfin','Jellyfin','https://jellyfin.example.com'],['seerr','Seerr','https://requests.example.com'],['plex','Plex','https://app.plex.tv'],...st.engines.filter(e=>['rutorrent','deluge','emby','audiobookshelf','wizarr'].includes(e.key)).map(e=>[e.key,e.name,`https://${e.key}.example.com`])].map(([k,n,ph])=>`<label class="mute">${n}<input name="${k}" value="${esc(GOAT_OUT[k]||'')}" placeholder="${ph}" style="min-width:220px"></label>`).join('')}<button class="primary">Save</button></form><div class="err" id="goe"></div></div>
   <h2 class="sec">Logins made for you</h2>
-  <div class="panel">${[['Jellyfin admin','jellyfin'],['qBittorrent','qbittorrent'],['ruTorrent','rutorrent'],['Deluge (Web UI)','deluge']].filter(([,k])=>st.logins[k]).map(([n,k])=>`<div class="row" style="gap:10px;margin:6px 0"><b style="min-width:130px">${n}</b><code>${esc(st.logins[k].user)}</code><code class="gpw" data-pw="${esc(st.logins[k].pass)}">••••••••</code><button data-show>${ic('eye')}Show</button><button data-chpw="${k}" data-n="${esc(n)}">${ic('set')}Change</button></div>`).join('')||'<div class="mute">None yet.</div>'}
+  <div class="panel">${[['Jellyfin admin','jellyfin'],['Emby admin','emby'],['Audiobookshelf admin','audiobookshelf'],['qBittorrent','qbittorrent'],['ruTorrent','rutorrent'],['Deluge (Web UI)','deluge']].filter(([,k])=>st.logins[k]).map(([n,k])=>`<div class="row" style="gap:10px;margin:6px 0"><b style="min-width:130px">${n}</b><code>${esc(st.logins[k].user)}</code><code class="gpw" data-pw="${esc(st.logins[k].pass)}">••••••••</code><button data-show>${ic('eye')}Show</button>${['emby','audiobookshelf'].includes(k)?`<span class="mute">${T('Change it in its own page')}</span>`:`<button data-chpw="${k}" data-n="${esc(n)}">${ic('set')}Change</button>`}</div>`).join('')||'<div class="mute">None yet.</div>'}
     <div class="mute">Use the Jellyfin login in the Jellyfin apps on your TV and phone. Change these passwords here, not in the apps themselves: Sonarr, Radarr, Prowlarr and this page are given the new one too.</div></div>
   ${hasPlex?`<h2 class="sec">Plex</h2><div class="panel">${plexOk?'<span class="pill ok">Linked to your Plex account</span>':`<div>Get a code from <a href="https://plex.tv/claim" target="_blank" rel="noopener">plex.tv/claim</a> while signed in to Plex, paste it here and press Link within 4 minutes.</div>
     <div class="row" style="margin-top:8px"><input id="gpc" placeholder="claim-xxxxxxxxxxxx" aria-label="Plex claim code"><button class="primary" id="gpl">Link</button></div><div class="err" id="gpe"></div>`}</div>`:''}
+  ${st.engines.some(e=>e.key==='kometa')?`<h2 class="sec">Kometa</h2><div class="panel" id="kom"><span class="mute">${T('Loading')}</span></div>`:''}
   <h2 class="sec">Connections</h2>
   <div class="panel">${Object.keys(steps).length?Object.entries(steps).map(([k,v])=>`<div class="row" style="gap:10px;margin:4px 0"><span class="pill ${v.ok?'ok':'bad'}">${v.ok?ic('check')+'Connected':'Problem'}</span><b>${esc(k)}</b>${v.ok?'':`<span class="mute">${esc(v.error||'')}</span>`}</div>`).join(''):''}${wiring?'<div class="mute">The apps are still being connected. This page updates on its own when it finishes.</div>':''}
     <div class="row" style="margin-top:10px"><button id="grw">${ic('refresh')}Connect the apps again</button><span class="mute">Safe to run any time; nothing is added twice.</span></div></div>
@@ -4404,6 +4448,7 @@ async function goatView(){
         const sp=$('#gisp');
         try{await api('/api/goat/import/start','POST',{...plan.req,map,settings:!!(sp&&sp.checked)});impProg()}catch(x){$('#gie').textContent=x.message;idle(go)}};
     }catch(x){$('#gie').textContent=x.message}idle(b)};
+  komPanel();
   $('#grw').onclick=async e=>{const b=e.currentTarget;busy(b,'Starting…');try{await api('/api/goat/rewire','POST',{});toast('Connecting the apps again. This page updates when it finishes.','ok');goatPoll=setTimeout(()=>{if(tab==='goat'){goatQuiet=true;goatView()}},3000)}catch(x){toast(x.message,'bad')}idle(b)};
   if($('#gof'))$('#gof').onsubmit=async e=>{e.preventDefault();$('#goe').textContent='';try{GOAT_OUT=await api('/api/goat/outside','POST',Object.fromEntries(new FormData(e.target)));toast('Saved','ok');goatView()}catch(x){$('#goe').textContent=x.message}};
   $('#m').onclick=async e=>{

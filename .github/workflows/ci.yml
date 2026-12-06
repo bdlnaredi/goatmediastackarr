@@ -86,6 +86,7 @@ jobs:
           docker run -d --name goat -p 2806:2806 -p 8096:8096 \
             -e PUID=1001 -e PGID=121 -e TZ=Asia/Kolkata \
             -e GOAT_APP_RUTORRENT=true -e GOAT_APP_DELUGE=true -e GOAT_APP_TAUTULLI=true -e GOAT_APP_UNPACKERR=true -e GOAT_APP_CROSS_SEED=true -e GOAT_APP_AUTOBRR=true \
+            -e GOAT_APP_TRANSMISSION=true -e GOAT_APP_NZBGET=true -e GOAT_APP_AUDIOBOOKSHELF=true -e GOAT_APP_WIZARR=true -e GOAT_APP_KOMETA=true \
             -v /tmp/goat/config:/config -v /tmp/goat/media:/media -v /tmp/goat/downloads:/downloads \
             --cap-add=NET_ADMIN --device=/dev/net/tun \
             --sysctl net.ipv4.conf.all.src_valid_mark=1 --sysctl net.ipv4.conf.all.rp_filter=2 \
@@ -107,6 +108,10 @@ jobs:
             [rutorrent]='-u goat:$(jq -r .rutorrentPass /config/goat/secrets.json) http://127.0.0.1:8090/'
             [deluge]=http://127.0.0.1:8112/
             [autobrr]=http://127.0.0.1:7474/engines/autobrr/api/healthz/liveness
+            [transmission]=http://127.0.0.1:9091/engines/transmission/web/
+            [nzbget]=http://127.0.0.1:6789/
+            [audiobookshelf]=http://127.0.0.1:13378/healthcheck
+            [wizarr]=http://127.0.0.1:5690/
             [ui]=http://127.0.0.1:2806/api/health )
           for i in $(seq 1 90); do
             missing=""
@@ -134,6 +139,13 @@ jobs:
           done
           echo "::error::Unpackerr is not running, or not watching Sonarr"; docker exec goat sh -c 'tail -20 /config/unpackerr/unpackerr.log' 2>&1 | sed 's/^/::error::/'
           docker logs goat 2>&1 | grep -i unpackerr | tail -10 | sed 's/^/::error::/'; exit 1
+      - name: Kometa is there and waits to be set up; Emby and Byparr have their installers
+        run: |
+          docker exec goat /opt/kometa/venv/bin/python -c 'import plexapi, ruamel.yaml; print("Kometa packages ok")'
+          docker exec goat test -x /opt/goat/bin/emby-install.sh
+          docker exec goat test -x /opt/goat/bin/byparr-install.sh
+          for i in $(seq 1 20); do docker logs goat 2>&1 | grep -q 'Kometa waits to be set up' && exit 0; sleep 5; done
+          echo "::error::Kometa did not start"; docker logs goat 2>&1 | grep -i kometa | tail -10 | sed 's/^/::error::/'; exit 1
       - name: Every app keeps its own log, and Logs reads them
         run: |
           for n in sonarr radarr qbittorrent ui; do

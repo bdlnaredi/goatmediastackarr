@@ -65,6 +65,8 @@ function loadSecrets(file, on = null) {
     ...(runs('jellyfin') ? { jellyfinUser: () => 'goat-admin', jellyfinPass: password } : {}),
     ...(runs('rutorrent') ? { rutorrentUser: () => 'goat', rutorrentPass: password } : {}),
     ...(runs('deluge') ? { delugePass: password } : {}),
+    ...(runs('emby') ? { embyUser: () => 'goat-admin', embyPass: password } : {}),
+    ...(runs('audiobookshelf') ? { absUser: () => 'goat-admin', absPass: password } : {}),
   };
   let changed = false;
   for (const [k, make] of Object.entries(want)) if (!s[k]) { s[k] = make(); changed = true; }
@@ -172,6 +174,48 @@ function delugeWeb(existing, s) {
   Object.assign(c, { port: E.ENGINES.deluge.port, interface: '0.0.0.0', https: false, first_login: false, show_session_speed: true, check_new_releases: false,
     pwd_salt: salt, pwd_sha1: crypto.createHash('sha1').update(salt + s.delugePass).digest('hex') });
   return delugeWrite({ file: 2, format: 1 }, c);
+}
+
+// ---------- Transmission, NZBGet, Emby ----------
+// Transmission's settings.json (it rewrites the file when it stops, so this runs before it starts). Only inside the
+// container: its page opens through GoatMediaStackarr (/engines/transmission/web/), for admins.
+function transmissionConfig(existing, env = process.env) {
+  let c = {}; try { c = JSON.parse(existing || '{}') || {}; } catch {}
+  const first = !existing;
+  Object.assign(c, { 'rpc-enabled': true, 'rpc-bind-address': '127.0.0.1', 'rpc-port': E.ENGINES.transmission.port, 'rpc-url': E.ENGINES.transmission.base + '/',
+    'rpc-authentication-required': false, 'rpc-whitelist-enabled': true, 'rpc-whitelist': '127.0.0.1,::1', 'rpc-host-whitelist-enabled': false,
+    'peer-port': Number(env.TRANSMISSION_PORT) || E.ENGINES.transmission.peer, 'port-forwarding-enabled': false, 'umask': 2 });
+  if (first) Object.assign(c, { 'download-dir': `${E.DIRS.torrents}/complete`, 'incomplete-dir': `${E.DIRS.torrents}/incomplete`, 'incomplete-dir-enabled': true,
+    'start-added-torrents': true, 'ratio-limit-enabled': false, 'dht-enabled': true, 'pex-enabled': true, 'lpd-enabled': false });
+  return JSON.stringify(c, null, 4) + '\n';
+}
+// NZBGet's nzbget.conf: plain "Name=value" lines. Starts from the template its release ships.
+function confSet(text, k, v) {
+  const re = new RegExp(`^${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=.*$`, 'm'), line = `${k}=${v}`;
+  return re.test(text) ? text.replace(re, () => line) : text.replace(/\n?$/, '\n') + line + '\n';
+}
+function nzbgetConfig(existing, template) {
+  let x = existing || template || '';
+  const first = !existing;
+  const set = (k, v) => { x = confSet(x, k, v); };
+  set('ControlIP', '127.0.0.1'); set('ControlPort', E.ENGINES.nzbget.port);
+  // Only reachable inside the container (Sonarr and the others, and its page through GoatMediaStackarr), so no password.
+  set('ControlUsername', ''); set('ControlPassword', ''); set('SecureControl', 'no'); set('UpdateCheck', 'none');
+  set('WebDir', '/opt/nzbget/webui'); set('ConfigTemplate', '/opt/nzbget/nzbget.conf');
+  if (first) {
+    set('MainDir', `${E.DIRS.usenet}/nzbget`); set('DestDir', `${E.DIRS.usenet}/complete`); set('InterDir', `${E.DIRS.usenet}/incomplete`);
+    set('LogFile', `${E.CONFIG}/nzbget/nzbget.log`); set('WriteLog', 'rotate'); set('RotateLog', '3');
+    set('UnrarCmd', '/opt/nzbget/unrar'); set('SevenZipCmd', '/opt/nzbget/7za');
+    set('Category1.Name', 'movies'); set('Category2.Name', 'tv'); set('Category3.Name', 'music'); set('Category4.Name', 'prowlarr');
+  }
+  return x;
+}
+// Emby listens on 8097 here (Jellyfin has 8096). Its settings file is made with just the port the first time; Emby
+// fills in the rest itself.
+function embySystem(existing) {
+  const port = E.ENGINES.emby.port;
+  if (!existing) return `<?xml version="1.0"?>\n<ServerConfiguration>\n  <HttpServerPortNumber>${port}</HttpServerPortNumber>\n  <PublicPort>${port}</PublicPort>\n</ServerConfiguration>\n`;
+  return existing.replace(/<HttpServerPortNumber>8096<\/HttpServerPortNumber>/, `<HttpServerPortNumber>${port}</HttpServerPortNumber>`).replace(/<PublicPort>8096<\/PublicPort>/, `<PublicPort>${port}</PublicPort>`);
 }
 
 function sabConfig(existing, s) {
@@ -309,6 +353,15 @@ function run(env = process.env) {
     writeText(dw, delugeWeb(readText(dw), s));
   }
 
+  if (on.includes('transmission')) { const f = `${C}/transmission/settings.json`; writeText(f, transmissionConfig(readText(f), env)); }
+  if (on.includes('nzbget')) {
+    const f = `${C}/nzbget/nzbget.conf`;
+    writeText(f, nzbgetConfig(readText(f), readText('/opt/nzbget/nzbget.conf')));
+    for (const d of ['nzbget', 'complete', 'incomplete']) fs.mkdirSync(`${E.DIRS.usenet}/${d}`, { recursive: true });
+  }
+  if (on.includes('emby')) { const f = `${C}/emby/data/config/system.xml`; writeText(f, embySystem(readText(f))); }
+  if (on.includes('audiobookshelf')) for (const d of [E.DIRS.audiobooks, E.DIRS.podcasts]) if (!fs.existsSync(d)) { fs.mkdirSync(d, { recursive: true }); made.push(d); }
+
   const tf = `${C}/tautulli/config.ini`;
   const plex = on.includes('plex') ? plexPrefs() : null;
   writeText(tf, tautulliConfig(readText(tf), s, plex));
@@ -327,6 +380,10 @@ function run(env = process.env) {
     qbittorrent: svc('qbittorrent', { user: s.qbitUser, pass: s.qbitPass }),
     rutorrent: svc('rutorrent', { user: s.rutorrentUser, pass: s.rutorrentPass }),
     deluge: svc('deluge', { pass: s.delugePass }),
+    transmission: svc('transmission', {}),
+    nzbget: svc('nzbget', {}),
+    emby: svc('emby', { apiKey: (managed.services || []).find(x => x.key === 'emby')?.apiKey || '' }),
+    audiobookshelf: svc('audiobookshelf', { apiKey: (managed.services || []).find(x => x.key === 'audiobookshelf')?.apiKey || '' }),
     sabnzbd: svc('sabnzbd', { apiKey: s.sabnzbd }),
     tautulli: svc('tautulli', { apiKey: s.tautulli }),
     jellyfin: svc('jellyfin', { apiKey: (managed.services || []).find(x => x.key === 'jellyfin')?.apiKey || '' }),
@@ -404,4 +461,4 @@ if (require.main === module && process.argv[2] === 'tautulli') {
   }
 }
 
-module.exports = { run, seerrNetwork, rtorrentConfig, delugeCore, delugeWeb, delugeRead, plexPrefs, iniSet, xmlSet, xmlGet, qbitHash, arrConfig, qbitConfig, sabConfig, bazarrConfig, tautulliConfig, tautulliStart, iniGet, torrentPort, loadSecrets };
+module.exports = { run, seerrNetwork, rtorrentConfig, delugeCore, delugeWeb, delugeRead, transmissionConfig, nzbgetConfig, confSet, embySystem, plexPrefs, iniSet, xmlSet, xmlGet, qbitHash, arrConfig, qbitConfig, sabConfig, bazarrConfig, tautulliConfig, tautulliStart, iniGet, torrentPort, loadSecrets };
