@@ -1,7 +1,7 @@
 /* Cinema layer: artwork from your own library (hero, poster rails, wall, ambient backdrop) and the motion that goes with it. */
 html.cn-js .rv{opacity:0;transform:translateY(22px)}
 html.cn-js .rv.in{opacity:1;transform:none;transition:opacity .7s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
-.pgin{animation:cnpg .5s cubic-bezier(.2,.8,.2,1) both}
+.pgin{animation:cnpg .5s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes cnpg{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes cnimg{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
 .pw img,.card>img,.cn-pw img,.npi img,.cn-thumbs img{animation:cnimg .7s ease both}

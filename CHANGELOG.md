@@ -4,6 +4,10 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Picking downloads or RSS articles no longer pushes the list down:** the actions for what is picked float at the bottom of the screen instead of taking rows at the top. On a phone they are icons, sit above the bottom bar, and scroll sideways if they do not fit.
+- **Health: each app's problems fold away.** A panel shows its app, how many things to check and an arrow; the arrow (or the heading) shows or hides them, and the page remembers which ones you opened. "Needs attention" folds the same way.
+- RSS articles on a phone: the title has the width of the row instead of a narrow column. The demo has a pretend feed to try the RSS page with.
+- Pages no longer keep an empty transform after their opening animation, which stopped floating bars from staying on screen.
 - **One search for shows and movies:** Add now looks in Sonarr and Radarr at once; each result says Show or Movie, and All / Shows / Movies narrows them. The list next to the box still searches just shows, just movies, or one app.
 - **The library shows shows and movies together:** "Shows and movies" is the default, with All / Shows / Movies (and how many of each) next to the search. Picking one app from the list shows only that library, as before. Selecting several titles works across both apps; changing the quality profile needs titles from one app.
 - **Show and movie pages, more like Sonarr's and Radarr's:**
