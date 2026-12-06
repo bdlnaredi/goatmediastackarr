@@ -137,7 +137,7 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     cd /opt/audiobookshelf/client && npm ci --no-audit --no-fund && npm run generate && rm -rf node_modules .nuxt; \
     cd /opt/audiobookshelf && npm ci --omit=dev --no-audit --no-fund; \
     # Security fixes its release does not have yet (the image scan blocks on them): newer patch versions of these.
-    npm pkg set overrides.form-data='^4.0.4' overrides.proxy-addr='^2.0.8' overrides.sequelize='^6.37.4' && npm install --omit=dev --no-audit --no-fund; \
+    npm pkg set overrides.form-data='^4.0.4' overrides.proxy-addr='^2.0.8' dependencies.sequelize='^6.37.4' && npm install --omit=dev --no-audit --no-fund; \
     rm -rf .git test docs .github; \
     test -f /opt/audiobookshelf/client/dist/index.html; echo "${tag#v}" > /opt/audiobookshelf/.goat-version
 
