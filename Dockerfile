@@ -42,7 +42,7 @@ COPY goat/fetch-release.sh /usr/local/bin/fetch-release
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
 RUN chmod +x /usr/local/bin/fetch-release && apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl jq unzip python3 python3-venv python3-dev build-essential libxml2-dev libxslt1-dev
+    apt-get install -y --no-install-recommends ca-certificates curl jq unzip git python3 python3-venv python3-dev build-essential libxml2-dev libxslt1-dev
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     fetch-release morpheus65535/bazarr "${BAZARR_VERSION}" '^bazarr\.zip$' /tmp/bazarr.zip /tmp/v-bazarr && \
     mkdir -p /opt/bazarr && unzip -q /tmp/bazarr.zip -d /opt/bazarr && rm /tmp/bazarr.zip && mv /tmp/v-bazarr /opt/bazarr/.goat-version && \
