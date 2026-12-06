@@ -4,9 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
-## v1.0.42.8 — 2026-12-06
+- **Show and movie pages, more like Sonarr's and Radarr's:**
+  - **Refresh** in the toolbar: Sonarr or Radarr looks the title up again and scans its folder, then the page shows what they found.
+  - **The quality profile can be changed right on the page:** its label is a list of the app's profiles.
+  - **The network (shows) or studio (movies)** has its own label.
+  - **Every ID link** (IMDb, TMDB, TVDB, Trakt, Sonarr/Radarr) shows the same small "opens in a new tab" mark, since they all do. Before, only Trakt had it.
+- **Search for this episode searches right away.** On a show's page, the magnifier next to an episode starts the search there, instead of opening the episode's page. The episode's title opens its page.
 
-## v1.0.42.7 — 2026-12-06
+## v1.0.42.8 — 2026-12-06
 
 - **Fixes from a review of the new features:**
   - **Space saver:** the same file could be started twice, if the next check came while a finished file was still being checked and swapped. A file is now taken until its swap is done.
@@ -15,6 +20,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
   - **Recyclarr:** it is downloaded from GitHub, and now runs with only what it needs (no other passwords or keys from the container's settings).
   - **Filmography:** a person's details are kept for a day at most, not a week, so browsing many people doesn't hold on to memory.
   - **FAQ:** links can only go to a web address or another question.
+
+## v1.0.42.7 — 2026-12-06
 
 - **A Sonarr or Radarr link next to the IMDb, TMDB, TVDB and Trakt links** on every title page: shows, movies, episodes (Sonarr's page for the show) and Discover's title page when the title is in your library. Discover's title page now shows those ID links too. The Sonarr/Radarr link is for admins.
 

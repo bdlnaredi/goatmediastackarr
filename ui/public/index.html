@@ -2817,7 +2817,7 @@ function openLibItem(s,x,cb){
   if(s&&x&&x.id!=null){const u=`/library/${s.type==='sonarr'?'tv':'movies'}/${encodeURIComponent(s.id)}/${encodeURIComponent(x.id)}`;
     if(MOD_CLICK){MOD_CLICK=false;window.open(u,'_blank','noopener');return}NEXT_LAYER_URL=u}
   if(s.type==='sonarr')return seriesDialog(s,x,cb);
-  showDetail({title:x.title,sub:String(x.year||''),poster:x.poster,fanart:x.fanart,overview:x.overview,meta:libMeta(x,false),sid:s.id,id:x.id,scope:'',del:me.role==='admin',onremove:cb.onRemove,arr:arrBtn(s,arrHref(s,x.slug,x.tmdb||x.id)),fkind:'movie',onfiles:cb.onChange,
+  showDetail({title:x.title,sub:String(x.year||''),poster:x.poster,fanart:x.fanart,overview:x.overview,meta:libMeta({...x,profile:'',maker:''},false),sid:s.id,id:x.id,scope:'',del:me.role==='admin',onremove:cb.onRemove,arr:arrBtn(s,arrHref(s,x.slug,x.tmdb||x.id)),fkind:'movie',item:x,onfiles:cb.onChange,
     mon:{sid:s.id,kind:'movie',id:x.id,monitored:x.monitored,onChange:v=>{x.monitored=v;if(cb.onChange)cb.onChange()}}});
 }
 async function seriesDialog(s,x,cb){
@@ -2834,19 +2834,19 @@ async function seriesDialog(s,x,cb){
   // An episode: a row of the season's table, like Sonarr's (monitored, number, title, air date, status, actions).
   const row=e=>`<tr><td class="aem"><label class="tgl" title="Monitor this episode"><input type="checkbox" data-em="${e.id}" ${e.monitored?'checked':''} ${canAdd?'':'disabled'} aria-label="Monitor episode ${e.num}"></label></td>
     <td class="aen">${e.num}</td>
-    <td class="aet-t"><span class="aett">${esc(e.title||'To be announced')}</span>${e.path?`<div class="mute fpath" title="Where the file is saved">${ic('dl')}<span>${esc(e.path)}</span></div>`:''}${e.overview?`<div class="mute epo" data-eo title="Tap to read all of it">${esc(e.overview)}</div>`:''}</td>
+    <td class="aet-t"><button type="button" class="aett lnk" data-eopen="${e.id}" title="${T('Open this episode')}">${esc(e.title||'To be announced')}</button>${e.path?`<div class="mute fpath" title="Where the file is saved">${ic('dl')}<span>${esc(e.path)}</span></div>`:''}${e.overview?`<div class="mute epo" data-eo title="Tap to read all of it">${esc(e.overview)}</div>`:''}</td>
     <td class="aed mute">${e.date?esc(new Date(e.date).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})):''}${e.runtime?`<br><small>${e.runtime} min</small>`:''}</td>
     <td class="aes">${e.has?`<span class="pill ok">${esc(e.quality||'Downloaded')}</span>`:e.aired?'<span class="pill bad">Missing</span>':'<span class="pill">Not aired</span>'}</td>
     <td class="aea">${canAdd?`<button class="icon" data-es="${e.id}" aria-label="Search for episode ${e.num}" title="Search for this episode">${ic('find')}</button><button class="icon" data-ei="${e.id}" aria-label="${T('Choose a release')}: ${e.num}" title="${T('Choose a release (interactive search)')}">${ic('rel')}</button>`:''}${admin&&e.has?`<button class="icon" data-ed="${e.id}" aria-label="Delete the file of episode ${e.num}" title="Delete this episode's file from disk">${ic('trash')}</button>`:''}</td></tr>`;
   const draw=()=>{
     const tot=d.episodes.length,have=d.episodes.filter(q=>q.has).length,aired=d.episodes.filter(q=>q.aired||q.has).length;
-    const tools=[canAdd&&`<button data-sx>${ic('find')}<span>${T('Search missing')}</span></button>`,canAdd&&`<button data-sa="1">${ic('check')}<span>${T('Monitor all')}</span></button>`,canAdd&&`<button data-sa="0">${ic('x')}<span>${T('Unmonitor all')}</span></button>`,
+    const tools=[canAdd&&`<button data-rf>${ic('refresh')}<span>${T('Refresh')}</span></button>`,canAdd&&`<button data-sx>${ic('find')}<span>${T('Search missing')}</span></button>`,canAdd&&`<button data-sa="1">${ic('check')}<span>${T('Monitor all')}</span></button>`,canAdd&&`<button data-sa="0">${ic('x')}<span>${T('Unmonitor all')}</span></button>`,
       admin&&`<button data-rm class="danger">${ic('trash')}<span>${T('Remove')}</span></button>`].filter(Boolean);
     const arr=arrHref(s,d.slug||x.slug,x.id);
     o.querySelector('#sd').innerHTML=arrHead({title:x.title,year:x.year,poster:x.poster,fanart:x.fanart,back:true,tools:tools.join('')+(arr?`<a class="btn" href="${esc(arr)}" target="_blank" rel="noopener noreferrer">${ic('ext')}<span>Sonarr</span></a>`:''),
       mon:`<label class="tgl" title="${T('Monitor this series')}"><input type="checkbox" data-mon ${d.monitored?'checked':''} ${canAdd?'':'disabled'} aria-label="${T('Monitor this series')}"></label>`,
-      facts:[x.maker,(x.runtime?x.runtime+' min':''),(x.genres||[]).slice(0,3).join(', ')],
-      labels:[[ic('dl'),T('Path'),d.folder],[ic('box'),T('Size'),x.size?fmt(x.size):''],[ic('film'),T('Quality profile'),x.profile],
+      facts:[(x.runtime?x.runtime+' min':''),(x.genres||[]).slice(0,3).join(', ')],
+      labels:[[ic('tv'),T('Network'),x.maker],[ic('dl'),T('Path'),d.folder],[ic('box'),T('Size'),x.size?fmt(x.size):''],[ic('film'),T('Quality profile'),(x.profile||canAdd)?profPick(s,x):'','',1],
         [ic('info'),T('Status'),LSTAT[x.status]||x.status,x.status==='continuing'?'ok':x.status==='ended'?'bad':''],[ic('tv'),T('Episodes'),`${have} / ${tot}`,have>=aired&&aired?'ok':have<aired?'bad':'']],
       ids:idChips(d.ids,arrBtn(s,arr)),overview:x.overview})
     +`<h3 class="asec">${T('Seasons')}</h3>${nums.map(n=>{const st=stat(n),se=seas(n),isOpen=open.has(n),air=st.e.filter(q=>q.aired||q.has).length,cls=st.total&&st.have>=st.total?'ok':st.have<air?'bad':'acc';
@@ -2855,6 +2855,7 @@ async function seriesDialog(s,x,cb){
         <b>${n===0?'Specials':'Season '+n}</b><span class="pill ${cls}" title="${st.have} of ${st.total} episodes downloaded">${st.have}/${st.total}</span>${st.size?`<span class="mute">${fmt(st.size)}</span>`:''}<span class="grow"></span>
         ${canAdd?`<button class="icon" data-ss="${n}" title="${T('Search season')}" aria-label="${T('Search season')} ${n}">${ic('find')}</button><button class="icon" data-si="${n}" title="${T('Choose a season pack yourself from what your indexers have')}" aria-label="${T('Choose a release')}">${ic('rel')}</button>`:''}${admin&&st.have?`<button class="icon" data-sd="${n}" aria-label="Delete the files of ${n===0?'Specials':'season '+n}" title="Delete this season's files from disk">${ic('trash')}</button>`:''}</div>
         ${isOpen?(st.e.length?`<div class="aetw"><table class="aet"><thead><tr><th class="aem"></th><th class="aen">#</th><th>${T('Title')}</th><th class="aed">${T('Air date')}</th><th class="aes">${T('Status')}</th><th class="aea"></th></tr></thead><tbody>${st.e.map(row).join('')}</tbody></table></div>`:'<p class="mute" style="padding:0 14px 12px">No episodes listed.</p>'):''}</section>`}).join('')||'<p class="mute">No seasons found.</p>'}`;
+    profBind(o,s,x,()=>{if(cb.onChange)cb.onChange()});
   };
   draw();
   const root=o.querySelector('#sd');
@@ -2866,6 +2867,8 @@ async function seriesDialog(s,x,cb){
       if(await post({kind:'episodes',id:x.id,ids:[id],monitored:v})){const e2=d.episodes.find(q=>q.id===id);if(e2)e2.monitored=v;t.disabled=false}else{t.checked=!v;t.disabled=false}}});
   root.addEventListener('click',async e=>{
     const eo=e.target.closest('[data-eo]');if(eo){eo.classList.toggle('o');return}
+    // Refresh: Sonarr looks the show up again and scans its folder; the page then shows what it found.
+    const rf=e.target.closest('[data-rf]');if(rf){arrRefresh(s,x,rf,async()=>{try{const nd=await api(`/api/series/${s.id}/${x.id}`);Object.assign(d,nd);if(document.contains(root))draw();if(cb.onChange)cb.onChange()}catch{}});return}
     const sh=e.target.closest('[data-sh]');
     if(sh&&!e.target.closest('label,button')){const n=+sh.dataset.sh;open.has(n)?open.delete(n):open.add(n);draw();return}
     const si=e.target.closest('[data-si]'),ei=e.target.closest('[data-ei]');
@@ -2881,7 +2884,12 @@ async function seriesDialog(s,x,cb){
       catch(ex){(ed||sd).disabled=false;toast(ex.message,'bad')}return}
     const ss=e.target.closest('[data-ss]'),es=e.target.closest('[data-es]'),sa=e.target.closest('[data-sa]'),sx=e.target.closest('[data-sx]'),rm=e.target.closest('[data-rm]');
     if(ss){ss.disabled=true;try{await api('/api/auto','POST',{sid:s.id,id:x.id,scope:'season',season:+ss.dataset.ss});toast('Searching season '+ss.dataset.ss,'ok')}catch(ex){toast(ex.message,'bad')}ss.disabled=false;return}
-    if(es){const ep=d.episodes.find(q=>q.id===+es.dataset.es);showDetail({title:x.title,sub:`S${z2(ep.season)}E${z2(ep.num)} ${ep.title}`,date:ep.date,poster:x.poster,overview:ep.overview,about:x.overview,sid:s.id,id:ep.id})}
+    // Search for this episode: started right here (Sonarr searches and downloads the best match); the page stays.
+    if(es){const ep=d.episodes.find(q=>q.id===+es.dataset.es);es.disabled=true;es.classList.add('busy');
+      try{await api('/api/auto','POST',{sid:s.id,id:ep.id});toast(`${T('Searching for')} S${z2(ep.season)}E${z2(ep.num)}${ep.title?' · '+ep.title:''}`,'ok')}catch(ex){toast(ex.message,'bad')}
+      setTimeout(()=>{es.disabled=false;es.classList.remove('busy')},4000);return}
+    // An episode's title opens its own page (its file, subtitles, details).
+    const eo2=e.target.closest('[data-eopen]');if(eo2){const ep=d.episodes.find(q=>q.id===+eo2.dataset.eopen);showDetail({title:x.title,sub:`S${z2(ep.season)}E${z2(ep.num)} ${ep.title}`,date:ep.date,poster:x.poster,overview:ep.overview,about:x.overview,sid:s.id,id:ep.id});return}
     if(sx){sx.disabled=true;try{await api('/api/auto','POST',{sid:s.id,id:x.id,scope:'series'});toast('Searching for missing episodes','ok')}catch(ex){toast(ex.message,'bad')}sx.disabled=false}
     if(sa){const v=sa.dataset.sa==='1';sa.disabled=true;let ok=true;
       for(const n of nums){if(!ok)break;ok=await post({kind:'season',id:x.id,season:n,monitored:v});if(ok){seas(n).monitored=v;d.episodes.forEach(q=>{if(q.season===n)q.monitored=v})}}
@@ -2892,7 +2900,7 @@ async function seriesDialog(s,x,cb){
 // The top of a show's or movie's page, like Sonarr's and Radarr's: the backdrop behind the poster, the title, a line of
 // facts, labels (path, size, quality profile, status…), the IDs and the overview; the actions as a toolbar above it.
 function arrHead(h){
-  const lab=(h.labels||[]).filter(l=>l[2]).map(([i,k,v,c])=>`<span class="al ${c||''}" title="${esc(k)}">${i}<span class="alk">${esc(k)}</span><span class="alv">${esc(v)}</span></span>`).join('');
+  const lab=(h.labels||[]).filter(l=>l[2]).map(([i,k,v,c,raw])=>`<span class="al ${c||''}" title="${esc(k)}">${i}<span class="alk">${esc(k)}</span>${raw?v:`<span class="alv">${esc(v)}</span>`}</span>`).join('');
   return `${h.back||h.tools?`<div class="atb">${h.back?`<button data-x class="atbk">${ic('back')}<span>${T('Back')}</span></button>`:''}${h.tools||''}</div>`:''}
   <div class="ah"${h.fanart||h.poster?` style="--fan:url('${esc(String(h.fanart||h.poster).replace(/'/g,'%27'))}')"`:''}>
     ${h.poster?`<img class="ahp" src="${esc(h.poster)}" alt="">`:''}
@@ -2901,11 +2909,29 @@ function arrHead(h){
       ${lab?`<div class="ahl">${lab}</div>`:''}${h.extra||''}${h.ids||''}
       ${h.overview!=null?`<p class="aho">${esc(h.overview||T('No description available yet.'))}</p>`:''}</div></div>`;
 }
+// The quality profile as a label that can be changed in place (for whoever may change the library): a list of the
+// app's profiles; picking one changes it in Sonarr or Radarr.
+const profPick=(s,x)=>can('add')?`<select class="alsel" data-qp aria-label="${T('Quality profile')}"><option value="${+x.profileId||''}">${esc(x.profile||T('Choose'))}</option></select>`:esc(x.profile||'');
+function profBind(root,s,x,after){
+  const el=root.querySelector('[data-qp]');if(!el)return;
+  api('/api/profiles?sid='+encodeURIComponent(s.id)).then(l=>{if(!document.contains(el))return;
+    el.innerHTML=l.map(p=>`<option value="${p.id}" ${p.id===+x.profileId||(!x.profileId&&p.name===x.profile)?'selected':''}>${esc(p.name)}</option>`).join('')}).catch(()=>{});
+  el.onchange=async()=>{const id=+el.value,name=el.options[el.selectedIndex].text;el.disabled=true;
+    try{await api('/api/bulk','POST',{sid:s.id,ids:[x.id],action:'profile',qualityProfileId:id});x.profileId=id;x.profile=name;toast(T('Quality profile changed to')+' '+name,'ok');if(after)after()}
+    catch(e){toast(e.message,'bad')}el.disabled=false};
+}
+// Refresh, as in Sonarr and Radarr: the details looked up again and the folder scanned for files.
+async function arrRefresh(s,x,btn,after){
+  if(btn){btn.disabled=true;btn.classList.add('spin')}
+  try{await api('/api/bulk','POST',{sid:s.id,ids:[x.id],action:'refresh'});toast(T(s.type==='sonarr'?'Refreshing: Sonarr is looking up the show again and scanning its folder':'Refreshing: Radarr is looking up the movie again and scanning its folder'),'ok');
+    setTimeout(()=>{if(btn){btn.disabled=false;btn.classList.remove('spin')}if(after)after()},6000)}
+  catch(e){toast(e.message,'bad');if(btn){btn.disabled=false;btn.classList.remove('spin')}}
+}
 // The page of a movie or show inside Radarr or Sonarr itself (admins only).
 const arrHref=(s,slug,id)=>{if(me.role!=='admin'||!s||(s.type==='sonarr'&&!slug))return '';const b=String(svcOpen(s)||'').replace(/\/+$/,'');if(!b)return '';return b+(s.type==='sonarr'?'/series/'+encodeURIComponent(slug||''):'/movie/'+encodeURIComponent(slug||id))};
 const arrBtn=(s,h)=>h?`<a class="pill acc" href="${esc(h)}" target="_blank" rel="noopener noreferrer" title="Open it in ${s.type==='sonarr'?'Sonarr':'Radarr'} (opens in a new tab)">${s.type==='sonarr'?'Sonarr':'Radarr'} ${ic('ext')}</a>`:'';
 // IMDb, TMDB and TVDB numbers as links. Radarr and Sonarr do not keep Trakt's own number, so the Trakt link looks the title up by its IMDb or TMDB number.
-function idChips(i,extra){if(!i&&!extra)return '';i=i||{};const L=(n,v,u,t)=>`<a class="pill" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${t}">${n} ${esc(v)}</a>`,tv=i.type==='tv',o=[];
+function idChips(i,extra){if(!i&&!extra)return '';i=i||{};const L=(n,v,u,t)=>`<a class="pill" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${t} (opens in a new tab)">${n} ${esc(v)} ${ic('ext')}</a>`,tv=i.type==='tv',o=[];
   if(i.imdb)o.push(L('IMDb',i.imdb,'https://www.imdb.com/title/'+i.imdb+'/','Open on IMDb'));
   if(i.tmdb)o.push(L('TMDB',i.tmdb,`https://www.themoviedb.org/${tv?'tv':'movie'}/${i.tmdb}`,'Open on TMDB'));
   if(i.tvdb)o.push(L('TVDB',i.tvdb,'https://thetvdb.com/?tab=series&id='+i.tvdb,'Open on TheTVDB'));
@@ -2934,12 +2960,14 @@ function showDetail(x){
   // Laid out like Radarr's movie page (and Sonarr's for an episode): the actions as a toolbar, then the backdrop band
   // with the poster, title, facts, the file's labels, the IDs and the overview.
   const yr=/^\d{4}$/.test(String(x.sub||''))?String(x.sub):'',canSearch=x.sid&&x.id&&can('add');
-  const tools=[canSearch&&`<button id="au">${ic('find')}<span>${x.scope==='series'?T('Search missing'):T('Search')}</span></button>`,canSearch&&x.scope!=='series'&&`<button id="in">${ic('rel')}<span>${T('Interactive search')}</span></button>`,
+  const lib=x.fkind==='movie'&&x.sid&&x.id?services.find(z=>z.id===x.sid):null;
+  const tools=[lib&&can('add')&&`<button id="rfm">${ic('refresh')}<span>${T('Refresh')}</span></button>`,canSearch&&`<button id="au">${ic('find')}<span>${x.scope==='series'?T('Search missing'):T('Search')}</span></button>`,canSearch&&x.scope!=='series'&&`<button id="in">${ic('rel')}<span>${T('Interactive search')}</span></button>`,
     x.arr&&x.arr.replace(/^<a class="pill acc"/,'<a class="btn"').replace(/>(Sonarr|Radarr) (<svg[\s\S]*?<\/svg>)<\/a>$/,'>$2<span>$1</span></a>'),x.sid&&x.id&&!me.kids&&`<button id="rpb" title="Tell the admin it will not play, has the wrong language, a bad copy…">${ic('chat')}<span>${T('Report a problem')}</span></button>`,
     x.del&&`<button id="rm" class="danger">${ic('trash')}<span>${T('Remove')}</span></button>`].filter(Boolean).join('');
   o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(x.title)}">${arrHead({title:x.title,year:yr,poster:x.poster,fanart:x.fanart,back:true,tools,
     mon:x.mon?`<label class="tgl" title="${T('Monitored')}"><input type="checkbox" id="mon" ${x.mon.monitored?'checked':''} ${can('add')?'':'disabled'} aria-label="${T('Monitored')}"></label>`:'',
     facts:[yr?'':x.sub,x.date?new Date(x.date).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'',x.meta],
+    labels:lib&&x.item?[[ic('home'),T('Studio'),x.item.maker],[ic('film'),T('Quality profile'),(x.item.profile||can('add'))?profPick(lib,x.item):'','',1]]:[],
     extra:`${x.sid&&x.id&&x.scope!=='series'?'<div id="fs" class="ahl" role="status"></div>':''}${x.sid&&x.id&&ofType('bazarr').length?'<div id="sbz" class="sbz"></div>':''}`,overview:x.overview})}
     ${x.about?`<h3 class="asec">About the series</h3><p class="mute">${esc(x.about)}</p>`:''}
     <div class="mute" id="st" role="status" style="margin:8px 0"></div><div id="rl"></div><div id="cx" style="min-width:0"></div></div>`;
@@ -2947,7 +2975,8 @@ function showDetail(x){
   let close;
   if(document.querySelector('#app main')){mountPage(o);close=()=>o.close()}
   else{const k=e=>{if(e.key==='Escape')close()};close=()=>{o.remove();document.removeEventListener('keydown',k)};document.addEventListener('keydown',k);document.body.append(o)}
-  const q=s=>o.querySelector(s),st=q('#st');q('[data-x]').onclick=close;q('[data-x]').focus({preventScroll:true});
+  const q=s=>o.querySelector(s),st=q('#st');q('[data-x]').onclick=close;
+  if(lib&&x.item){profBind(o,lib,x.item,()=>{if(x.onfiles)x.onfiles()});const rb=q('#rfm');if(rb)rb.onclick=()=>arrRefresh(lib,x.item,rb,()=>{if(x.onfiles)x.onfiles()})}q('[data-x]').focus({preventScroll:true});
   if(q('#rpb'))q('#rpb').onclick=()=>{const m=modal(`<h2 style="margin-top:0">Report a problem</h2><p class="mute">With ${esc(x.title)}: what is wrong? (Will not play, no sound, wrong language, bad picture, missing episode…) The admin is told and can write back.</p><form id="rpf"><textarea name="text" rows="3" maxlength="500" required style="width:100%" placeholder="What is wrong?"></textarea><div class="err" id="rpe"></div><div class="row"><button class="primary">Send report</button><button type="button" data-x>Cancel</button></div></form>`);
     m.querySelector('[data-x]').onclick=m.close;m.querySelector('textarea').focus();
     m.querySelector('#rpf').onsubmit=async e=>{e.preventDefault();try{await api('/api/reports','POST',{title:x.title+(x.sub&&/^\d{4}$/.test(x.sub)?' ('+x.sub+')':''),text:e.target.text.value,sid:x.sid,key:String(x.id),kind:x.fkind||(x.scope==='series'?'series':'')});m.close();toast('Sent to the admin. You can follow it under Requests.','ok')}catch(y){m.querySelector('#rpe').textContent=y.message}}};

@@ -261,7 +261,7 @@ function libItem(s, x, prof) {
   const rating = tv ? +rt.value || 0 : +((rt.imdb || {}).value || (rt.tmdb || {}).value || rt.value) || 0;
   return { id: x.id, tmdb: +x.tmdbId > 0 ? +x.tmdbId : 0, title: x.title, year: x.year, poster: img.remoteUrl || x.remotePoster, fanart: mediaUrl(s, x, 'fanart').url, overview: (x.overview || '').slice(0, 600),
     size: tv ? st.sizeOnDisk || 0 : x.sizeOnDisk || 0, missing: tv ? Math.max(0, (st.episodeCount || 0) - (st.episodeFileCount || 0)) : (x.monitored && !x.hasFile ? 1 : 0),
-    monitored: !!x.monitored, status: x.status || '', genres: (x.genres || []).slice(0, 6), maker: (tv ? x.network : x.studio) || '', profile: prof[x.qualityProfileId] || '',
+    monitored: !!x.monitored, status: x.status || '', genres: (x.genres || []).slice(0, 6), maker: (tv ? x.network : x.studio) || '', profile: prof[x.qualityProfileId] || '', profileId: +x.qualityProfileId || 0,
     added: x.added || '', rating, runtime: x.runtime || 0, cert: x.certification || '', slug: cut(String(x.titleSlug || ''), 200), folder: cut(String(x.path || ''), 400),
     seasons: tv ? st.seasonCount || 0 : 0, have: tv ? st.episodeFileCount || 0 : (x.hasFile ? 1 : 0), total: tv ? st.episodeCount || 0 : 1, next: tv ? x.nextAiring || '' : '' };
 }
@@ -6000,15 +6000,18 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/bulk' && m === 'POST') {
       const b = await readBody(req), sv = arr(db.services.find(x => x.id === b.sid)), op = b.action, tv = sv && sv.type === 'sonarr';
       const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 300);
-      if (!sv || !ids.length || !['monitor', 'unmonitor', 'profile', 'search', 'remove', 'preset'].includes(op)) return send(res, 400, { error: 'Bad request' });
+      if (!sv || !ids.length || !['monitor', 'unmonitor', 'profile', 'search', 'remove', 'preset', 'refresh'].includes(op)) return send(res, 400, { error: 'Bad request' });
       const key = tv ? 'seriesIds' : 'movieIds', edit = '/api/v3/' + (tv ? 'series' : 'movie') + '/editor', put = (o, method = 'PUT') => call(sv, edit, { method, body: JSON.stringify(o) });
       if (op === 'remove') { if (adminOnly()) return; await put({ [key]: ids, deleteFiles: !!b.deleteFiles, addImportExclusion: false }, 'DELETE'); }
       else {
         if (deny('add', 'change the library')) return;
         if (op === 'monitor' || op === 'unmonitor') await put({ [key]: ids, monitored: op === 'monitor' });
-        else if (op === 'profile') { if (!(+b.qualityProfileId > 0)) return send(res, 400, { error: 'Pick a quality profile' }); await put({ [key]: ids, qualityProfileId: +b.qualityProfileId }); }
+        else if (op === 'profile') { if (!(+b.qualityProfileId > 0)) return send(res, 400, { error: 'Pick a quality profile' }); await put({ [key]: ids, qualityProfileId: +b.qualityProfileId }); swrDrop('lib:' + sv.id); }
         else if (op === 'search') { if (tv) for (const id of ids.slice(0, 50)) await call(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'SeriesSearch', seriesId: id }) });
           else await call(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'MoviesSearch', movieIds: ids }) }); }
+        // Refresh (like Sonarr's and Radarr's own): the details looked up again and the folder scanned for its files.
+        else if (op === 'refresh') { if (tv) for (const id of ids.slice(0, 50)) await call(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'RefreshSeries', seriesId: id }) });
+          else await call(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'RefreshMovie', movieIds: ids }) }); swrDrop('lib:' + sv.id); }
         else if (op === 'preset') { if (!tv || !['all', 'latest', 'future', 'none'].includes(b.preset)) return send(res, 400, { error: 'Bad request' }); for (const id of ids.slice(0, 100)) await presetSeries(sv, id, b.preset); }
       }
       audit(me.name, 'Bulk change', `${sv.name}: ${op}${op === 'preset' ? ' ' + b.preset : ''} on ${ids.length}`); return send(res, 200, { n: ids.length });
