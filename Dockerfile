@@ -153,8 +153,8 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     mkdir -p /usr/local/uv && curl -fsSL --retry 4 "https://github.com/astral-sh/uv/releases/latest/download/uv-${a}-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/uv --strip-components=1; \
     git clone -q --depth 1 --branch "$tag" https://github.com/wizarrrr/wizarr /opt/wizarr; cd /opt/wizarr; \
     /usr/local/uv/uv sync --frozen --no-dev --python-preference only-managed; \
+    /usr/local/uv/uv run --frozen --no-dev --no-sync pybabel compile -d app/translations || true; \
     /usr/local/uv/uv pip install --no-config --python .venv/bin/python --upgrade "certifi>=2026.10.18"; .venv/bin/python -c "import certifi; print(\"certifi\", certifi.__version__)"; \
-    /usr/local/uv/uv run --frozen --no-dev pybabel compile -d app/translations || true; \
     npm --prefix app/static install --no-audit --no-fund && npm --prefix app/static run build:css && rm -rf app/static/node_modules; \
     rm -rf database .cache .git && ln -s /config/wizarr database && ln -s /config/wizarr/cache .cache; \
     echo "${tag#v}" > /opt/wizarr/.goat-version
