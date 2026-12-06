@@ -383,7 +383,7 @@ class ScreensTest {
         scrollTo("Continue watching"); waitFor("Glass Meridian")
         compose.onAllNodesWithText("Glass Meridian").onFirst().performClick()
         waitFor("Resume from 44:24"); waitFor("Save to this phone"); waitFor("Open in Jellyfin"); shot("55-title-page")
-        assertTrue("nothing plays before Resume", org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).peekNextStartedActivity?.component?.className != PlayerActivity::class.java.name)
+        assertTrue("nothing plays before Resume", org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).peekNextStartedActivity()?.component?.className != PlayerActivity::class.java.name)
         tap("Resume from 44:24")
         val started = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
         assertTrue("the player opened", started?.component?.className == PlayerActivity::class.java.name)
