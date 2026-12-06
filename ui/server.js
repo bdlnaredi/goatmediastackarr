@@ -3069,11 +3069,14 @@ let saverJob = null, saverForce = false, saverHold = false, saverQueue = { at: 0
 const saverFolders = () => { try { return fs.readdirSync(MEDIA_ROOT(), { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => e.name).sort(); } catch { return []; } };
 // Folders it works in: those ticked, or every folder except music when none are.
 const saverDirs = cfg => { const all = saverFolders(), pick = (cfg.folders || []).filter(f => all.includes(f)); return (pick.length ? pick : all.filter(f => !/^(music|audio|audiobooks?|podcasts?)$/i.test(f))).map(f => path.join(MEDIA_ROOT(), f)); };
+// A half-made new file left by a run that never finished (the server restarted while encoding): taken away once it is
+// over a day old and is not the one being made now.
+const saverLeftover = p => { try { if (saverJob && p.startsWith(saverJob.file.slice(0, -path.extname(saverJob.file).length) + '.goat-saver')) return; if (Date.now() - fs.statSync(p).mtimeMs > 86400e3) { fs.unlinkSync(p); console.log('[space saver] cleared an unfinished file:', p); } } catch {} };
 function saverCandidates(force) {
   const cfg = saverCfg(), st = saverSt();
   if (!force && Date.now() - saverQueue.at < 6 * 3600e3) return saverQueue.list;
   const min = Math.max(0.1, +cfg.minGB || 4) * 1e9, list = [];
-  for (const d of saverDirs(cfg)) for (const f of SAVER.scan(d, min)) {
+  for (const d of saverDirs(cfg)) for (const f of SAVER.scan(d, min, 20000, saverLeftover)) {
     const done = st.done[f.path], sk = st.skip[f.path];
     if (done && done.after === f.size) continue;
     if (sk && sk.size === f.size) continue;
@@ -3118,7 +3121,8 @@ async function saverRun(f, job) {
   let r = await encode(hwWant);
   // The graphics card would not do it: once more on the processor.
   if (!r.ok && !job.stop && hwWant !== 'cpu') { try { fs.unlinkSync(tmp); } catch {} console.log('[space saver] ' + hwWant + ' failed (' + r.err + '); using the processor'); r = await encode('cpu'); }
-  saverJob = null;
+  // (The job stays taken until the new file is checked and swapped, so the same file is not started a second time.)
+  job.proc = null;
   if (job.stop) { try { fs.unlinkSync(tmp); } catch {} return; }
   if (!r.ok) { try { fs.unlinkSync(tmp); } catch {} return saverSkip(f, 'the encoder stopped: ' + (r.err || 'no reason given').slice(0, 200)); }
   let after, size2;
@@ -3226,7 +3230,7 @@ function recySync(by) {
       await recyInstall(false);
       fs.writeFileSync(path.join(RECY_DIR, 'config', 'recyclarr.yml'), yml, { mode: 0o600 });
       if (!db.settings.recyKey) { db.settings.recyKey = require('crypto').randomBytes(24).toString('hex'); save(); }
-      const env = { ...process.env, NO_COLOR: '1', RECYCLARR_CONFIG_DIR: path.join(RECY_DIR, 'config'), RECYCLARR_API_KEY: db.settings.recyKey, DOTNET_gcServer: '0' };
+      const env = { PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin', HOME: RECY_DIR, TZ: process.env.TZ || 'UTC', LANG: 'C.UTF-8', NO_COLOR: '1', RECYCLARR_CONFIG_DIR: path.join(RECY_DIR, 'config'), RECYCLARR_API_KEY: db.settings.recyKey, DOTNET_gcServer: '0' };
       out = await new Promise(res => require('child_process').execFile(RECY_BIN, ['sync'], { env, cwd: RECY_DIR, timeout: 15 * 60000, maxBuffer: 8 * 1024 * 1024 }, (e, so, se) => {
         ok = !e; res(String(so || '') + String(se || '') + (e && !so && !se ? e.message : ''));
       }));
@@ -4922,9 +4926,9 @@ const goatServer = http.createServer(async (req, res) => {
       const id = Math.round(+new URL(req.url, 'http://x').searchParams.get('id'));
       if (!(id > 0)) return send(res, 400, { error: 'Bad request' });
       const sv = db.services.filter(allowed).find(x => x.type === 'seerr');
-      // Kept for an hour (and used while a newer copy is fetched for up to a week): Seerr and TMDB take seconds for a
+      // Kept for an hour (and used while a newer copy is fetched, for up to a day): Seerr and TMDB take seconds for a
       // busy person, and this made every visit to a filmography slow.
-      const got = await swr('person:' + (sv ? sv.id : 'tmdb') + ':' + id, 3600e3, 7 * 86400e3, async () => {
+      const got = await swr('person:' + (sv ? sv.id : 'tmdb') + ':' + id, 3600e3, 86400e3, async () => {
         let d = null, cr = null;
         if (sv) [d, cr] = await Promise.all([call(sv, `/api/v1/person/${id}`).catch(() => null), call(sv, `/api/v1/person/${id}/combined_credits`).catch(() => null)]);
         if ((!d || !d.name) && listKeys().tmdb) { d = await lists.person(id).catch(() => null); cr = d && d.combined_credits; }

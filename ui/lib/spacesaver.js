@@ -21,7 +21,7 @@ function detectHw(want = 'auto', exists = fs.existsSync) {
 }
 
 /** Video files under [dir] of at least [minBytes], biggest first; hidden folders and the recycle bin are skipped. */
-function scan(dir, minBytes, limit = 20000) {
+function scan(dir, minBytes, limit = 20000, onLeftover = null) {
   const out = [], stack = [dir];
   while (stack.length && out.length < limit) {
     const d = stack.pop();
@@ -30,7 +30,8 @@ function scan(dir, minBytes, limit = 20000) {
       if (e.name.startsWith('.')) continue;
       const p = path.join(d, e.name);
       if (e.isDirectory()) { stack.push(p); continue; }
-      if (!e.isFile() || !EXTS.has(path.extname(e.name).toLowerCase()) || /\.goat-saver\./.test(e.name)) continue;
+      if (e.isFile() && /\.goat-saver\./.test(e.name)) { if (onLeftover) onLeftover(p); continue; }
+      if (!e.isFile() || !EXTS.has(path.extname(e.name).toLowerCase())) continue;
       let st; try { st = fs.statSync(p); } catch { continue; }
       if (st.size >= minBytes) out.push({ path: p, size: st.size, links: st.nlink, mtime: st.mtimeMs });
     }

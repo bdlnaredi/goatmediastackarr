@@ -4,6 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Fixes from a review of the new features:**
+  - **Space saver:** the same file could be started twice, if the next check came while a finished file was still being checked and swapped. A file is now taken until its swap is done.
+  - **Space saver:** a half-made file left by a run that never finished (the server restarted while encoding) is cleared after a day.
+  - **Space saver:** the panel says plainly that the old file is deleted, not kept, when the recycle bin is off.
+  - **Recyclarr:** it is downloaded from GitHub, and now runs with only what it needs (no other passwords or keys from the container's settings).
+  - **Filmography:** a person's details are kept for a day at most, not a week, so browsing many people doesn't hold on to memory.
+  - **FAQ:** links can only go to a web address or another question.
+
 - **A Sonarr or Radarr link next to the IMDb, TMDB, TVDB and Trakt links** on every title page: shows, movies, episodes (Sonarr's page for the show) and Discover's title page when the title is in your library. Discover's title page now shows those ID links too. The Sonarr/Radarr link is for admins.
 
 - **Android player: previous and next.**

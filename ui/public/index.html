@@ -1251,7 +1251,7 @@ function setView(){
 }
 // Settings → FAQ: the questions only; a question opens its answer under it. From docs/FAQ.md, the same as on GitHub.
 const faqMd=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>')
-  .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(_,x,u)=>u.startsWith('#')?`<a href="${u}" data-faq="${u.slice(1)}">${x}</a>`:`<a href="${u}" target="_blank" rel="noopener">${x}</a>`);
+  .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(_,x,u)=>!/^(#|https?:\/\/)/i.test(u)?x:u.startsWith('#')?`<a href="${u}" data-faq="${u.slice(1)}">${x}</a>`:`<a href="${u}" target="_blank" rel="noopener">${x}</a>`);
 const faqBlocks=bs=>bs.map(b=>b.t==='p'?`<p>${faqMd(b.text)}</p>`:`<${b.t}>${b.items.map(i=>`<li>${faqMd(i.text)}${i.sub?`<ul>${i.sub.map(x=>`<li>${faqMd(x)}</li>`).join('')}</ul>`:''}</li>`).join('')}</${b.t}>`).join('');
 async function stFaq(){
   let d;try{d=await api('/api/faq')}catch(x){$('#m').innerHTML=`<div class="panel err">${esc(x.message)}</div>`;return}
@@ -1739,7 +1739,7 @@ async function saverPanel(){
   const HW={auto:'Automatic',cpu:'The processor (slow, any computer)',vaapi:'Intel or AMD graphics (/dev/dri)',nvenc:'NVIDIA graphics'};
   const draw=()=>{const c=d.cfg,R=d.running;
     box.innerHTML=`<h3 style="margin-top:0">${T('Space saver')}</h3>
-    <p class="mute" style="margin-top:0">${T('Big video files are re-encoded to H.265 at night, which takes about half the space for the same picture. One file at a time, at the lowest priority. The new file must be as long, keep every audio track and subtitle, and be smaller, before it takes the old one’s place; the old one goes to the recycle bin. HDR and Dolby Vision files, and files already in H.265 or AV1, are left as they are.')}</p>
+    <p class="mute" style="margin-top:0">${T('Big video files are re-encoded to H.265 at night, which takes about half the space for the same picture. One file at a time, at the lowest priority. The new file must be as long, keep every audio track and subtitle, and be smaller, before it takes the old one’s place; the old one goes to the recycle bin (when the recycle bin is on, under Server → Health; otherwise it is deleted). HDR and Dolby Vision files, and files already in H.265 or AV1, are left as they are.')}</p>
     <label class="chk" style="display:flex;gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="svOn" ${c.on?'checked':''}><b style="font-weight:600">${T('Make big files smaller at night')}</b></label>
     <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span>${T('From')}</span><select id="svS">${[...Array(24).keys()].map(h=>`<option value="${h}" ${+c.start===h?'selected':''}>${hr(h)}</option>`).join('')}</select><span>${T('to')}</span><select id="svE">${[...Array(24).keys()].map(h=>`<option value="${h}" ${+c.end===h?'selected':''}>${hr(h)}</option>`).join('')}</select></div>
     <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span>${T('Files of at least')}</span><input id="svMin" type="number" min="0.1" step="0.5" value="${c.minGB}" style="width:80px"><span>GB</span></div>
