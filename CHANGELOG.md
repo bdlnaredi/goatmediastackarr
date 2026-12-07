@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.43.1 — 2026-12-07
+
 - **Android, RSS:** the feed and the category are two drop-down menus on one line, instead of rows of buttons that pushed the articles down. The category picked there is used for downloads (one article, or several selected).
 - **Seven more apps**, each off until you switch it on (Unraid template, *App:* switches), and each also connectable from outside the container under Settings, Apps:
   - **Transmission** (torrents) and **NZBGet** (Usenet): added to Sonarr, Radarr and Lidarr by themselves; the Downloads and Usenet pages, Home and the phone app show them like qBittorrent and SABnzbd. They follow qBittorrent and SABnzbd onto the VPN.
