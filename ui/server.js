@@ -2735,6 +2735,27 @@ async function unraidHealthTick() {
     }
   }
 }
+/** This month of the data plan: since the last renewal day (or the reset, if that was later), what came in and went out.
+ *  [usenet]: Usenet bytes per day (SABnzbd's or NZBGet's own count). null when no plan is set. */
+function dataPlan(t, usenet = {}, now = new Date()) {
+  const plan = (db.settings || {}).dataPlan;
+  if (!plan || !plan.day) return null;
+  const at = (y, m) => new Date(y, m, Math.min(plan.day, new Date(y, m + 1, 0).getDate()), 12);
+  let start = at(now.getFullYear(), now.getMonth());
+  if (dayKey(start.getTime()) > dayKey(now.getTime())) start = at(now.getFullYear(), now.getMonth() - 1);
+  let from = dayKey(start.getTime());
+  if (plan.start && plan.start > from) from = plan.start;
+  const next = at(start.getFullYear(), start.getMonth() + 1);
+  let dl = 0, ul = 0, n = 0;
+  for (const d = new Date(from + 'T12:00'); dayKey(d.getTime()) <= dayKey(now.getTime()); d.setDate(d.getDate() + 1)) {
+    const k = dayKey(d.getTime()), e = (t.days || {})[k] || {};
+    dl += e.d || 0; ul += e.u || 0; n += usenet[k] || 0;
+  }
+  // The reset day counts only from the moment of the reset.
+  if (plan.start === from && plan.offset) { dl -= plan.offset.d || 0; ul -= plan.offset.u || 0; n -= plan.offset.n || 0; }
+  return { day: plan.day, from, renews: dayKey(next.getTime()), dl: Math.max(0, dl) + Math.max(0, n), ul: Math.max(0, ul), usenet: Math.max(0, n),
+    daysIn: Math.round((new Date(dayKey(now.getTime()) + 'T12:00') - new Date(from + 'T12:00')) / 864e5) + 1 };
+}
 async function trafficTick() {
   const tr = db.traffic || (db.traffic = { last: {}, days: {} }), k = dayKey();
   let changed = false;
@@ -4394,7 +4415,31 @@ const goatServer = http.createServer(async (req, res) => {
       for (let i = n - 1; i >= 0; i--) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); const k = dayKey(d.getTime()), e = t.days[k] || {};
         days.push({ date: k, dl: e.d || 0, ul: e.u || 0, usenet: usenet[k] || 0 }); }
       const sum = f => days.reduce((a, x) => a + f(x), 0);
-      return send(res, 200, { days, total: { dl: sum(x => x.dl + x.usenet), ul: sum(x => x.ul) }, torrents: qbs.length > 0, usenetOn: sabs.length > 0, since: Object.keys(t.days).sort()[0] || dayKey() });
+      return send(res, 200, { days, total: { dl: sum(x => x.dl + x.usenet), ul: sum(x => x.ul) }, torrents: qbs.length > 0, usenetOn: sabs.length > 0, since: Object.keys(t.days).sort()[0] || dayKey(),
+        plan: dataPlan(t, usenet) });
+    }
+    // The data plan: Reset says "a new month of the plan starts now" (it then starts again on that day every month);
+    // { day } only moves the day it renews. Admins only.
+    if (p === '/api/traffic/plan' && m === 'POST') {
+      if (adminOnly()) return;
+      const b = await readBody(req), plan = db.settings.dataPlan || {};
+      if (b.reset) {
+        // What today already counted is set aside, so the new month starts at zero now, not at midnight.
+        const t = db.traffic || { days: {} }, e = t.days[dayKey()] || {};
+        let usenetToday = 0;
+        await Promise.all(db.services.filter(isSab).map(async s => { try { const st = await sabGet(s, 'mode=server_stats');
+          for (const sv of Object.values((st && st.servers) || {})) usenetToday += +((sv.daily || {})[dayKey()] || 0); } catch {} }));
+        db.settings.dataPlan = { day: new Date().getDate(), start: dayKey(), at: Date.now(), offset: { d: e.d || 0, u: e.u || 0, n: usenetToday } };
+        audit(me.name, 'Reset the data plan', 'renews on day ' + new Date().getDate());
+      } else if (b.day === null || b.day === 0) { delete db.settings.dataPlan; audit(me.name, 'Turned off the data plan', ''); }
+      else {
+        const day = Math.round(+b.day);
+        if (!(day >= 1 && day <= 31)) return send(res, 400, { error: 'Pick a day from 1 to 31' });
+        db.settings.dataPlan = { ...plan, day };
+        audit(me.name, 'Changed the data plan', 'renews on day ' + day);
+      }
+      save();
+      return send(res, 200, { plan: db.settings.dataPlan || null });
     }
     if ((r = p.match(/^\/api\/qb\/(\w+)\/act$/)) && m === 'POST') {
       delete qbListCache[r[1]];

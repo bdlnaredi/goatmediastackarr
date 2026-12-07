@@ -132,10 +132,39 @@ private fun TrafficCard(live: Pair<Long, Long>? = null) {
             LiveRow(live)
             Spacer(Modifier.height(6.dp))
         }
+        val plan = t.plan
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Today ↓ ${gb(today.dl + today.usenet)} ↑ ${gb(today.ul)}", style = MaterialTheme.typography.labelMedium, color = g.muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Week ↓ ${gb(t.total.dl)} ↑ ${gb(t.total.ul)}", style = MaterialTheme.typography.labelMedium, color = g.muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Hide the days" else "Show each day", tint = g.muted, modifier = Modifier.size(20.dp))
+        }
+        // The data plan's month: since it renewed (or was reset), with Reset for admins.
+        val day = { k: String -> runCatching { java.time.LocalDate.parse(k).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(k) }
+        if (plan != null) Text("Plan since ${day(plan.from)} ↓ ${gb(plan.dl)} ↑ ${gb(plan.ul)} · renews ${day(plan.renews)}", style = MaterialTheme.typography.labelMedium, color = g.text,
+            modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (open && ctx.user.admin) {
+            var asking by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            val toast = toaster()
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (plan == null) "Monthly data plan? Reset on the day it starts." else "Reset when the plan starts again early, or on a new day.",
+                    style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { asking = true }) {
+                    Icon(Icons.Rounded.Refresh, null, tint = g.primary, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
+                    Text(if (plan == null) "Start plan" else "Reset", color = g.primary)
+                }
+            }
+            if (asking) androidx.compose.material3.AlertDialog(onDismissRequest = { asking = false },
+                title = { Text("Reset the data plan?") },
+                text = { Text("Its month is counted from now on, and starts again on this day every month.") },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    asking = false
+                    scope.launch {
+                        try { ctx.api.send("POST", "/api/traffic/plan", buildJsonObject { put("reset", true) }); toast("Data plan reset"); data.reload() }
+                        catch (e: Exception) { toast(e.message ?: "That did not work") }
+                    }
+                }) { Text("Reset") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("Cancel") } })
         }
         if (open) {
             Spacer(Modifier.height(10.dp))

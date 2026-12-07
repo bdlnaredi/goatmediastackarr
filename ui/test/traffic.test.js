@@ -32,5 +32,16 @@ test('daily downloaded and uploaded data', async () => {
     r = await a.get('/api/traffic');
     assert.equal(r.data.usenetOn, true); assert.equal(r.data.days.slice(-1)[0].usenet, 1.5e9); assert.equal(r.data.days.slice(-2)[0].usenet, 3e9);
     assert.equal(r.data.total.dl, 4e9 + [1, 2, 3, 4, 5, 6, 7].reduce((x, i) => x + i * 1.5e9, 0));
+    // The data plan: none until Reset; then counted from that moment (today's bytes so far are set aside).
+    assert.equal(r.data.plan, null);
+    assert.equal((await a.post('/api/traffic/plan', { reset: true })).status, 200);
+    r = await a.get('/api/traffic');
+    assert.equal(r.data.plan.dl, 0); assert.equal(r.data.plan.ul, 0); assert.equal(r.data.plan.day, new Date().getDate());
+    assert.equal(r.data.plan.from, r.data.days.slice(-1)[0].date);
+    st.dlData = 3e9; st.ulData = 1e9;
+    assert.ok(await wait(async () => (await a.get('/api/traffic')).data.plan.dl === 2e9), 'what came in after the reset');
+    assert.equal((await a.post('/api/traffic/plan', { day: 40 })).status, 400);
+    await a.post('/api/traffic/plan', { day: 0 });
+    assert.equal((await a.get('/api/traffic')).data.plan, null, 'turned off');
   } finally { await s.stop(); srv.close(); }
 });

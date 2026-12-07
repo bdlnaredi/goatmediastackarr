@@ -129,7 +129,9 @@ data class ImportJob(
 @Serializable data class ChatCode(val code: String = "", val minutes: Int = 15)
 
 // ---------- Data per day (/api/traffic) ----------
-@Serializable data class Traffic(val days: List<TrafficDay> = emptyList(), val total: TrafficTotal = TrafficTotal(), val usenetOn: Boolean = false)
+@Serializable data class Traffic(val days: List<TrafficDay> = emptyList(), val total: TrafficTotal = TrafficTotal(), val usenetOn: Boolean = false, val plan: DataPlan? = null)
+/** This month of the data plan: since [from] (the renewal day, or a Reset), renewing on [renews]. */
+@Serializable data class DataPlan(val day: Int = 1, val from: String = "", val renews: String = "", val dl: Long = 0, val ul: Long = 0, val daysIn: Int = 0)
 @Serializable data class TrafficDay(val date: String = "", val dl: Long = 0, val ul: Long = 0, val usenet: Long = 0)
 @Serializable data class TrafficTotal(val dl: Long = 0, val ul: Long = 0)
 

@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Data plan** (Downloads, Data per day; admins): **Reset** on the day your internet plan starts, and a fourth box counts what came in and went out since then (torrents and Usenet). It renews on that day every month by itself; change the day in the list next to it, or turn it off. On the phone, the data card shows the plan's month, and **Reset** is under the days when the card is open.
 - **Android, RSS, selecting articles:** no more card taking half the screen. The line under the feed and category menus turns into the selection's own line: Cancel, how many are picked, Select all, and **Mark read** and **Download** as icons (Download goes into the category picked in the menu). Mark all as read is an icon too.
 ## v1.0.43.1 — 2026-12-07
 

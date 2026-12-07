@@ -2333,6 +2333,7 @@ function pairChart(days,W=720,H=190){
     s+=`<rect x="${(pl+i*bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H-pb}" fill="transparent" data-tip="${esc(lab(x.date)+': '+gbs(x.dl+x.usenet)+' down'+(x.usenet?` (${gbs(x.usenet)} Usenet)`:'')+', '+gbs(x.ul)+' up')}"/>`});
   return s+'</svg>';
 }
+const fmtDay=k=>new Date(k+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short'});
 async function trafficPanel(){
   const el=$('#trf');if(!el)return;let d;
   try{d=await api('/api/traffic?days='+trDays)}catch(x){el.remove();return}
@@ -2341,12 +2342,19 @@ async function trafficPanel(){
   el.innerHTML=`<div class="row" style="gap:8px;align-items:center"><b class="grow" style="font-size:16px">Data per day</b><div class="seg" id="trd">${[[7,'Week'],[30,'Month']].map(([k,n])=>`<button data-v="${k}" class="${trDays===k?'on':''}" aria-pressed="${trDays===k}">${n}</button>`).join('')}</div></div>
     <div class="trs"><div><span class="mute">Today</span><b style="color:var(--link)">↓ ${gbs(t.dl+t.usenet)}</b><b style="color:var(--ok-t)">↑ ${gbs(t.ul)}</b></div>
       <div><span class="mute">Yesterday</span><b style="color:var(--link)">↓ ${gbs(y.dl+y.usenet)}</b><b style="color:var(--ok-t)">↑ ${gbs(y.ul)}</b></div>
-      <div><span class="mute">${trDays===7?'This week':'Last 30 days'}</span><b style="color:var(--link)">↓ ${gbs(d.total.dl)}</b><b style="color:var(--ok-t)">↑ ${gbs(d.total.ul)}</b></div></div>
+      <div><span class="mute">${trDays===7?'This week':'Last 30 days'}</span><b style="color:var(--link)">↓ ${gbs(d.total.dl)}</b><b style="color:var(--ok-t)">↑ ${gbs(d.total.ul)}</b></div>
+      ${d.plan?`<div title="${T('Counted since the plan last renewed (or since Reset)')}"><span class="mute">${T('Data plan')} · ${T('since')} ${esc(fmtDay(d.plan.from))}</span><b style="color:var(--link)">↓ ${gbs(d.plan.dl)}</b><b style="color:var(--ok-t)">↑ ${gbs(d.plan.ul)}</b></div>`:''}</div>
+    ${me.role==='admin'?`<div class="row" style="gap:8px;margin:2px 0 8px;font-size:13px">${d.plan?`<span class="mute">${T('Renews on')} ${esc(fmtDay(d.plan.renews))} (${T('day')} <select id="trday" aria-label="${T('Day of the month the plan renews')}" style="padding:2px 6px">${Array.from({length:31},(_,i)=>`<option ${i+1===d.plan.day?'selected':''}>${i+1}</option>`).join('')}</select> ${T('of each month')})</span>`:`<span class="mute">${T('Have a monthly data plan? Reset on the day it starts, and the month is counted from then.')}</span>`}
+      <button id="trr" title="${T('A new month of your data plan starts now, and again on this day every month')}">${ic('refresh')}${T(d.plan?'Reset':'Start counting a data plan')}</button>${d.plan?`<button class="ghost" id="tro">${T('Turn off')}</button>`:''}</div>`:''}
     <div class="lgd"><span><i style="background:var(--link)"></i>Downloaded${d.usenetOn?' (torrents)':''}</span>${d.usenetOn?'<span><i style="background:var(--link);opacity:.5"></i>Usenet</span>':''}<span><i style="background:var(--ok-t)"></i>Uploaded</span><span class="mute">GB</span></div>
     ${pairChart(d.days)}
     <details class="tbv"><summary>View as table</summary><div style="overflow:auto"><table class="tb"><thead><tr><th>Day</th><th>Downloaded</th>${d.usenetOn?'<th>of it Usenet</th>':''}<th>Uploaded</th></tr></thead><tbody>${d.days.slice().reverse().map(x=>`<tr><td>${esc(new Date(x.date+'T12:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}))}</td><td>${gbs(x.dl+x.usenet)}</td>${d.usenetOn?`<td>${gbs(x.usenet)}</td>`:''}<td>${gbs(x.ul)}</td></tr>`).join('')}</tbody></table></div></details>
     ${d.torrents&&d.since===d.days[d.days.length-1].date?'<p class="mute" style="font-size:12.5px;margin:6px 0 0">Torrent totals are counted from today on; the days before fill in as they pass.</p>':''}`;
   el.querySelector('#trd').onclick=e=>{const b=e.target.closest('[data-v]');if(b){trDays=+b.dataset.v;trafficPanel()}};
+  const plan=async body=>{try{await api('/api/traffic/plan','POST',body);toast(T('Saved'),'ok');trafficPanel()}catch(x){toast(x.message,'bad')}};
+  if($('#trr'))$('#trr').onclick=()=>{if(!d.plan||confirm(T('Start a new month of the data plan now? It is then counted from this moment, and renews on this day every month.')))plan({reset:true})};
+  if($('#trday'))$('#trday').onchange=e=>plan({day:+e.target.value});
+  if($('#tro'))$('#tro').onclick=()=>plan({day:0});
   const tip=tipEl();el.onmousemove=e=>{const r=e.target.closest('[data-tip]');if(!r){tip.hidden=true;return}tip.textContent=r.dataset.tip;tip.hidden=false;tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,e.clientX+12))+'px';tip.style.top=(e.clientY-36)+'px'};
   el.onmouseleave=()=>{tip.hidden=true};
 }
