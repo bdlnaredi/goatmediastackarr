@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -124,8 +125,12 @@ fun RssScreen() {
         }
         if (cur == null) { EmptyState(Icons.Rounded.RssFeed, "No qBittorrent", "RSS feeds are read by qBittorrent, and your profile has none to show."); return@Column }
         if (qbs.size > 1) { ChoiceRow(qbs.map { it.id to it.name }, cur.id, { sel = it }); Spacer(Modifier.height(8.dp)) }
-        ChoiceRow(listOf("articles" to "Articles", "feeds" to "Feeds", "rules" to "Rules"), tab, { tab = it })
-        Spacer(Modifier.height(8.dp))
+        // Articles, Feeds or Rules: a drop-down menu. On Articles it shares one line with the feed and category menus.
+        val tabMenu: @Composable (Modifier) -> Unit = { m ->
+            MenuChip(listOf("articles" to "Articles", "feeds" to "Feeds", "rules" to "Rules"), tab, { tab = it },
+                when (tab) { "feeds" -> Icons.Rounded.RssFeed; "rules" -> Icons.AutoMirrored.Rounded.Rule; else -> Icons.AutoMirrored.Rounded.Article }, "Show", m)
+        }
+        if (tab != "articles") { Row(Modifier.padding(horizontal = 16.dp)) { tabMenu(Modifier) }; Spacer(Modifier.height(8.dp)) }
         val feeds = rememberLoad(cur.id, adding) { ctx.api.get<List<RssFeed>>("/api/rss/${cur.id}/feeds") }
         // New articles show up by themselves: every minute, and a few times after checking the feeds now.
         LaunchedEffect(cur.id) { if (!com.bdlnaredi.goatstack.ui.Tuning.still) while (true) { delay(60_000); feeds.reload() } }
@@ -133,7 +138,7 @@ fun RssScreen() {
         when (tab) {
             "feeds" -> Column(Modifier.fillMaxSize()) { if (ctx.user.admin) RssSettingsCard(cur.id); Feeds(cur.id, feeds.value, feeds.reload) { adding = true } }
             "rules" -> Rules(cur.id, newRule) { newRule = false }
-            else -> Articles(cur.id, feeds.value.orEmpty(), checked)
+            else -> Articles(cur.id, feeds.value.orEmpty(), checked, tabMenu)
         }
     }
     if (adding && cur != null) AddFeed(cur.id) { ok -> adding = false; if (ok) toast("Feed added. Its articles arrive in a moment.") }
@@ -141,7 +146,7 @@ fun RssScreen() {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
+private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int, tabMenu: @Composable (Modifier) -> Unit) {
     val ctx = LocalCtx.current
     val g = LocalGoat.current
     val scope = rememberCoroutineScope()
@@ -165,12 +170,14 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
     fun done() { selecting = false; picked.clear() }
 
     if (feeds.isEmpty()) {
+        Row(Modifier.padding(horizontal = 16.dp)) { tabMenu(Modifier) }
         EmptyState(Icons.Rounded.RssFeed, "No feeds yet", if (ctx.user.admin) "Add a feed with + above. Its newest articles show here, ready to download." else "An admin has not added any RSS feeds yet.")
         return
     }
-    // Two drop-down menus on one line: which feed, and the category downloads go into.
+    // Three drop-down menus on one line: Articles/Feeds/Rules, which feed, and the category downloads go into.
     val cats = meta.value?.categories.orEmpty()
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        tabMenu(Modifier.weight(0.8f))
         MenuChip(listOf("" to "Every feed") + feeds.map { it.path to (if (it.unread > 0) "${it.name} · ${it.unread}" else it.name) }, feed, { feed = it },
             Icons.Rounded.RssFeed, "Feed", Modifier.weight(1f))
         if (cats.isNotEmpty() && ctx.user.can("add"))

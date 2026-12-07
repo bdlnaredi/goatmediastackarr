@@ -163,10 +163,11 @@ input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;padding:0
 .card{position:relative}.card.sel{outline:2px solid var(--accent);outline-offset:-2px}
 .tick{position:absolute;top:14px;left:14px;width:22px;height:22px;z-index:2;accent-color:var(--accent)}
 .dlbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none;background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:8px 10px;box-shadow:0 10px 32px rgba(0,0,0,.28);white-space:nowrap}
-.dlbar>*{flex:none}.dlbar>b{padding:0 6px}.dlbar select{max-width:150px}
+.rsm{flex-wrap:nowrap;gap:6px}.rsm>select{flex:1 1 0;min-width:0}
+.dlbar>*{flex:none}.dlbar.ico .l{display:none}.dlbar.ico button{padding:7px 10px}.dlbar>b{padding:0 6px}.dlbar select{max-width:150px}
 @media(max-width:860px){.dlbar{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 82px)}}
 @media(max-width:760px){.dlbar .l{display:none}.dlbar button{padding:8px 10px}.dlbar select{max-width:96px}}
-@media(max-width:600px){.art{align-items:flex-start}.art .grow{flex:1 1 calc(100% - 100px);min-width:0}.art>button{margin-left:auto}}
+@media(max-width:600px){.art{align-items:flex-start;flex-wrap:nowrap;gap:8px}.art .grow{flex:1 1 0;min-width:0}.art>button.icon{flex:none}}
 .bulk{position:sticky;bottom:12px;z-index:5;background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 8px 28px rgba(0,0,0,.2);margin-top:14px}
 .bulk .sep{flex:1}
 .demo{background:color-mix(in srgb,var(--accent) 18%,transparent);border:1px solid var(--accent);border-radius:10px;padding:8px 14px;margin:0 0 14px;font-size:13.5px}
@@ -2653,22 +2654,27 @@ function rssView(){
   const s=first('qbittorrent');if(!s)return noSvc('qBittorrent');
   const admin=me.role==='admin',base=`/api/rss/${s.id}`;
   let sub='art',feed='',meta={categories:[]};
-  $('#m').innerHTML=`<div class="seg" id="sg"><button data-k="art" class="on">Articles</button><button data-k="fd">Feeds</button><button data-k="ru">Rules</button></div><div class="err" id="e" style="margin-top:8px"></div><div id="rc" style="margin-top:12px"></div>`;
+  // Articles, Feeds or Rules: a drop-down menu, so the articles start higher up.
+  $('#m').innerHTML=`<select id="sg" aria-label="${T('Show')}"><option value="art">${T('Articles')}</option><option value="fd">${T('Feeds')}</option><option value="ru">${T('Rules')}</option></select><div class="err" id="e" style="margin-top:8px"></div><div id="rc" style="margin-top:10px"></div>`;
   api(`/api/qb/${s.id}/meta`).then(m=>{meta=m}).catch(()=>{});
   const live=k=>tab==='rss'&&sub===k;
   let selR=new Set(),sig='';
   // quiet: the page checking again by itself (every minute, and a few times after Refresh feeds). It redraws only when
   // something changed, and keeps what was typed, ticked and scrolled to.
   async function art(quiet){
-    if(!quiet){$('#rc').innerHTML=skel(6);selR.clear()}
+    // The Articles/Feeds/Rules menu sits in the articles' menu line; out of the way while that line is drawn again.
+    const sgOut=()=>{const g=$('#sg');if(g&&$('#rc').contains(g))$('#m').prepend(g)};
+    if(!quiet){sgOut();$('#rc').innerHTML=skel(6);selR.clear()}
     try{const [fs,list]=await Promise.all([api(`${base}/feeds`),api(`${base}/articles${feed?'?feed='+encodeURIComponent(feed):''}`)]);if(!live('art'))return;
-      const ns=JSON.stringify([fs,list]);if(quiet&&ns===sig)return;sig=ns;
+      const ns=JSON.stringify([fs,list]);if(quiet&&ns===sig)return;sig=ns;sgOut();
       const keep=quiet&&$('#aq')?{q:$('#aq').value,uo:$('#uo').checked,f:document.activeElement===$('#aq'),y:scrollY}:null;
-      $('#rc').innerHTML=`<div class="row" style="margin-bottom:12px"><select id="af2" aria-label="Feed"><option value="">All feeds</option>${fs.map(f=>`<option value="${esc(f.path)}" ${f.path===feed?'selected':''}>${esc(fp(f.path))}${f.unread?' ('+f.unread+' new)':''}</option>`).join('')}</select>
-        <input id="aq" type="search" placeholder="Filter articles" aria-label="Filter articles" style="flex:1;min-width:140px"><select id="ac" aria-label="Download into category"><option value="">No category</option>${meta.categories.map(c=>`<option>${esc(c.name)}</option>`).join('')}</select></div>
-        <div class="row" style="margin-bottom:4px"><label class="chk"><input type="checkbox" id="ma" aria-label="Select all shown articles">Select all</label><label class="chk"><input type="checkbox" id="uo">Unread only</label><span class="mute" id="uc"></span><span style="flex:1"></span>
-        <button id="mr">${ic('checks')}Mark all as read</button><button id="ar">${ic('refresh')}Refresh feeds</button></div>
-        <div class="dlbar" id="rb" role="region" aria-label="Actions for the selected articles" style="display:none"></div><div id="al"></div>`;
+      // One line of menus (Articles/Feeds/Rules, the feed, the category), then the filter with Mark all read and Refresh as icons.
+      $('#rc').innerHTML=`<div class="row rsm" id="rmn" style="margin-bottom:8px"><select id="af2" aria-label="Feed"><option value="">All feeds</option>${fs.map(f=>`<option value="${esc(f.path)}" ${f.path===feed?'selected':''}>${esc(fp(f.path))}${f.unread?' ('+f.unread+' new)':''}</option>`).join('')}</select>
+        <select id="ac" aria-label="Download into category"><option value="">No category</option>${meta.categories.map(c=>`<option>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><input id="aq" type="search" placeholder="Filter articles" aria-label="Filter articles" style="flex:1;min-width:0">
+        <button class="icon" id="mr" title="${T('Mark all as read')}" aria-label="${T('Mark all as read')}">${ic('checks')}</button><button class="icon" id="ar" title="${T('Refresh feeds')}" aria-label="${T('Refresh feeds')}">${ic('refresh')}</button></div>
+        <div class="row" style="margin-bottom:4px"><label class="chk"><input type="checkbox" id="ma" aria-label="Select all shown articles">Select all</label><label class="chk"><input type="checkbox" id="uo">Unread only</label><span class="mute" id="uc"></span></div>
+        <div class="dlbar ico" id="rb" role="region" aria-label="Actions for the selected articles" style="display:none"></div><div id="al"></div>`;
       let rows=[];const kf=a=>a.feed+'|'+a.id;
       const bar=()=>{const n=selR.size,b=$('#rb');b.style.display=n?'flex':'none';$('#al').style.paddingBottom=n?'84px':'';
         const sh=rows.filter(a=>selR.has(kf(a))).length,m=$('#ma');m.checked=rows.length>0&&sh===rows.length;m.indeterminate=sh>0&&sh<rows.length;
@@ -2677,7 +2683,7 @@ function rssView(){
         rows=list.filter(a=>a.title.toLowerCase().includes(q)&&(!uo||!a.read)).slice(0,150);const un=list.filter(a=>!a.read).length;
         $('#uc').textContent=un?`${un} unread`:'All read';$('#mr').disabled=!un;
         $('#al').innerHTML=rows.map((a,i)=>`<div class="box row art ${a.read?'rd':''}"><input type="checkbox" data-ck="${i}" aria-label="Select ${esc(a.title)}" ${selR.has(kf(a))?'checked':''}><span class="ud" title="${a.read?'Read':'Unread'}"></span><div class="grow"><b style="word-break:break-word">${esc(a.title)}</b><div class="mute">${esc(fp(a.feed))}${a.date?', '+esc(fdt(a.date)):''}</div></div>
-          ${a.read?'':`<button data-k="${i}">${ic('check')}Mark read</button>`}${can('add')?`<button data-d="${i}">${ic('dl')}Download</button>`:''}</div>`).join('')||empty(uo?'No unread articles':'No articles',uo?'You have read everything in this view.':'Refresh the feeds to look for new items.');
+          ${a.read?'':`<button class="icon" data-k="${i}" title="${T('Mark read')}" aria-label="${T('Mark read')}">${ic('check')}</button>`}${can('add')?`<button class="icon" data-d="${i}" title="${T('Download')}" aria-label="${T('Download')}">${ic('dl')}</button>`:''}</div>`).join('')||empty(uo?'No unread articles':'No articles',uo?'You have read everything in this view.':'Refresh the feeds to look for new items.');
         bar()};
       $('#al').onchange=e=>{const c=e.target.closest('[data-ck]');if(!c)return;const a=rows[c.dataset.ck];c.checked?selR.add(kf(a)):selR.delete(kf(a));bar()};
       $('#ma').onchange=e=>{rows.forEach(a=>e.target.checked?selR.add(kf(a)):selR.delete(kf(a)));draw()};
@@ -2695,6 +2701,7 @@ function rssView(){
           a.read=true;ok++}catch(x){bad++;last=x.message}}
         selR.clear();draw();
         if(ok)toast(b.dataset.bd!==undefined?`Added ${ok} to downloads`:`Marked ${ok} as read`,'ok');if(bad)toast(`${bad} failed: ${last}`,'bad')};
+      $('#rmn').prepend($('#sg'));
       if(keep){$('#aq').value=keep.q;$('#uo').checked=keep.uo}
       draw();$('#aq').oninput=draw;$('#uo').onchange=draw;$('#af2').onchange=e=>{feed=e.target.value;art()};
       if(keep){scrollTo(0,keep.y);if(keep.f)$('#aq').focus()}
@@ -2747,7 +2754,7 @@ function rssView(){
     }catch(x){$('#rc').innerHTML='';$('#e').textContent=x.message}
   }
   const views={art,fd,ru};
-  $('#sg').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;sub=b.dataset.k;sig='';$('#e').textContent='';document.querySelectorAll('#sg [data-k]').forEach(z=>z.classList.toggle('on',z===b));views[sub]()};
+  $('#sg').onchange=e=>{sub=e.target.value;sig='';$('#e').textContent='';if(sub!=='art')$('#m').prepend($('#sg'));views[sub]()};
   art();
   // New articles show up by themselves: checked every minute (and when you come back to the page).
   timer=[tick(()=>{if(sub==='art')art(true);else if(sub==='fd')fd(true)},60000)];

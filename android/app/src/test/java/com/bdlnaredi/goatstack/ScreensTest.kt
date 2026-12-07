@@ -260,7 +260,7 @@ class ScreensTest {
         tap("Downloads"); waitFor("Every category"); waitFor("Newest"); shot("34-downloads-categories")
         openMenu(); waitFor("Go to")
         openFromMore("RSS"); waitFor("Ubuntu 26.04"); shot("35-rss")
-        tap("Rules"); waitFor("Ubuntu releases"); shot("36-rss-rules"); back()
+        tap("Articles"); tap("Rules"); waitFor("Ubuntu releases"); shot("36-rss-rules"); back()
         openFromMore("Profile"); waitFor("Space on the server"); shot("37-profile")
         scrollTo("Taking the most space"); shot("38-profile-more"); back()
         openFromMore("Users"); waitFor("Streaming in"); waitFor("grandma.plex"); shot("43-users-streaming")
