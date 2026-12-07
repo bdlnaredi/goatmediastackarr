@@ -28,6 +28,9 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Deselect
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.Warning
@@ -173,58 +176,58 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int) {
         if (cats.isNotEmpty() && ctx.user.can("add"))
             MenuChip(listOf("" to "No category") + cats.map { it.name to it.name }, cat, { cat = it }, Icons.Rounded.Folder, "Category", Modifier.weight(1f))
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // One line under the menus: "Only unread", All read and Select; while selecting it becomes the selection's own line
+    // (how many, select all, and Download / Mark read as icons), so the articles keep the screen.
+    if (!selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { CheckLine("Only unread", unreadOnly) { unreadOnly = it } }
-        TextButton(onClick = {
+        IconButton(onClick = {
             scope.launch {
                 try {
                     (if (feed.isEmpty()) feeds.map { it.path } else listOf(feed)).forEach { ctx.api.send("POST", "/api/rss/$sid/read", buildJsonObject { put("path", it) }) }
                     toast("Marked as read"); data.reload()
                 } catch (e: Exception) { toast(e.message ?: "That did not work") }
             }
-        }) { Icon(Icons.Rounded.DoneAll, null, tint = g.primary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("All read", color = g.primary) }
-        TextButton(onClick = { if (selecting) done() else selecting = true }) { Text(if (selecting) "Cancel" else "Select", color = g.primary) }
+        }) { Icon(Icons.Rounded.DoneAll, "Mark all as read", tint = g.primary) }
+        TextButton(onClick = { selecting = true }) { Text("Select", color = g.primary) }
     }
     LoadView(data) { all ->
         val list = all.filter { !unreadOnly || !(it.read || readNow[it.id] == true) }
-        if (selecting) GoatCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), padding = 12.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${picked.size} selected", style = MaterialTheme.typography.titleSmall, color = g.text, modifier = Modifier.weight(1f))
-                TextButton(onClick = { if (picked.size == list.size) picked.clear() else list.forEach { picked[keyOf(it)] = it } }) {
-                    Text(if (picked.size == list.size && list.isNotEmpty()) "Select none" else "Select all", color = g.primary)
-                }
+        if (selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { done() }) { Icon(Icons.Rounded.Close, "Cancel", tint = g.text) }
+            Text("${picked.size} selected", style = MaterialTheme.typography.titleSmall, color = g.text, modifier = Modifier.weight(1f))
+            val allOn = picked.size == list.size && list.isNotEmpty()
+            IconButton(onClick = { if (allOn) picked.clear() else list.forEach { picked[keyOf(it)] = it } }) {
+                Icon(if (allOn) Icons.Rounded.Deselect else Icons.Rounded.SelectAll, if (allOn) "Select none" else "Select all", tint = g.primary)
             }
-            if (cats.isNotEmpty() && cat.isNotEmpty()) Text("Into $cat", style = MaterialTheme.typography.labelMedium, color = g.muted)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (ctx.user.can("add")) com.bdlnaredi.goatstack.ui.PrimaryButton(if (busy) "Adding…" else "Download ${picked.size}", {
-                    busy = true
-                    scope.launch {
-                        try {
-                            val chosen = picked.values.toList()
-                            val r = ctx.api.post<RssBatch>("/api/rss/download", buildJsonObject {
-                                put("sid", sid); if (cat.isNotEmpty()) put("category", cat)
-                                put("items", kotlinx.serialization.json.JsonArray(chosen.map { a -> buildJsonObject { put("feed", a.feed); put("id", a.id) } }))
-                            })
-                            chosen.forEach { readNow[it.id] = true }
-                            toast(if (r.failed.isEmpty()) "Added ${r.added} to downloads" else "Added ${r.added}; ${r.failed.size} had no download link")
-                            done()
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e  // the page was left; nothing to say
-                        } catch (e: Exception) { toast(e.message ?: "Could not add them") }
-                        busy = false
-                    }
-                }, Modifier.weight(1f), enabled = picked.isNotEmpty() && !busy, icon = Icons.Rounded.Download)
-                com.bdlnaredi.goatstack.ui.GhostButton("Mark read", {
-                    busy = true
-                    scope.launch {
-                        try {
-                            picked.values.forEach { a -> ctx.api.send("POST", "/api/rss/$sid/read", buildJsonObject { put("path", a.feed); put("id", a.id) }); readNow[a.id] = true }
-                            toast("Marked as read"); done()
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e
-                        } catch (e: Exception) { toast(e.message ?: "That did not work") }
-                        busy = false
-                    }
-                }, enabled = picked.isNotEmpty() && !busy, icon = Icons.Rounded.DoneAll)
+            IconButton(onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        picked.values.forEach { a -> ctx.api.send("POST", "/api/rss/$sid/read", buildJsonObject { put("path", a.feed); put("id", a.id) }); readNow[a.id] = true }
+                        toast("Marked as read"); done()
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Exception) { toast(e.message ?: "That did not work") }
+                    busy = false
+                }
+            }, enabled = picked.isNotEmpty() && !busy) { Icon(Icons.Rounded.DoneAll, "Mark read", tint = if (picked.isNotEmpty()) g.primary else g.muted) }
+            if (ctx.user.can("add")) androidx.compose.material3.FilledIconButton(onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        val chosen = picked.values.toList()
+                        val r = ctx.api.post<RssBatch>("/api/rss/download", buildJsonObject {
+                            put("sid", sid); if (cat.isNotEmpty()) put("category", cat)
+                            put("items", kotlinx.serialization.json.JsonArray(chosen.map { a -> buildJsonObject { put("feed", a.feed); put("id", a.id) } }))
+                        })
+                        chosen.forEach { readNow[it.id] = true }
+                        toast((if (r.failed.isEmpty()) "Added ${r.added} to downloads" else "Added ${r.added}; ${r.failed.size} had no download link") + if (cat.isNotEmpty()) " ($cat)" else "")
+                        done()
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e  // the page was left; nothing to say
+                    } catch (e: Exception) { toast(e.message ?: "Could not add them") }
+                    busy = false
+                }
+            }, enabled = picked.isNotEmpty() && !busy, colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(containerColor = g.primary, contentColor = g.onPrimary)) {
+                Icon(Icons.Rounded.Download, "Download ${picked.size}" + if (cat.isNotEmpty()) " into $cat" else "")
             }
         }
         if (list.isEmpty()) EmptyState(Icons.Rounded.RssFeed, "Nothing new", if (unreadOnly) "Every article has been read." else "These feeds have no articles yet.")

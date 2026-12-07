@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Android, RSS, selecting articles:** no more card taking half the screen. The line under the feed and category menus turns into the selection's own line: Cancel, how many are picked, Select all, and **Mark read** and **Download** as icons (Download goes into the category picked in the menu). Mark all as read is an icon too.
 ## v1.0.43.1 — 2026-12-07
 
 - **Android, RSS:** the feed and the category are two drop-down menus on one line, instead of rows of buttons that pushed the articles down. The category picked there is used for downloads (one article, or several selected).

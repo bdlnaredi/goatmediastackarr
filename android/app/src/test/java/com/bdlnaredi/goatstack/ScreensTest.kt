@@ -367,8 +367,10 @@ class ScreensTest {
         tap("Select"); waitFor("0 selected")
         compose.onAllNodesWithText("Ubuntu 26.04 LTS desktop amd64").onFirst().performClick()
         compose.onAllNodesWithText("Fedora 45 Workstation x86_64").onFirst().performClick()
-        waitFor("2 selected"); waitFor("Download 2"); shot("54-rss-select")
-        tap("Download 2"); compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/rss/download") } }
+        waitFor("2 selected"); shot("54-rss-select")
+        // Download is an icon now: found by what it says to screen readers.
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Download 2", substring = true) and hasClickAction()).onFirst().performClick(); compose.waitForIdle()
+        compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/rss/download") } }
         back()
         // Admins link their Plex account here before they can sign in with Plex.
         openFromMore("Settings"); waitFor("Appearance"); scrollTo("Sign in with Plex"); waitFor("Linked to ann.plex"); shot("53-settings-plex")
