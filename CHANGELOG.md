@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Tracker websites fit your screen:** a site built only for computers (no phone layout, or a fixed desktop width) is squeezed to the width of your phone or window: page frames, wide tables and banners fit, long release names wrap, short columns (size, seeders) stay on one line. A small **Desktop view** button at the bottom switches back to the site as it is (pinch to zoom) and is remembered for that site; **Fit to screen** switches again. Sites with their own phone layout keep it.
 ## v1.0.43.2 — 2026-12-08
 
 - **RSS takes less room** (web page and Android app): Articles, Feeds and Rules are a drop-down menu, on one line with the feed and category menus. On the web page each article's **Mark read** and **Download** are small icons, Mark all as read and Refresh are icons next to the filter, and the selection bar at the bottom shows only icons.

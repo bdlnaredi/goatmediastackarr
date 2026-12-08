@@ -117,9 +117,14 @@ test('pages without their own phone layout get one, pages with one keep it', () 
   const pre = '/site/t';
   const a = sites.rwHtml('<html><head><title>x</title></head><body><table></table></body></html>', 'https://t.example/', pre, 'VPN');
   assert.match(a, /name="viewport" content="width=device-width, initial-scale=1"/);
+  assert.match(a, /goat-fit/, 'squeezed to the screen, with a Desktop view button');
+  // A fixed-width viewport is a desktop page too: it gets the phone's width.
   const b = sites.rwHtml('<html><head><meta name="viewport" content="width=1200"></head><body></body></html>', 'https://t.example/', pre, 'VPN');
   assert.equal((b.match(/name="viewport"/g) || []).length, 1);
-  assert.match(b, /width=1200/);
+  assert.doesNotMatch(b, /content="width=1200"/); assert.match(b, /width=device-width/);
+  // A site with its own phone layout keeps it, untouched.
+  const c = sites.rwHtml('<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>', 'https://t.example/', pre, 'VPN');
+  assert.equal((c.match(/name="viewport"/g) || []).length, 1); assert.doesNotMatch(c, /goat-fit/);
 });
 
 test('tooltips inside onmouseover stay whole, and only real attributes are rewritten', () => {

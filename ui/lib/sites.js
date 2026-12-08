@@ -50,9 +50,24 @@ d.style.cssText='position:fixed;right:10px;bottom:10px;z-index:2147483647;backgr
 })();</script>`;
 }
 
-const MOBILE = '<meta name="viewport" content="width=device-width, initial-scale=1">'
-  + '<style>@media (max-width:820px){html,body{max-width:100vw;overflow-x:auto}img,video,iframe{max-width:100%!important;height:auto}'
-  + 'table{max-width:100%}td,th{word-break:break-word}pre{white-space:pre-wrap}input,select,textarea{max-width:100%}}</style>';
+// For sites built only for desktops: the phone's own width, and nothing wider than the screen (fixed-width page
+// frames, wide tables and pictures are squeezed to fit, long names wrap). A small "Desktop view" button at the bottom
+// switches back to the site as it is (pinch to zoom), and remembers that for the site.
+const MOBILE = key => '<meta name="viewport" content="width=device-width, initial-scale=1" id="goat-vp">'
+  + '<style>@media (max-width:900px){html.goat-fit,html.goat-fit body{max-width:100vw!important;min-width:0!important;overflow-x:hidden!important}'
+  + 'html.goat-fit body{margin:0!important;padding:4px!important}html.goat-fit body *{max-width:100%!important;box-sizing:border-box}'
+  + 'html.goat-fit img,html.goat-fit video,html.goat-fit iframe{height:auto}html.goat-fit table{width:100%!important;table-layout:auto!important}'
+  + 'html.goat-fit td,html.goat-fit th{word-break:break-word;overflow-wrap:anywhere;white-space:normal!important;min-width:0!important}'
+  + 'html.goat-fit pre{white-space:pre-wrap}html.goat-fit [nowrap]{white-space:normal!important}'
+  + 'html.goat-fit .goat-short{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}}'
+  + '#goat-dv{position:fixed;left:8px;bottom:8px;z-index:2147483647;font:600 12px system-ui,sans-serif;padding:6px 10px;border-radius:16px;border:0;'
+  + 'background:rgba(20,24,36,.82);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:none!important}</style>'
+  + `<script>(function(){var k=${JSON.stringify('goat-desktop:' + key)},d=false;try{d=localStorage.getItem(k)==='1'}catch(e){}
+function set(v){d=v;document.documentElement.classList.toggle('goat-fit',!v);var m=document.getElementById('goat-vp');if(m)m.setAttribute('content',v?'width=1100':'width=device-width, initial-scale=1');
+try{localStorage.setItem(k,v?'1':'0')}catch(e){}var b=document.getElementById('goat-dv');if(b)b.textContent=v?'Fit to screen':'Desktop view'}set(d);
+document.addEventListener('DOMContentLoaded',function(){if(Math.min(screen.width,innerWidth)>900)return;
+var c=document.querySelectorAll('td,th');for(var i=0;i<c.length&&i<4000;i++){var t=c[i].textContent.trim();if(t.length<=14&&!/\s{2}/.test(t))c[i].classList.add('goat-short')}var b=document.createElement('button');b.id='goat-dv';b.type='button';
+b.onclick=function(){set(!d)};document.body.appendChild(b);set(d)})})()</script>`;
 
 const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'poster', 'background', 'data-src', 'data-original', 'data-lazy-src', 'data-url']);
 const RAW_TAGS = new Set(['script', 'style', 'textarea', 'title', 'xmp']);
@@ -89,6 +104,8 @@ function rwHtml(html, base, pre, label) {
     const get = k => { const a = attrs.find(x => x.name.toLowerCase() === k); return a && a.raw != null ? unq(a.raw).v : null; };
     // A content security policy from the site would stop the browser's own helper script: leave it out.
     if (tag === 'meta' && /content-security-policy/i.test(get('http-equiv') || '')) { i = j + 1; continue; }
+    // A fixed-width viewport ("width=1200") is a desktop page: left out, so the phone's own width is used instead.
+    if (tag === 'meta' && /^viewport$/i.test(get('name') || '') && !/device-width/i.test(get('content') || '')) { i = j + 1; continue; }
     let o = '<' + tm[1];
     for (const a of attrs) {
       const k = a.name.toLowerCase();
@@ -114,7 +131,7 @@ function rwHtml(html, base, pre, label) {
   // Most tracker sites are built for desktops and say nothing about phones, so a phone shows them zoomed out at
   // desktop width. Tell the phone to use its own width, keep pinch zoom, and stop wide pictures and tables from pushing
   // the page sideways. Sites that already have their own mobile layout keep theirs.
-  const s = shim(base, pre, label) + (/<meta[^>]+name\s*=\s*["']?viewport/i.test(out) ? '' : MOBILE);
+  const s = shim(base, pre, label) + (/<meta[^>]+name\s*=\s*["']?viewport/i.test(out) ? '' : MOBILE(pre));
   return /<head\b[^>]*>/i.test(out) ? out.replace(/<head\b[^>]*>/i, m => m + s) : s + out;
 }
 // An attribute's value without its quotes (and which quote it had).
