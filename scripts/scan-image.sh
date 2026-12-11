@@ -47,7 +47,10 @@ case "$mode" in
             | group_by([.t,.p,.v]) | map({t:.[0].t, p:.[0].p, v:.[0].v, f:([.[].f|select(.!="")]|unique|join(", ")|.[0:60]),
                 h:([.[]|select(.s=="HIGH")]|length), m:([.[]|select(.s=="MEDIUM")]|length), l:([.[]|select(.s=="LOW")]|length)})
             | sort_by(-(.h*100+.m)) | .[:150][] | "| \(.t|.[0:70]) | \(.p) | \(.v) | \(.f) | \(.h) | \(.m) | \(.l) |"' /tmp/trivy.json
-        } >> "$GITHUB_STEP_SUMMARY" || true
+        } > /tmp/trivy-where.md || true
+        cat /tmp/trivy-where.md >> "$GITHUB_STEP_SUMMARY"
+        # In the log too (the run's summary page cannot be read by every tool).
+        echo "::group::Where the holes are"; cat /tmp/trivy-where.md; echo "::endgroup::"
       fi
     fi
     ;;
