@@ -38,6 +38,17 @@ case "$mode" in
         fixed=$(jq "[.Results[]?.Vulnerabilities[]? | select(.Severity==\"$s\" and (.FixedVersion // \"\") != \"\")] | length" /tmp/trivy.json)
         echo "::notice::Security scan: $n $s ($fixed with a fix available)"
       done
+      # Where they are: each part of the image (an app's folder, the system packages) with its counts, biggest first,
+      # on the run's summary page; the whole list is kept with the run (trivy-*.json).
+      cp /tmp/trivy.json "${out%.sarif}.json" 2>/dev/null || true
+      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        { echo "### Security scan: where the holes are"; echo; echo "| Part of the image | Package | Installed | Fixed in | HIGH | MEDIUM | LOW |"; echo "|---|---|---|---|---|---|---|"
+          jq -r '[.Results[]? | .Target as $t | .Vulnerabilities[]? | {t:$t, p:.PkgName, v:.InstalledVersion, f:(.FixedVersion // ""), s:.Severity}]
+            | group_by([.t,.p,.v]) | map({t:.[0].t, p:.[0].p, v:.[0].v, f:([.[].f|select(.!="")]|unique|join(", ")|.[0:60]),
+                h:([.[]|select(.s=="HIGH")]|length), m:([.[]|select(.s=="MEDIUM")]|length), l:([.[]|select(.s=="LOW")]|length)})
+            | sort_by(-(.h*100+.m)) | .[:150][] | "| \(.t|.[0:70]) | \(.p) | \(.v) | \(.f) | \(.h) | \(.m) | \(.l) |"' /tmp/trivy.json
+        } >> "$GITHUB_STEP_SUMMARY" || true
+      fi
     fi
     ;;
   block)

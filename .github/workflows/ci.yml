@@ -75,6 +75,11 @@ jobs:
       - name: Security scan (report)
         # Every known hole (CVE) in the image's software, for the repository's Security tab. Never fails the build.
         run: bash scripts/scan-image.sh goat:ci report trivy-${{ matrix.arch }}.sarif
+      - name: Keep the scan's full list with the run
+        if: always() && hashFiles(format('trivy-{0}.json', matrix.arch)) != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: "trivy-${{ matrix.arch }}", path: "trivy-${{ matrix.arch }}.json", retention-days: 14 }
       - name: Send the scan to the Security tab
         if: always() && hashFiles(format('trivy-{0}.sarif', matrix.arch)) != ''
         continue-on-error: true
