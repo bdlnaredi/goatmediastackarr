@@ -43,7 +43,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +77,18 @@ import com.bdlnaredi.goatstack.ui.Poster
 import com.bdlnaredi.goatstack.ui.SectionTitle
 import com.bdlnaredi.goatstack.ui.rememberLoad
 import com.bdlnaredi.goatstack.ui.theme.LocalGoat
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Category
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bdlnaredi.goatstack.data.Prefs
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -93,7 +104,10 @@ object LibCache {
     }
 }
 
-private val SORTS = listOf("added" to "Newest", "title" to "A–Z", "missing" to "Missing", "size" to "Biggest")
+private val SORTS = listOf("added" to "Newest added", "title" to "Name A–Z", "titleDesc" to "Name Z–A", "year" to "Newest year", "yearAsc" to "Oldest year",
+    "rating" to "Best rated", "size" to "Biggest", "missing" to "Most missing", "next" to "Next episode")
+private val SHOWS = listOf("" to "Everything", "missing" to "Missing something", "complete" to "Complete", "mon" to "Monitored", "unmon" to "Not monitored")
+private val STATUS = mapOf("continuing" to "Continuing", "ended" to "Ended", "upcoming" to "Upcoming", "released" to "Released", "inCinemas" to "In cinemas", "announced" to "Announced", "tba" to "To be announced", "deleted" to "Removed")
 
 @Composable
 fun LibraryScreen() {
@@ -107,6 +121,12 @@ fun LibraryScreen() {
     val cur = libs.firstOrNull { it.id == sid } ?: libs.firstOrNull()
     var filter by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf("added") }
+    var show by rememberSaveable { mutableStateOf("") }
+    var status by rememberSaveable { mutableStateOf("") }
+    var genre by rememberSaveable { mutableStateOf("") }
+    var page by rememberSaveable { mutableStateOf(0) }
+    val prefs by ctx.app.prefs.collectAsStateWithLifecycle()
+    val per = prefs.libPer
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         PageTitle("Library", cur?.let { if (it.type == "sonarr") "Your shows" else "Your movies" }, menu = true)
@@ -118,22 +138,53 @@ fun LibraryScreen() {
             ChoiceRow(libs.map { it.id to it.name }, cur.id, { sid = it; ctx.app.rememberLibrary(it) })
             Spacer(Modifier.height(10.dp))
         }
-        GoatField(filter, { filter = it }, "Find in ${cur.name}", Icons.Rounded.Search, ime = ImeAction.Search, modifier = Modifier.padding(horizontal = 16.dp))
-        Spacer(Modifier.height(10.dp))
-        ChoiceRow(SORTS, sort, { sort = it })
+        GoatField(filter, { filter = it; page = 0 }, "Find in ${cur.name}", Icons.Rounded.Search, ime = ImeAction.Search, modifier = Modifier.padding(horizontal = 16.dp))
+        Spacer(Modifier.height(8.dp))
+        val tvLib = cur.type == "sonarr"
         val data = rememberLoad(cur.id) { LibCache.get(ctx, cur.id, fresh = true) }
+        // Sort and filters as drop-down menus on one line (scrolls sideways when they do not fit).
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            MenuChip(SORTS.filter { it.first != "next" || tvLib }, sort, { sort = it; page = 0 }, Icons.AutoMirrored.Rounded.Sort, "Sort")
+            MenuChip(SHOWS, show, { show = it; page = 0 }, Icons.Rounded.FilterList, "Show")
+            val all = data.value.orEmpty()
+            val statuses = all.map { it.status }.filter { it.isNotBlank() }.distinct().sortedBy { STATUS[it] ?: it }
+            if (statuses.size > 1) MenuChip(listOf("" to "Any status") + statuses.map { it to (STATUS[it] ?: it) }, status, { status = it; page = 0 }, Icons.Rounded.Info, "Status")
+            val genres = all.flatMap { it.genres }.groupingBy { it }.eachCount().entries.sortedBy { it.key }
+            if (genres.isNotEmpty()) MenuChip(listOf("" to "Any genre") + genres.map { it.key to "${it.key} (${it.value})" }, genre, { genre = it; page = 0 }, Icons.Rounded.Category, "Genre")
+        }
+        Spacer(Modifier.height(6.dp))
         LoadView(data) { all ->
             val f = filter.trim().lowercase()
-            val shown = all.filter { f.isEmpty() || it.title.lowercase().contains(f) }.let { l ->
+            val list = all.filter { x ->
+                (f.isEmpty() || x.title.lowercase().contains(f) || x.genres.any { it.lowercase().contains(f) } || x.maker.lowercase().contains(f)) &&
+                when (show) { "missing" -> x.missing > 0; "complete" -> x.missing == 0; "mon" -> x.monitored; "unmon" -> !x.monitored; else -> true } &&
+                (status.isEmpty() || x.status == status) && (genre.isEmpty() || genre in x.genres)
+            }.let { l ->
+                val name = { x: LibItem -> x.title.lowercase().removePrefix("the ").removePrefix("a ") }
                 when (sort) {
-                    "title" -> l.sortedBy { it.title.lowercase().removePrefix("the ") }
+                    "title" -> l.sortedBy(name)
+                    "titleDesc" -> l.sortedByDescending(name)
+                    "year" -> l.sortedByDescending { it.year }
+                    "yearAsc" -> l.sortedBy { if (it.year > 0) it.year else 9999 }
+                    "rating" -> l.sortedByDescending { it.rating }
                     "missing" -> l.sortedByDescending { it.missing }
                     "size" -> l.sortedByDescending { it.size }
+                    "next" -> l.sortedBy { it.next.ifBlank { "9999" } }
                     else -> l.sortedByDescending { it.added }
                 }
             }
-            if (shown.isEmpty()) EmptyState(Icons.Rounded.Search, "Nothing found", if (all.isEmpty()) "This library is empty so far." else "No title matches \"$filter\".")
-            else LazyVerticalGrid(GridCells.Adaptive(ctx.prefs.posterDp.dp), contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            val pages = maxOf(1, (list.size + per - 1) / per)
+            val pg = page.coerceIn(0, pages - 1)
+            val shown = list.drop(pg * per).take(per)
+            val grid = rememberLazyGridState()
+            androidx.compose.runtime.LaunchedEffect(pg, sort, show, status, genre, f) { grid.scrollToItem(0) }
+            if (list.isEmpty()) EmptyState(Icons.Rounded.Search, "Nothing found", if (all.isEmpty()) "This library is empty so far." else "No title matches. Try another search or filter.")
+            else LazyVerticalGrid(GridCells.Adaptive(ctx.prefs.posterDp.dp), state = grid, contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
+                    Text("${list.size} ${if (list.size == 1) "title" else "titles"}" + (if (list.size != all.size) " of ${all.size}" else "") +
+                        if (pages > 1) " · page ${pg + 1} of $pages (${pg * per + 1}–${pg * per + shown.size})" else "",
+                        style = MaterialTheme.typography.labelMedium, color = g.muted)
+                }
                 items(shown, key = { it.id }) { x ->
                     Column(Modifier.clickable { ctx.item(cur.id, if (cur.type == "sonarr") "tv" else "movie", x.id) }) {
                         Box {
@@ -147,6 +198,20 @@ fun LibraryScreen() {
                         Text(x.title, style = MaterialTheme.typography.bodySmall, color = g.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(listOf(if (x.year > 0) x.year.toString() else "", if (x.size > 0) Format.bytes(x.size) else "").filter { it.isNotEmpty() }.joinToString(" · "),
                             style = MaterialTheme.typography.labelSmall, color = g.muted)
+                    }
+                }
+                // Pages: previous and next, the page number, and how many titles a page shows (remembered).
+                item(key = "pager", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { page = pg - 1 }, enabled = pg > 0) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous page", tint = if (pg > 0) g.primary else g.muted) }
+                        Text("Page ${pg + 1} of $pages", style = MaterialTheme.typography.labelLarge, color = g.text)
+                        IconButton(onClick = { page = pg + 1 }, enabled = pg < pages - 1) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next page", tint = if (pg < pages - 1) g.primary else g.muted) }
+                        Spacer(Modifier.weight(1f))
+                        MenuChip(Prefs.LIB_PERS.map { it.toString() to "$it per page" }, per.toString(), { v ->
+                            val first = pg * per
+                            ctx.app.setPrefs(prefs.copy(libPer = v.toInt()))
+                            page = first / v.toInt()
+                        }, Icons.Rounded.GridView, "Per page")
                     }
                 }
             }

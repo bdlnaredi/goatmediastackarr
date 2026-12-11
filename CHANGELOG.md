@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Library in pages** (web page and Android app): 120 titles a page instead of *Show more*, with page numbers (first, last and the ones around), previous and next, and **Per page** (60, 120, 240, 480 or 1,000; remembered). The count at the top says which titles you are seeing ("page 2 of 14, 121–240"). A big library stays quick because only one page is drawn.
+- **Android, Library: sorting and filters.** Sort by name (A–Z or Z–A), date added, year (newest or oldest), rating, size, most missing or next episode; show everything, missing something, complete, monitored or not; filter by status and by genre (with how many of each). Search also finds genres and the network or studio.
 ## v1.0.43.4 — 2026-12-11
 
 - **Fix file permissions** (Health, admins): when Sonarr, Radarr or another app says *Access to the path … is denied* or a folder is not writable, the file was made by another program or user. The new button gives every file in your media and download folders (and the apps' own library folders) back to the apps' user, with read and write rights; nothing is moved or deleted. On the Logs page, such a line has its own **Fix permissions** button for just that folder, and so do Health problems about permissions.

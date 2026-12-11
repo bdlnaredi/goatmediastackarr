@@ -165,6 +165,7 @@ input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;padding:0
 .dlbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none;background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:8px 10px;box-shadow:0 10px 32px rgba(0,0,0,.28);white-space:nowrap}
 .rsm{flex-wrap:nowrap;gap:6px}.rsm>select{flex:1 1 0;min-width:0}
 .lgfx{margin-left:8px;padding:2px 8px;font-size:12px}
+.pager{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:16px 0 6px}.pager button{min-width:38px;padding:6px 10px}.pager button.on,.pager button.on:hover:not(:disabled){background:var(--accent);color:var(--onacc);border-color:var(--accent);font-weight:700}
 .dlbar>*{flex:none}.dlbar.ico .l{display:none}.dlbar.ico button{padding:7px 10px}.dlbar>b{padding:0 6px}.dlbar select{max-width:150px}
 @media(max-width:860px){.dlbar{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 82px)}}
 @media(max-width:760px){.dlbar .l{display:none}.dlbar button{padding:8px 10px}.dlbar select{max-width:96px}}
@@ -3887,7 +3888,9 @@ function rqView(){
     catch(x){$('#r').innerHTML='';$('#e').textContent=x.message}};
   loadQ();loadR();
 }
-let libSel='',libData=[],libShown=120,libPick=false,libTicked=new Set(),libCur=[],libProf=[];
+// The library in pages: [libPage] (from 0), UI.libPer titles each (60 to 1000, chosen at the bottom; remembered).
+const LIB_PERS=[60,120,240,480,1000];
+let libSel='',libData=[],libPage=0,libPick=false,libTicked=new Set(),libCur=[],libProf=[];
 const LB={q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:'',sort:'title',dir:1,view:'grid',open:false};
 const LSTAT={continuing:'Continuing',ended:'Ended',upcoming:'Upcoming',released:'Released',inCinemas:'In cinemas',announced:'Announced',tba:'To be announced',deleted:'Removed'};
 const LSORT={title:['Name',1],year:['Year',-1],added:['Date added',-1],size:['Size on disk',-1],missing:['Most missing',-1],rating:['Rating',-1],runtime:['Runtime',-1],next:['Next episode',1]};
@@ -3939,21 +3942,27 @@ function libView(){
     if($('#lk')){const m=libData.filter(x=>pass(x,q,false)),c={'':m.length,tv:m.filter(x=>x._tv).length,movie:m.filter(x=>!x._tv).length};
       document.querySelectorAll('#lk [data-k]').forEach(b=>{b.classList.toggle('on',b.dataset.k===(LB.kind||''));b.querySelector('[data-n]').textContent=c[b.dataset.k]})}
     document.querySelectorAll('#vw [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===LB.view));
-    $('#ch').innerHTML=cs.map(([k,n])=>`<span class="pill acc">${esc(n)}<a href="#" data-x="${k}" aria-label="Remove filter ${esc(n)}">×</a></span>`).join('')+`<span class="mute">${l.length} ${l.length===1?'item':'items'}${l.length!==libData.length?' of '+libData.length:''}</span>`;
+    const per=LIB_PERS.includes(+UI.libPer)?+UI.libPer:120,pages=Math.max(1,Math.ceil(l.length/per));if(libPage>=pages)libPage=pages-1;if(libPage<0)libPage=0;const off=libPage*per,pg=l.slice(off,off+per);
+    $('#ch').innerHTML=cs.map(([k,n])=>`<span class="pill acc">${esc(n)}<a href="#" data-x="${k}" aria-label="Remove filter ${esc(n)}">×</a></span>`).join('')+`<span class="mute">${l.length.toLocaleString()} ${l.length===1?'item':'items'}${l.length!==libData.length?' of '+libData.length.toLocaleString():''}${pages>1?` · ${T('page')} ${libPage+1} ${T('of')} ${pages} (${off+1}–${off+pg.length})`:''}</span>`;
+    // Page numbers: the first, the last, and two either side of this one.
+    const nums=[...new Set([0,pages-1,...[-2,-1,0,1,2].map(d=>libPage+d)])].filter(n=>n>=0&&n<pages).sort((a,b)=>a-b);
+    const pager=l.length?`<nav class="pager" aria-label="${T('Pages')}"><button data-pg="${libPage-1}" ${libPage?'':'disabled'} aria-label="${T('Previous page')}">‹</button>${nums.map((n,i)=>`${i&&n-nums[i-1]>1?'<span class="mute">…</span>':''}<button data-pg="${n}" class="${n===libPage?'on':''}" ${n===libPage?'aria-current="page"':''}>${n+1}</button>`).join('')}<button data-pg="${libPage+1}" ${libPage<pages-1?'':'disabled'} aria-label="${T('Next page')}">›</button>
+      <label class="mute" style="margin-left:auto">${T('Per page')} <select id="lpp">${LIB_PERS.map(n=>`<option ${n===per?'selected':''}>${n}</option>`).join('')}</select></label></nav>`:'';
     const sub=x=>[x.year||'',LSTAT[x.status]||'',x.missing?((x._tv||t)?x.missing+' missing':'missing'):''].filter(Boolean).join(', ');
-    $('#g').innerHTML=l.length?(LB.view==='grid'?`<div class="grid">${l.slice(0,libShown).map((x,i)=>`<div class="card ${libPick&&libTicked.has(K(x))?'sel':''}" data-v="${i}">${x.rating?`<span class="cn-star">★ ${x.rating.toFixed(1)}</span>`:''}${libPick?`<input type="checkbox" class="tick" data-tk="${esc(K(x))}" ${libTicked.has(K(x))?'checked':''} aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:100%;border-radius:8px;aspect-ratio:2/3;object-fit:cover">`:''}
+    $('#g').innerHTML=l.length?(LB.view==='grid'?`<div class="grid">${pg.map((x,i)=>`<div class="card ${libPick&&libTicked.has(K(x))?'sel':''}" data-v="${off+i}">${x.rating?`<span class="cn-star">★ ${x.rating.toFixed(1)}</span>`:''}${libPick?`<input type="checkbox" class="tick" data-tk="${esc(K(x))}" ${libTicked.has(K(x))?'checked':''} aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:100%;border-radius:8px;aspect-ratio:2/3;object-fit:cover">`:''}
       <h3>${esc(x.title)}</h3><div class="mute">${ALL()?`<span class="pill ${x._tv?'acc':''}" style="font-size:11px;padding:1px 7px;margin-right:4px">${T(x._tv?'Show':'Movie')}</span>`:''}${esc(sub(x))}</div></div>`).join('')}</div>`
-      :l.slice(0,libShown).map((x,i)=>`<div class="box row hov ${libPick&&libTicked.has(K(x))?'sel':''}" data-v="${i}" style="cursor:pointer">${libPick?`<input type="checkbox" data-tk="${esc(K(x))}" ${libTicked.has(K(x))?'checked':''} style="width:20px;height:20px;accent-color:var(--accent)" aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:38px;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
+      :pg.map((x,i)=>`<div class="box row hov ${libPick&&libTicked.has(K(x))?'sel':''}" data-v="${off+i}" style="cursor:pointer">${libPick?`<input type="checkbox" data-tk="${esc(K(x))}" ${libTicked.has(K(x))?'checked':''} style="width:20px;height:20px;accent-color:var(--accent)" aria-label="Select ${esc(x.title)}">`:''}${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:38px;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
       <div class="grow" style="min-width:0"><b>${esc(x.title)}</b> <span class="mute">${x.year||''}</span><div class="mute" style="word-break:break-word">${esc([x.genres.slice(0,3).join(', '),x.maker].filter(Boolean).join(' · '))}</div></div>
       ${x.status?`<span class="pill ${x.status==='continuing'||x.status==='released'?'ok':''}">${esc(LSTAT[x.status]||x.status)}</span>`:''}${x.profile?`<span class="chip">${esc(x.profile)}</span>`:''}
       <span class="mute" style="min-width:64px;text-align:right">${fmt(x.size)}</span>${(x._tv||t)?`<span class="mute" style="min-width:70px;text-align:right">${x.have}/${x.total} eps</span>`:`<span class="pill ${x.have?'ok':'bad'}">${x.have?'Downloaded':'Missing'}</span>`}</div>`).join(''))
-      +(l.length>libShown?'<p><button id="more">Show more</button></p>':''):empty('Nothing matches','Try removing a filter or searching for something else.');
+      +pager:empty('Nothing matches','Try removing a filter or searching for something else.');
     libCur=l;
     document.querySelectorAll('#g [data-v]').forEach(c=>c.onclick=e=>{const x=l[c.dataset.v];
       if(libPick){if(e.target.matches('[data-tk]')===false||true){libTicked.has(K(x))?libTicked.delete(K(x)):libTicked.add(K(x));const on=libTicked.has(K(x));c.classList.toggle('sel',on);const k=c.querySelector('[data-tk]');if(k)k.checked=on;bar()}return}
       openLibItem(svOf(x),x,{onChange:paint,onRemove:load})});
     bar();
-    const mo=$('#more');if(mo)mo.onclick=()=>{libShown+=120;paint()};
+    document.querySelectorAll('#g [data-pg]').forEach(b=>b.onclick=()=>{libPage=+b.dataset.pg;paint();$('#m').scrollIntoView({block:'start'});window.scrollTo({top:0})});
+    const pp=$('#lpp');if(pp)pp.onchange=()=>{const first=libPage*per;UI.libPer=+pp.value;saveUI();libPage=Math.floor(first/+pp.value);paint()};
   };
   const pickedApps=()=>[...new Set([...libTicked].map(k=>k.split(':')[0]))];
   const bar=()=>{const el=$('#bb');if(!el)return;if(!libPick){el.hidden=true;return}el.hidden=false;const n=libTicked.size,one=pickedApps().length<=1,t=ALL()?(one&&n&&(opts.find(s=>s.id===pickedApps()[0])||{}).type==='sonarr'):tv(),canAdd=can('add');
@@ -3982,23 +3991,23 @@ function libView(){
   if($('#lcol'))$('#lcol').onclick=()=>collectionsPage(libSel);
   if($('#pk'))$('#pk').onclick=async()=>{libPick=!libPick;libTicked.clear();$('#pk').setAttribute('aria-pressed',String(libPick));$('#pk').classList.toggle('primary',libPick);$('#pk').textContent=libPick?'Done selecting':'Select';
     if(libPick&&!libProf.length&&!ALL())try{libProf=await api('/api/profiles?sid='+libSel)}catch{}paint()};
-  const readFilters=()=>{const v=i=>$(i)?$(i).value:'';LB.show=v('#f-show')||'all';LB.status=v('#f-status');LB.profile=v('#f-profile');LB.genre=v('#f-genre');LB.maker=v('#f-maker');LB.yf=v('#f-yf');LB.yt=v('#f-yt');LB.rmin=v('#f-rmin');libShown=120;paint()};
+  const readFilters=()=>{const v=i=>$(i)?$(i).value:'';LB.show=v('#f-show')||'all';LB.status=v('#f-status');LB.profile=v('#f-profile');LB.genre=v('#f-genre');LB.maker=v('#f-maker');LB.yf=v('#f-yf');LB.yt=v('#f-yt');LB.rmin=v('#f-rmin');libPage=0;paint()};
   const load=async()=>{try{
     if(ALL()){const [a,b]=await Promise.all([son,rad].map(sv=>api('/api/library?sid='+sv.id).then(l=>l.map(x=>({...x,_sid:sv.id,_tv:sv.type==='sonarr'})))));libData=[...a,...b]}
     else libData=(await api('/api/library?sid='+libSel)).map(x=>({...x,_sid:libSel,_tv:tv()}));
-    if(tab!=='lib')return;libTicked=new Set([...libTicked].filter(k=>libData.some(x=>K(x)===k)));libShown=120;buildFilters();paint();
+    if(tab!=='lib')return;libTicked=new Set([...libTicked].filter(k=>libData.some(x=>K(x)===k)));libPage=0;buildFilters();paint();
     // Opened from an address like /library/tv/<app>/<id>: show that item now.
     if(LIB_OPEN&&(LIB_OPEN.sid===libSel||(ALL()&&libData.some(x=>x._sid===LIB_OPEN.sid)))){const want=LIB_OPEN.id,ws=LIB_OPEN.sid,it=libData.find(x=>String(x.id)===want&&x._sid===ws);LIB_OPEN=null;
       if(it){PAGE_QUIET=true;openLibItem(svOf(it),it,{onChange:paint,onRemove:load})}else toast('That title is no longer in the library','bad')}}catch(x){$('#e').textContent=x.message;$('#g').innerHTML=''}};
   $('#fg').oninput=readFilters;$('#fg').onchange=readFilters;
-  $('#lq').oninput=e=>{LB.q=e.target.value;libShown=120;paint()};
-  $('#sb').onchange=e=>{LB.sort=e.target.value;LB.dir=LSORT[LB.sort][1];libShown=120;paint()};
+  $('#lq').oninput=e=>{LB.q=e.target.value;libPage=0;paint()};
+  $('#sb').onchange=e=>{LB.sort=e.target.value;LB.dir=LSORT[LB.sort][1];libPage=0;paint()};
   $('#sd').onclick=()=>{LB.dir*=-1;paint()};
   $('#fb').onclick=()=>{LB.open=!LB.open;$('#fp').hidden=!LB.open};
   $('#vw').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;LB.view=b.dataset.v;paint()};
   $('#fr').onclick=()=>{Object.assign(LB,{show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});buildFilters();paint()};
   $('#ch').onclick=e=>{const a=e.target.closest('[data-x]');if(!a)return;e.preventDefault();const k=a.dataset.x;LB[k]=k==='show'?'all':'';buildFilters();paint()};
-  if($('#lk'))$('#lk').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;LB.kind=b.dataset.k;libShown=120;paint()};
+  if($('#lk'))$('#lk').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;LB.kind=b.dataset.k;libPage=0;paint()};
   $('#sv').onchange=e=>{libSel=e.target.value;libProf=[];Object.assign(LB,{kind:'',q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});libView()};
   load();
 }

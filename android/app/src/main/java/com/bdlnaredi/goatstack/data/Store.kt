@@ -72,6 +72,8 @@ data class Prefs(
     val lang: String = "",
     /** Unlock with a fingerprint or face instead of typing the PIN (the PIN still works). */
     val biometric: Boolean = false,
+    /** Titles on one page of the Library (60 to 1000). */
+    val libPer: Int = 120,
 ) {
     fun wants(kind: String) = notify && (kind == "test" || kind in kinds.split(','))
     /** How wide a poster is in the grids. */
@@ -79,11 +81,12 @@ data class Prefs(
     /** How often the downloads list asks again, in milliseconds. */
     val refreshMs get() = when (refresh) { "fast" -> 1500L; "slow" -> 6000L; else -> 2500L }
 
-    fun text() = "start=$start\nposters=$posters\nrefresh=$refresh\nspoilers=$spoilers\nconfirmRemove=$confirmRemove\ndismissedUpdate=$dismissedUpdate\nnotify=$notify\nkinds=$kinds\nevery=$every\naskedNotify=$askedNotify\nstyle=$style\nseenVersion=$seenVersion\nlang=$lang\nbiometric=$biometric\nkv=2"
+    fun text() = "start=$start\nposters=$posters\nrefresh=$refresh\nspoilers=$spoilers\nconfirmRemove=$confirmRemove\ndismissedUpdate=$dismissedUpdate\nnotify=$notify\nkinds=$kinds\nevery=$every\naskedNotify=$askedNotify\nstyle=$style\nseenVersion=$seenVersion\nlang=$lang\nbiometric=$biometric\nlibPer=$libPer\nkv=2"
 
     companion object {
         val STARTS = listOf("home", "discover", "library", "downloads")
         val STYLES = listOf("cinema", "dash", "glass", "compact")
+        val LIB_PERS = listOf(60, 120, 240, 480, 1000)
         val ALL_KINDS = listOf("ready", "reqstatus", "request", "report", "download", "problem", "stream", "update", "party")
         /** Everything except each finished download, which can be a lot. */
         const val DEFAULT_KINDS = "ready,reqstatus,request,report,problem,stream,update,party"
@@ -106,6 +109,7 @@ data class Prefs(
                 seenVersion = m["seenVersion"]?.take(40) ?: "",
                 lang = m["lang"]?.takeIf { it in listOf("en", "hi", "es", "de", "fr") } ?: "",
                 biometric = m["biometric"]?.toBooleanStrictOrNull() ?: false,
+                libPer = m["libPer"]?.toIntOrNull()?.takeIf { it in LIB_PERS } ?: d.libPer,
             )
         }
     }
