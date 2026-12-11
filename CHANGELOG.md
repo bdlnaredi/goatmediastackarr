@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Fix file permissions** (Health, admins): when Sonarr, Radarr or another app says *Access to the path … is denied* or a folder is not writable, the file was made by another program or user. The new button gives every file in your media and download folders (and the apps' own library folders) back to the apps' user, with read and write rights; nothing is moved or deleted. On the Logs page, such a line has its own **Fix permissions** button for just that folder, and so do Health problems about permissions.
 ## v1.0.43.3 — 2026-12-08
 
 - **Tracker websites fit your screen:** a site built only for computers (no phone layout, or a fixed desktop width) is squeezed to the width of your phone or window: page frames, wide tables and banners fit, long release names wrap, short columns (size, seeders) stay on one line. A small **Desktop view** button at the bottom switches back to the site as it is (pinch to zoom) and is remembered for that site; **Fit to screen** switches again. Sites with their own phone layout keep it.

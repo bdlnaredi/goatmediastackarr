@@ -75,6 +75,7 @@ async function applyPassword(app, old, pw, s, fetchFn) {
 const SB = require('./stackbackup');
 const JOB = () => process.env.GOAT_BACKUP_JOB || '/run/goat/stackbackup.json';
 let job = null;
+let permJob = null;
 const jobWrite = j => { try { fs.writeFileSync(JOB(), JSON.stringify(j)); fs.chmodSync(JOB(), 0o644); } catch {} };
 const owner = () => ({ uid: Number(process.env.PUID || 99), gid: Number(process.env.PGID || 100) });
 // Backups belong to the PUID user, like the rest of App data, so the interface can list and download them.
@@ -156,6 +157,23 @@ async function handle(msg, exec = { run, restart, svc, markStopped, fetch: (...a
     try { SB.remove(String(msg.name || '')); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
   }
   if (cmd === 'stack-job') return { ok: true, job: job || null };
+  // File permissions in the media and download folders (a job: a big library takes a while). Paths are checked.
+  if (cmd === 'fix-perms') {
+    if (permJob && permJob.running) return { ok: false, error: 'Permissions are already being fixed' };
+    const P = require('./perms'), list = [...new Set((Array.isArray(msg.paths) ? msg.paths : []).map(x => P.allowed(x)).filter(Boolean))];
+    if (!list.length) return { ok: false, error: 'Only folders inside your media and downloads folders can be fixed' };
+    const { uid, gid } = owner();
+    permJob = { running: true, started: Date.now(), paths: list, checked: 0, fixed: 0, failed: 0 };
+    (async () => {
+      for (const d of list) {
+        const base = { checked: permJob.checked, fixed: permJob.fixed, failed: permJob.failed };
+        const r = await P.fix(d, { uid, gid, onProgress: x => Object.assign(permJob, { checked: base.checked + x.checked, fixed: base.fixed + x.fixed, failed: base.failed + x.failed, now: d }) });
+        Object.assign(permJob, { checked: base.checked + r.checked, fixed: base.fixed + r.fixed, failed: base.failed + r.failed, lastError: r.lastError || permJob.lastError });
+      }
+    })().catch(e => { permJob.error = e.message; }).finally(() => { permJob.running = false; permJob.finished = Date.now(); log(`fixed permissions: ${permJob.fixed} of ${permJob.checked}`); });
+    return { ok: true, started: true, paths: list };
+  }
+  if (cmd === 'fix-perms-job') return { ok: true, job: permJob };
   if (cmd === 'set-login') {
     const key = LOGINS[msg.app];
     if (!key) return { ok: false, error: 'Unknown login' };

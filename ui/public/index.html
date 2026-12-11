@@ -164,6 +164,7 @@ input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;padding:0
 .tick{position:absolute;top:14px;left:14px;width:22px;height:22px;z-index:2;accent-color:var(--accent)}
 .dlbar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none;background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:8px 10px;box-shadow:0 10px 32px rgba(0,0,0,.28);white-space:nowrap}
 .rsm{flex-wrap:nowrap;gap:6px}.rsm>select{flex:1 1 0;min-width:0}
+.lgfx{margin-left:8px;padding:2px 8px;font-size:12px}
 .dlbar>*{flex:none}.dlbar.ico .l{display:none}.dlbar.ico button{padding:7px 10px}.dlbar>b{padding:0 6px}.dlbar select{max-width:150px}
 @media(max-width:860px){.dlbar{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 82px)}}
 @media(max-width:760px){.dlbar .l{display:none}.dlbar button{padding:8px 10px}.dlbar select{max-width:96px}}
@@ -3478,7 +3479,7 @@ async function logsView(){
   let lines=[],busy=false;
   const fmt=t=>{if(!t)return'';const d=new Date(t),today=new Date().toDateString()===d.toDateString();return(today?'':d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' ')+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
   const draw=()=>{const o=$('#lgo');if(!o)return;const end=o.scrollHeight-o.scrollTop-o.clientHeight<40;
-    o.innerHTML=lines.length?lines.map(x=>`<div class="lgl ${x.level}"><span class="lgt">${fmt(x.t)}</span>${L.src==='all'||L.src.includes(',')?`<span class="lgs" style="--h:${hue(x.src)}">${esc(nameOf[x.src]||x.src)}</span>`:''}${x.level!=='info'?`<span class="lgv">${LOGLV[x.level][0]}</span>`:''}<span class="lgm">${esc(x.msg)}</span></div>`).join(''):`<p class="mute" style="padding:14px">${L.q||L.lv?'No lines match.':'No lines yet.'}</p>`;
+    o.innerHTML=lines.length?lines.map(x=>`<div class="lgl ${x.level}"><span class="lgt">${fmt(x.t)}</span>${L.src==='all'||L.src.includes(',')?`<span class="lgs" style="--h:${hue(x.src)}">${esc(nameOf[x.src]||x.src)}</span>`:''}${x.level!=='info'?`<span class="lgv">${LOGLV[x.level][0]}</span>`:''}<span class="lgm">${esc(x.msg)}</span>${me.role==='admin'&&permPath(x.msg)?`<button class="ghost lgfx" data-fp="${esc(permPath(x.msg))}" title="${T('Give this folder back to the apps (owner and read/write rights)')}">${ic('key')}${T('Fix permissions')}</button>`:''}</div>`).join(''):`<p class="mute" style="padding:14px">${L.q||L.lv?'No lines match.':'No lines yet.'}</p>`;
     if(end||!o.dataset.seen){o.scrollTop=o.scrollHeight;o.dataset.seen=1}};
   const load=async()=>{if(busy||tab!=='logs'||!$('#lgo'))return;busy=true;
     try{const d=await api(`/api/logs?src=${encodeURIComponent(L.src)}&lines=${L.n}${L.lv?'&level='+L.lv:''}${L.q?'&q='+encodeURIComponent(L.q):''}`);
@@ -4621,6 +4622,30 @@ async function trkView(){
     const b=e.target.closest('[data-dl]');if(b){b.disabled=true;try{await api('/api/trackers/grab','POST',{id:x.id,category:$('#tcat').value});toast('Added to qBittorrent','ok');b.textContent='Added'}catch(er){toast(er.message,'bad');b.disabled=false}}};
 }
 // Duplicate copies: extra videos in a movie's or show's folder, and a movie in two Radarrs.
+// File permissions: files another program (or Unraid's root user) made, which Sonarr, Radarr and the others may not
+// rename or delete ("Access to the path … is denied"). Fixing hands them to the apps' user with read and write rights.
+const PERM_RE=/access to the path .* is denied|permission denied|not writable|EACCES|EPERM|UnauthorizedAccess/i;
+const permPath=m=>{const x=/Access to the path '([^']+)' is denied/i.exec(m)||/(?:EACCES|EPERM|Permission denied)[^']*'(\/[^']+)'/i.exec(m);return x&&/^\/(media|downloads|data)\b/.test(x[1])?x[1]:''};
+async function fixPerms(body){
+  try{const r=await api('/api/goat/fix-perms','POST',body);toast(T('Fixing permissions in')+' '+r.paths.join(', ')+'…','ok');permWatch()}catch(x){toast(x.message,'bad')}
+}
+async function permWatch(){
+  let j;try{j=(await api('/api/goat/fix-perms')).job}catch{return}
+  if($('#prmp'))permDraw(j);
+  if(j&&j.running)return setTimeout(permWatch,2000);
+  if(j&&j.finished&&Date.now()-j.finished<5000)toast(j.failed?`${T('Permissions fixed for')} ${fmtN(j.fixed)}; ${fmtN(j.failed)} ${T('could not be changed')}`:`${T('Permissions fixed')}: ${fmtN(j.fixed)} ${T('of')} ${fmtN(j.checked)} ${T('needed it')}`,j.failed?'bad':'ok');
+}
+const fmtN=n=>Number(n||0).toLocaleString();
+function permDraw(j){const el=$('#prmp');if(!el)return;
+  el.innerHTML=`<div class="row"><b style="font-size:16px" class="grow">${T('File permissions')}</b>${j&&j.running?`<span class="pill">${T('Fixing')}… ${fmtN(j.checked)}</span>`:''}<button id="fpa" ${j&&j.running?'disabled':''}>${ic('key')}${T('Fix file permissions')}</button></div>
+    <p class="mute" style="margin:6px 0 0">${T('If Sonarr, Radarr or another app says "Access to the path … is denied" or a folder is not writable, a file was made by another program or user. This gives every file in your media and download folders back to the apps, with read and write rights. Nothing is moved or deleted.')}</p>
+    ${j&&!j.running&&j.finished?`<p class="mute" style="margin:6px 0 0">${T('Last time')}: ${new Date(j.finished).toLocaleString()} · ${fmtN(j.fixed)} ${T('of')} ${fmtN(j.checked)} ${T('fixed')}${j.failed?` · <span class="bad">${fmtN(j.failed)} ${T('could not be changed')}${j.lastError?' ('+esc(j.lastError)+')':''}</span>`:''}</p>`:''}`;
+  el.querySelector('#fpa').onclick=()=>{if(confirm(T('Fix the owner and rights of every file in your media and download folders? A big library takes a few minutes.')))fixPerms({all:true})};
+}
+async function permPanel(){permDraw(null);permWatch()}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-fp],[data-fpall]');if(!b)return;e.preventDefault();e.stopPropagation();
+  if(b.dataset.fp!==undefined){if(confirm(T('Give this folder back to the apps (owner, read and write rights)?')+'\n\n'+b.dataset.fp.replace(/\/[^/]*$/,'')))fixPerms({path:b.dataset.fp})}
+  else if(confirm(T('Fix the owner and rights of every file in your media and download folders? A big library takes a few minutes.')))fixPerms({all:true})},true);
 async function dupPanel(again){
   const el=$('#dupp');if(!el)return;let d;try{d=await api('/api/dupes')}catch(x){el.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
   const when=t=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -4726,15 +4751,15 @@ async function hlView(){
   // Every app reports the same disks, so they are shown once, with what each folder is for.
   const seen=new Set(),disks=l.flatMap(x=>x.disks||[]).filter(d=>{const k=d.path+'|'+d.total;if(seen.has(k))return false;seen.add(k);return true});
   const diskRow=d=>{const used=(1-d.free/d.total)*100;return `<div style="margin:10px 0"><div class="row" style="gap:4px 12px"><span class="grow"><b style="font-weight:560">${esc(d.label||d.path)}</b>${d.label?` <span class="mute">${esc(d.path)}</span>`:''}</span><span class="mute">${fmt(d.free)} free of ${fmt(d.total)} · ${used.toFixed(0)}% used</span></div><div class="bar" role="img" aria-label="${used.toFixed(0)} percent used"><i class="${used>90?'bad':''}" style="width:${used.toFixed(0)}%"></i></div>${fcLine(d)}</div>`};
-  $('#m').innerHTML=`<div class="panel" id="warns" style="margin-bottom:14px"><b style="font-size:16px">Needs attention</b><div class="mute" style="margin-top:6px">Asking every app…</div></div><div class="panel" id="heal" style="margin-bottom:14px"></div>${me.role==='admin'?'<div class="panel" id="dupp" style="margin-bottom:14px"></div><div class="panel" id="binp" style="margin-bottom:14px"></div><div class="panel" id="upgp" style="margin-bottom:14px"></div>':''}`+(disks.length?`<div class="panel" style="margin-bottom:14px"><b style="font-size:16px">Disk space</b>${disks.map(diskRow).join('')}</div>`:'')+l.map(x=>{
+  $('#m').innerHTML=`<div class="panel" id="warns" style="margin-bottom:14px"><b style="font-size:16px">Needs attention</b><div class="mute" style="margin-top:6px">Asking every app…</div></div><div class="panel" id="heal" style="margin-bottom:14px"></div>${me.role==='admin'?'<div class="panel" id="prmp" style="margin-bottom:14px"></div><div class="panel" id="dupp" style="margin-bottom:14px"></div><div class="panel" id="binp" style="margin-bottom:14px"></div><div class="panel" id="upgp" style="margin-bottom:14px"></div>':''}`+(disks.length?`<div class="panel" style="margin-bottom:14px"><b style="font-size:16px">Disk space</b>${disks.map(diskRow).join('')}</div>`:'')+l.map(x=>{
     const n=x.issues.length+x.queue.length+(x.ok?0:1);
     const k='app:'+x.id;
     return `<div class="panel" style="margin-bottom:14px"><div class="row${n?' hlh':''}"${n?` data-hlt="${esc(k)}"`:''}><b style="font-size:16px">${esc(x.name)}</b>${String(TYPES[x.type]||x.type).toLowerCase()===String(x.name).toLowerCase()?'':`<span class="mute">${esc(TYPES[x.type]||x.type)}</span>`}<span class="grow"></span>${x.missing!=null?`<span class="mute">${x.missing} missing</span>`:''}<span class="pill ${!x.ok?'bad':n?'warn':'ok'}">${!x.ok?'Not reachable':n?n+' to check':'Healthy'}</span>${n?hlTg(k):''}</div>
       ${!x.ok?`<div class="err">${esc(x.error||'')}</div>`:''}
-      <div ${hlOpen(k)?'':'hidden'} data-hlb="${esc(k)}">${x.issues.map(i=>`<div class="box row" style="margin-top:8px"><span class="pill ${i.level==='bad'?'bad':'warn'}">${i.level==='bad'?'Error':'Warning'}</span><span class="grow" style="word-break:break-word">${esc(i.text)}</span></div>`).join('')}
+      <div ${hlOpen(k)?'':'hidden'} data-hlb="${esc(k)}">${x.issues.map(i=>`<div class="box row" style="margin-top:8px"><span class="pill ${i.level==='bad'?'bad':'warn'}">${i.level==='bad'?'Error':'Warning'}</span><span class="grow" style="word-break:break-word">${esc(i.text)}</span>${me.role==='admin'&&PERM_RE.test(i.text)?`<button class="ghost" data-fpall>${ic('key')}${T('Fix permissions')}</button>`:''}</div>`).join('')}
       ${x.queue.length?`<div class="mute" style="margin-top:12px">Downloads that are stuck</div>${x.queue.map(i=>`<div class="box row" style="gap:8px"><div class="grow" style="min-width:0"><b style="word-break:break-word">${esc(i.title)}</b><div class="mute">${esc(i.message)}</div></div>${i.downloadId&&['sonarr','radarr'].includes(x.type)?`<button data-qi="${esc(x.id)}" data-qd="${esc(i.downloadId)}" data-qn="${esc(i.title)}">Import</button>`:''}</div>`).join('')}`:''}</div>
       </div>`}).join('');
-  healPanel();warnPanel();dupPanel();binPanel();upgPanel();
+  healPanel();warnPanel();permPanel();dupPanel();binPanel();upgPanel();
   // Listened for once. The mark is a property, not a data-qi attribute: one on #m would make every click on the page
   // look like an Import button (closest('[data-qi]') finds #m itself) and open an empty import window.
   const mm=$('#m');if(!mm._qiOn){mm._qiOn=true;mm.addEventListener('click',e=>{if(tab!=='hl')return;

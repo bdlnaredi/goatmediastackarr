@@ -137,3 +137,10 @@ test('backups of the stack run as a job in the background, one at a time', async
   assert.equal(fs.readFileSync(path.join(cfg, 'sonarr', 'config.xml'), 'utf8'), '<Config/>');
   assert.deepEqual(x.calls.filter(c => c[0] !== 'mark'), [['stop', 'sonarr'], ['run', 'init.js'], ['start', 'sonarr'], ['restart', 'goat-wire']]);
 });
+
+test('fixing permissions only takes folders inside the media and downloads folders', async () => {
+  const { handle } = require('../goat/control');
+  const r = await handle({ cmd: 'fix-perms', paths: ['/etc', '/config', '../media'] });
+  assert.equal(r.ok, false); assert.match(r.error, /media and downloads/);
+  assert.equal((await handle({ cmd: 'fix-perms-job' })).ok, true);
+});

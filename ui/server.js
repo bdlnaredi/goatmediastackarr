@@ -4279,6 +4279,12 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, t.filter(x => Number.isFinite(x.ms)).sort((a, b) => a.ms - b.ms).slice(0, 8));
     }
     // Kometa (Stack page): its choices, the Plex servers and whether a TMDB key is there, and the end of its log.
+    // Fixing file permissions (Health, and Logs next to an "Access … is denied" line): how the job is going.
+    if (p === '/api/goat/fix-perms' && m === 'GET') {
+      if (adminOnly()) return;
+      const x = await goatControl({ cmd: 'fix-perms-job' }).catch(e => ({ ok: false, error: e.message }));
+      return send(res, x.ok ? 200 : 503, x.ok ? { job: x.job || null } : { error: x.error || 'Not available here' });
+    }
     if (p === '/api/goat/kometa' && m === 'GET') {
       if (adminOnly()) return;
       const K = require('./lib/kometa'), dir = path.join(GOAT_CONFIG, 'kometa');
@@ -4291,6 +4297,21 @@ const goatServer = http.createServer(async (req, res) => {
     if (p.startsWith('/api/goat/') && m === 'POST') {
       if (adminOnly()) return;
       if (DEMO) return send(res, 403, { error: 'This is turned off in the demo' });
+      // { path } fixes the folder a file is in (from a log line); { all: true } every media and download folder,
+      // with Sonarr's, Radarr's and Lidarr's own library folders. The control service checks every folder again.
+      if (p === '/api/goat/fix-perms') {
+        const b = await readBody(req), path = require('path');
+        let paths = [];
+        if (b.path) { const f = String(b.path).trim(); let isDir = false; try { isDir = fs.statSync(f).isDirectory(); } catch {} paths = [isDir ? f : path.dirname(f)]; }
+        else if (b.all) {
+          paths = [process.env.MEDIA_DIR || '/media', process.env.DOWNLOADS_DIR || '/downloads'];
+          for (const sv of db.services.filter(x => ['sonarr', 'radarr', 'lidarr'].includes(x.type) && x.managed))
+            try { for (const f of await call(sv, `/api/${sv.type === 'lidarr' ? 'v1' : 'v3'}/rootfolder`)) if (f.path) paths.push(f.path); } catch {}
+        } else return send(res, 400, { error: 'Say which folder' });
+        const x = await goatControl({ cmd: 'fix-perms', paths }).catch(e => ({ ok: false, error: e.message }));
+        if (!x.ok) return send(res, 400, { error: x.error || 'Could not start' });
+        audit(me.name, 'Fixed file permissions', x.paths.join(', ')); return send(res, 200, { paths: x.paths });
+      }
       if (p === '/api/goat/kometa') {
         const K = require('./lib/kometa'), b = await readBody(req), sv = db.services.find(x => x.type === 'plex' && x.id === b.plex) || db.services.find(x => x.type === 'plex');
         if (!sv) return send(res, 400, { error: 'Connect Plex first (Settings, Apps)' });
