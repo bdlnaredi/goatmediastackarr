@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.43.4 — 2026-12-11
+
 - **Fix file permissions** (Health, admins): when Sonarr, Radarr or another app says *Access to the path … is denied* or a folder is not writable, the file was made by another program or user. The new button gives every file in your media and download folders (and the apps' own library folders) back to the apps' user, with read and write rights; nothing is moved or deleted. On the Logs page, such a line has its own **Fix permissions** button for just that folder, and so do Health problems about permissions.
 ## v1.0.43.3 — 2026-12-08
 
