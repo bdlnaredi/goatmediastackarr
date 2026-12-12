@@ -20,7 +20,9 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     corepack enable && \
     git clone --depth 1 --branch "$tag" https://github.com/seerr-team/seerr /app && \
     export COMMIT_TAG="$tag" && \
-    pnpm install --frozen-lockfile && \
+    # Security fixes its release does not have yet: newer patch versions of these (tar is only used while building).
+    node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("package.json"));p.pnpm=p.pnpm||{};p.pnpm.overrides=Object.assign(p.pnpm.overrides||{},{"tar@<7.5.24":"^7.5.24","nodemailer@<10":"10.2.1","next@<16.4.6":"16.4.6"});fs.writeFileSync("package.json",JSON.stringify(p,null,2))' && \
+    pnpm install --no-frozen-lockfile && \
     pnpm build && \
     rm -rf .next/cache && \
     pnpm prune --prod && \
@@ -73,16 +75,22 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     rm -rf /opt/kometa/.github /opt/kometa/docs /opt/kometa/tests; \
     python3 -m venv /opt/kometa/venv && /opt/kometa/venv/bin/pip install --no-cache-dir -r /opt/kometa/requirements.txt; \
     echo "${tag#v}" > /opt/kometa/.goat-version
-# Security fixes for Python packages the apps bring along, when their own release has an older one (the image scan
-# fails on a critical hole that has a fix): the newest certifi (the list of trusted certificate authorities) and PyJWT
-# in each app's environment, and in the copy Bazarr carries in its libs folder.
-RUN for py in /opt/bazarr/venv/bin/python /opt/sabnzbd/venv/bin/python /opt/deluge/bin/python /opt/kometa/venv/bin/python; do \
-      for pkg in certifi pyjwt; do if "$py" -m pip show -q "$pkg" >/dev/null 2>&1; then "$py" -m pip install --no-cache-dir -q --upgrade "$pkg"; fi; done; \
-    done && \
-    if ls -d /opt/bazarr/libs/certifi* >/dev/null 2>&1; then \
-      rm -rf /opt/bazarr/libs/certifi /opt/bazarr/libs/certifi-*.dist-info && /opt/bazarr/venv/bin/pip install --no-cache-dir -q --no-deps --target /opt/bazarr/libs certifi; fi && \
-    if ls -d /opt/bazarr/libs/[Pp]y[Jj][Ww][Tt]* /opt/bazarr/libs/jwt >/dev/null 2>&1; then \
-      rm -rf /opt/bazarr/libs/jwt /opt/bazarr/libs/[Pp]y[Jj][Ww][Tt]-*.dist-info && /opt/bazarr/venv/bin/pip install --no-cache-dir -q --no-deps --target /opt/bazarr/libs pyjwt; fi
+# Security fixes for Python packages the apps bring along, when their own release has an older one: each package in
+# this list that an app's environment (or the copy Bazarr carries in its libs folder) already has is moved to its newest
+# version. Deluge keeps the setuptools and pyOpenSSL it needs (see above), so its cryptography stays where it is.
+ARG PY_FIXES="certifi pyjwt urllib3 pyasn1 soupsieve dnspython msgpack semver oauthlib setuptools pip"
+RUN set -e; printf 'setuptools<81\npyopenssl<24.3\n' > /tmp/deluge-keep.txt; \
+    for py in /opt/bazarr/venv/bin/python /opt/sabnzbd/venv/bin/python /opt/deluge/bin/python /opt/kometa/venv/bin/python; do \
+      keep=; extra="cryptography pyopenssl"; [ "$py" = /opt/deluge/bin/python ] && keep="-c /tmp/deluge-keep.txt" && extra=; \
+      want=$(for p in $PY_FIXES $extra; do "$py" -m pip show -q "$p" >/dev/null 2>&1 && echo "$p"; done || true); \
+      echo "$py: $(echo $want)"; [ -z "$want" ] || "$py" -m pip install --no-cache-dir -q --upgrade $keep $want; \
+    done; \
+    libs=; for p in $PY_FIXES; do \
+      d=$(find /opt/bazarr/libs -maxdepth 1 -iname "$(echo "$p" | tr - _)-*.dist-info"); \
+      [ -n "$d" ] && rm -rf $d && libs="$libs $p"; \
+    done; \
+    echo "Bazarr libs:$libs"; [ -z "$libs" ] || /opt/bazarr/venv/bin/pip install --no-cache-dir -q --no-deps --upgrade --target /opt/bazarr/libs $libs; \
+    /opt/deluge/bin/python -W ignore -c 'import pkg_resources, deluge.pluginmanagerbase; from OpenSSL.crypto import X509Req'
 # Compiled caches are rebuilt when needed.
 RUN find /opt/bazarr /opt/sabnzbd /opt/deluge /opt/kometa -name __pycache__ -prune -exec rm -rf {} +
 
@@ -137,7 +145,11 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     cd /opt/audiobookshelf/client && npm ci --no-audit --no-fund && npm run generate && rm -rf node_modules .nuxt; \
     cd /opt/audiobookshelf && npm ci --omit=dev --no-audit --no-fund; \
     # Security fixes its release does not have yet (the image scan blocks on them): newer patch versions of these.
-    npm pkg set overrides.form-data='^4.0.4' overrides.proxy-addr='^2.0.8' dependencies.sequelize='^6.37.4' && npm install --omit=dev --no-audit --no-fund; \
+    # Its build tools (node-gyp and the tar it unpacks with) are dropped: the database driver is already built.
+    npm pkg set overrides.form-data='^4.0.4' overrides.proxy-addr='^2.0.8' overrides.tar='^8.0.2' overrides.uuid='^11.1.1' \
+      dependencies.sequelize='^6.37.4' dependencies.axios='^0.36.0' dependencies.nodemailer='^10.1.4' && \
+    npm update --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund; \
+    node -e 'const s=require("sqlite3");new s.Database(":memory:").get("select 1 x",(e,r)=>{if(e||!r)process.exit(1)});require("axios");require("nodemailer");require("sequelize")'; \
     rm -rf .git test docs .github; \
     test -f /opt/audiobookshelf/client/dist/index.html; echo "${tag#v}" > /opt/audiobookshelf/.goat-version
 
@@ -154,7 +166,10 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     git clone -q --depth 1 --branch "$tag" https://github.com/wizarrrr/wizarr /opt/wizarr; cd /opt/wizarr; \
     /usr/local/uv/uv sync --frozen --no-dev --python-preference only-managed; \
     /usr/local/uv/uv run --frozen --no-dev --no-sync pybabel compile -d app/translations || true; \
-    /usr/local/uv/uv pip install --no-config --python .venv/bin/python --upgrade "certifi>=2026.10.18"; .venv/bin/python -c "import certifi; print(\"certifi\", certifi.__version__)"; \
+    /usr/local/uv/uv pip install --no-config --python .venv/bin/python --upgrade "certifi>=2026.10.18"; \
+    have=$(.venv/bin/python -c 'import sys,importlib.metadata as m; n={(d.metadata["Name"] or "").lower().replace("_","-") for d in m.distributions()}; print(*[p for p in sys.argv[1:] if p in n])' urllib3 pyasn1 soupsieve dnspython msgpack semver oauthlib pyjwt cryptography pyopenssl setuptools); \
+    echo "Wizarr fixes: $have"; [ -z "$have" ] || /usr/local/uv/uv pip install --no-config --python .venv/bin/python --upgrade $have; \
+    .venv/bin/python -c "import certifi; print(\"certifi\", certifi.__version__)"; \
     npm --prefix app/static install --no-audit --no-fund && npm --prefix app/static run build:css && rm -rf app/static/node_modules; \
     rm -rf database .cache .git && ln -s /config/wizarr database && ln -s /config/wizarr/cache .cache; \
     echo "${tag#v}" > /opt/wizarr/.goat-version
@@ -211,6 +226,8 @@ RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https
 # System packages: networking/VPN tools, Python for Bazarr/SABnzbd/Tautulli, .NET runtime needs, unpackers for SABnzbd.
 RUN chmod +x /usr/local/bin/fetch-release && \
     apt-get update && \
+    # Ubuntu's security fixes released since its base image was made (the C library among them).
+    apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
       ca-certificates curl jq gnupg tzdata xz-utils git \
       iproute2 iptables wireguard-tools openvpn natpmpc procps \

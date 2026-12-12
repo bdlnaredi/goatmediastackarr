@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Fewer security warnings in the image.** Ubuntu's latest security fixes are installed while building; Audiobookshelf and Seerr get newer versions of the packages their releases bring with known holes (and Audiobookshelf no longer carries its build tools); the Python packages the apps bring along (urllib3, oauthlib, dnspython, soupsieve and others) are moved to their newest versions. Most warnings left are inside the .NET runtime that Sonarr, Radarr, Lidarr and Prowlarr ship with themselves, which only their own updates can fix.
+
 ## v1.0.43.5 — 2026-12-11
 
 - **Library in pages** (web page and Android app): 120 titles a page instead of *Show more*, with page numbers (first, last and the ones around), previous and next, and **Per page** (60, 120, 240, 480 or 1,000; remembered). The count at the top says which titles you are seeing ("page 2 of 14, 121–240"). A big library stays quick because only one page is drawn.
