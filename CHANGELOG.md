@@ -4,7 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
-- **Fewer security warnings in the image.** Ubuntu's latest security fixes are installed while building; Audiobookshelf and Seerr get newer versions of the packages their releases bring with known holes (and Audiobookshelf no longer carries its build tools); the Python packages the apps bring along (urllib3, oauthlib, dnspython, soupsieve and others) are moved to their newest versions. Most warnings left are inside the .NET runtime that Sonarr, Radarr, Lidarr and Prowlarr ship with themselves, which only their own updates can fix (about 400 serious ones left, down from about 490 — most are the same runtime counted once per file).
+- **Fewer security warnings in the image.** Ubuntu's latest security fixes are installed while building; Audiobookshelf and Seerr get newer versions of the packages their releases bring with known holes (and Audiobookshelf no longer carries its build tools); the Python packages the apps bring along (urllib3, oauthlib, dnspython, soupsieve and others) are moved to their newest versions. Most warnings left are inside the .NET runtime that Sonarr, Radarr, Lidarr and Prowlarr ship with themselves, which only their own updates can fix (about 380 serious ones left, down from about 490 — most are the same runtime counted once per file).
 
 ## v1.0.43.5 — 2026-12-11
 
