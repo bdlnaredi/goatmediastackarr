@@ -21,7 +21,7 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     git clone --depth 1 --branch "$tag" https://github.com/seerr-team/seerr /app && \
     export COMMIT_TAG="$tag" && \
     # Security fixes its release does not have yet: newer patch versions of these (tar is only used while building).
-    node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("package.json"));p.pnpm=p.pnpm||{};p.pnpm.overrides=Object.assign(p.pnpm.overrides||{},{"tar@<7.5.24":"^7.5.24","nodemailer@<10":"10.2.1","next@<16.4.6":"16.4.6"});fs.writeFileSync("package.json",JSON.stringify(p,null,2))' && \
+    node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("package.json"));p.pnpm=p.pnpm||{};p.pnpm.overrides=Object.assign(p.pnpm.overrides||{},{"tar@<8.0.2":"^8.0.2","nodemailer@<10":"10.2.1","next@<16.4.6":"16.4.6"});fs.writeFileSync("package.json",JSON.stringify(p,null,2))' && \
     pnpm install --no-frozen-lockfile && \
     pnpm build && \
     rm -rf .next/cache && \
