@@ -207,7 +207,7 @@ class ScreensTest {
         }
         openFromMore("Trackers"); waitFor("Search your trackers")
         compose.onNode(hasSetTextAction()).performTextInput("Dune")
-        compose.onNode(hasSetTextAction()).performImeAction(); waitFor("Dune.Part.Two"); shot("48-tracker-search")
+        compose.onNode(hasSetTextAction()).performImeAction(); waitFor("Dune.Part.Two"); waitFor("Avoid: bad for your ratio"); shot("48-tracker-search")
         tap("Websites"); waitFor("TorrentLeech"); shot("49-tracker-sites"); back()
         openFromMore("Bring in your setup"); waitFor("The old app")
         tap("Sonarr")

@@ -104,6 +104,11 @@ if (DEMO) {
     { id: 'r6', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 5002, title: 'Salt & Ember', year: '2023', poster: '', status: 'approved', stage: 'available', toldReady: 1, at: Date.now() - 864e5 * 12 },
     { id: 'r7', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 5005, title: 'Orbit Breakers', year: '2021', poster: '', status: 'approved', stage: 'available', toldReady: 1, at: Date.now() - 864e5 * 9 });
   const T = 8e12, now0 = Date.now();
+  // Ratio keeper: three trackers in different health.
+  const G = 1024 ** 3;
+  db.settings.ratio = { on: true, prowlarr: false, keep: true, trackers: { 'iptorrents.example': { name: 'IPTorrents', indexerId: 1, min: 1, baseUp: 820 * G, baseDown: 410 * G, baseAt: Date.now() - 864e5 * 20 },
+    'torrentleech.example': { name: 'TorrentLeech', indexerId: 2, min: 1, baseUp: 260 * G, baseDown: 238 * G, baseAt: Date.now() - 864e5 * 9 }, 'torrentday.example': { name: 'TorrentDay', indexerId: 3, min: 0.7 } } };
+  db.ratioCounts = { trk: { 'iptorrents.example': { up: 64 * G, down: 31 * G }, 'torrentleech.example': { up: 3 * G, down: 12 * G }, 'torrentday.example': { up: 140 * G, down: 92 * G } }, seen: {} };
   db.diskHist = { [`/media|${T}`]: { path: '/media', total: T, name: 'Media', pts: Array.from({ length: 15 * 24 }, (_, h) => [now0 - (15 * 24 - h) * 3600e3, Math.round(1.9e12 - h * 2.6e8 + Math.sin(h / 5) * 4e9)]) },
     [`/downloads|${2e12}`]: { path: '/downloads', total: 2e12, name: 'Downloads', pts: Array.from({ length: 15 * 24 }, (_, h) => [now0 - (15 * 24 - h) * 3600e3, Math.round(1.2e12 + Math.sin(h / 9) * 6e10)]) } };
 }
@@ -686,7 +691,7 @@ const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil',
   mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
   pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
 const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -3478,11 +3483,68 @@ function recySync(by) {
 }
 
 
+// ---------- Ratio keeper (lib/ratiokeeper.js): every tracker's upload and download are counted, its standing worked
+// out, and (when chosen) Prowlarr is set per tracker: freeleech only while its ratio is close to the minimum, and a
+// lower priority the worse it stands. Torrents of a tracker that needs upload are not removed by the seeding goals.
+const RK_MS = Math.max(200, +process.env.RATIO_MS || 300000);
+const rkCfg = () => ({ on: false, prowlarr: true, keep: true, trackers: {}, ...(db.settings.ratio || {}) });
+const rkCounts = () => db.ratioCounts || (db.ratioCounts = { trk: {}, seen: {} });
+/** Each tracker (by site) with its standing, its settings and the Prowlarr indexer it is. */
+function rkRows() {
+  const cfg = rkCfg(), cnt = rkCounts().trk, sites = new Set([...Object.keys(cnt), ...Object.keys(cfg.trackers)]);
+  return [...sites].sort().map(site => { const c = cfg.trackers[site] || {}, st = RK.standing(cnt[site], c);
+    return { site, name: c.name || site, indexerId: c.indexerId || 0, min: st.min, baseUp: +c.baseUp || 0, baseDown: +c.baseDown || 0, baseAt: c.baseAt || 0, counted: cnt[site] || { up: 0, down: 0 }, ...st,
+      managed: !!(c.orig && cfg.on && cfg.prowlarr), torrents: Object.values(rkCounts().seen).filter(v => v.s === site).length }; });
+}
+const rkStatus = site => { const r = rkRows().find(x => x.site === RK.siteOf(site)); return r && r.down > 0 ? r : null; };
+// Prowlarr's indexers matched to the trackers' sites (by the addresses they use).
+async function rkIndexers() {
+  const pr = db.services.find(x => x.type === 'prowlarr' && x.managed) || db.services.find(x => x.type === 'prowlarr'); if (!pr) return { pr: null, list: [] };
+  const l = await ext(pr, '/api/v1/indexer').catch(() => []);
+  return { pr, list: (Array.isArray(l) ? l : []).filter(x => x.privacy !== 'public').map(x => ({ id: x.id, name: x.name, sites: [...new Set((x.indexerUrls || [x.baseUrl]).filter(Boolean).map(u => { try { return RK.siteOf(new URL(u).hostname); } catch { return ''; } }).filter(Boolean))], raw: x })) };
+}
+async function ratioTick() {
+  const cfg = rkCfg(); if (!cfg.on) return;
+  const items = await ratioItems().catch(() => []);
+  RK.accumulate(rkCounts(), items.filter(x => x.host).map(x => ({ hash: x.hash, host: x.host, up: x.up, down: x.down })));
+  // Indexers found for trackers not matched yet.
+  const { pr, list } = await rkIndexers();
+  for (const site of Object.keys(rkCounts().trk)) { const c = cfg.trackers[site] || (cfg.trackers[site] = {}); if (!c.indexerId) { const ix = list.find(x => x.sites.includes(site)); if (ix) { c.indexerId = ix.id; c.name = ix.name; } } }
+  // Told when a tracker gets worse.
+  for (const r of rkRows()) { const c = cfg.trackers[r.site] || (cfg.trackers[r.site] = {});
+    if (c.last && c.last !== r.status && (r.status === 'danger' || (r.status === 'watch' && c.last === 'good')))
+      feed('@admins', 'warn', `${r.name}: ratio ${r.ratio != null ? r.ratio.toFixed(2) : '?'}`, `${r.advice}. ${(r.buffer / RK.GB).toFixed(1)} GB left before the minimum ${r.min}.`, 'settings/dlrules');
+    c.last = r.status; }
+  // Prowlarr: freeleech only in danger, and the priority by standing; what it was is kept, to put back.
+  if (pr && cfg.prowlarr) for (const r of rkRows()) { const c = cfg.trackers[r.site]; if (!c || !c.indexerId || r.down <= 0) continue;
+    const ix = list.find(x => x.id === c.indexerId); if (!ix) continue;
+    const raw = JSON.parse(JSON.stringify(ix.raw)), fl = RK.freeleechField(raw.fields), wantFl = r.status === 'danger', wantP = RK.PRIORITY[r.status];
+    if (!c.orig) c.orig = { priority: raw.priority, freeleech: fl ? !!fl.value : null };
+    let change = false;
+    if (raw.priority !== wantP) { raw.priority = wantP; change = true; }
+    if (fl) { const v = wantFl || !!c.orig.freeleech; if (!!fl.value !== v) { fl.value = v; change = true; } }
+    if (change) { try { await ext(pr, `/api/v1/indexer/${raw.id}?forceSave=true`, { method: 'PUT', body: JSON.stringify(raw) }); audit('GoatMediaStackarr', 'Ratio keeper set a tracker', `${r.name}: priority ${wantP}${fl ? ', freeleech only ' + (fl.value ? 'on' : 'off') : ''}`); } catch {} }
+  }
+  db.settings.ratio = cfg; save();
+}
+// Turned off (or Prowlarr no longer managed): each tracker's priority and freeleech setting go back to what they were.
+async function ratioRestore() {
+  const cfg = rkCfg(), { pr, list } = await rkIndexers(); if (!pr) return;
+  for (const c of Object.values(cfg.trackers)) { if (!c.orig || !c.indexerId) continue;
+    const ix = list.find(x => x.id === c.indexerId); if (ix) { const raw = JSON.parse(JSON.stringify(ix.raw)), fl = RK.freeleechField(raw.fields);
+      raw.priority = c.orig.priority ?? raw.priority; if (fl && c.orig.freeleech != null) fl.value = c.orig.freeleech;
+      try { await ext(pr, `/api/v1/indexer/${raw.id}?forceSave=true`, { method: 'PUT', body: JSON.stringify(raw) }); } catch {} }
+    delete c.orig; }
+  db.settings.ratio = cfg; save();
+}
+
 async function seedCheck(dry) {
   const cfg = seedCfg(), items = await seedItems(cfg), busy = await stillImporting(), now = Date.now();
   // "Done seeding": the tracker's goal is met, or (when chosen) the download app has stopped seeding it by its own limit.
   const rows = items.map(x => { const r = ruleFor(cfg, x.host), stopped = !!cfg.done && /^(paused|stopped)UP$/.test(x.state || ''); return { ...x, rule: r ? { tracker: r.tracker, ratio: r.ratio || 0, days: r.days || 0, how: r.how || 'either' } : null, stopped, met: (!!r && goalMet(r, x)) || stopped, importing: busy.has('*') || busy.has(x.hash.toLowerCase()) }; });
   const removed = [];
+  // Ratio keeper: a tracker that needs upload keeps its torrents seeding, even past their goal.
+  const rk = rkCfg(); if (rk.on && rk.keep) for (const x of rows) { const st = x.met && rkStatus(x.host); if (st && st.status !== 'good') { x.met = false; x.keepFor = st.name + ' needs upload (ratio ' + (st.ratio != null ? st.ratio.toFixed(2) : '?') + ')'; } }
   if (!dry && cfg.on) for (const x of rows.filter(r => r.met && !r.importing)) {
     const s = db.services.find(y => y.id === x.sid); if (!s) continue;
     try {
@@ -3562,6 +3624,7 @@ async function monitor() {
     if (saverCfg().on || saverJob) await safe(saverTick);
     if (recyCfg().on && !recyRun && Date.now() - ((db.recyLast || {}).at || 0) > 86400e3) recySync('schedule');
     if (seedCfg().on && Date.now() - (mon.seedT || 0) >= SEED_MS) { mon.seedT = Date.now(); await safe(() => seedCheck(false)); }
+    if (rkCfg().on && Date.now() - (mon.ratioT || 0) >= RK_MS) { mon.ratioT = Date.now(); await safe(() => ratioTick()); }
     for (const s of db.services.filter(x => x.type === 'unraid')) await safe(async () => {
       const k = (await gql(s, '{ array { capacity { kilobytes { used total } } } }')).array.capacity.kilobytes, pct = +k.used / +k.total * 100, lim = a.diskPct || 90;
       if (pct >= lim && !mon.disk[s.id]) { mon.disk[s.id] = 1; feed('@admins', 'problem', 'Array almost full', pct.toFixed(0) + '% of the array is used', 'unraid'); await notify('disk', 'Array almost full', pct.toFixed(0) + '% of the array is used'); }
@@ -7287,6 +7350,35 @@ const goatServer = http.createServer(async (req, res) => {
         rules: cfg.rules.length > 0 || !!cfg.other });
     }
     // Download rules: stuck downloads, the disk guard, Recyclarr (admins).
+    // Ratio keeper: the trackers and their standing; turning it on or off; each tracker's minimum and profile numbers.
+    if (p === '/api/ratiokeeper' && m === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+      const c = rkCfg(); return send(res, 200, { on: c.on, prowlarr: c.prowlarr, keep: c.keep, prowlarrHere: !!db.services.find(x => x.type === 'prowlarr'), trackers: rkRows() });
+    }
+    if (p === '/api/ratiokeeper' && m === 'PUT') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+      const b = await readBody(req), c = rkCfg(), wasManaging = c.on && c.prowlarr;
+      for (const k of ['on', 'prowlarr', 'keep']) if (k in b) c[k] = !!b[k];
+      if (b.tracker && typeof b.tracker.site === 'string') {
+        const site = RK.siteOf(b.tracker.site), t = c.trackers[site] || (c.trackers[site] = {}), gb = v => Math.max(0, Math.min(1e7, +v || 0)) * RK.GB;
+        if ('min' in b.tracker) t.min = Math.max(0.1, Math.min(10, +b.tracker.min || 1));
+        if ('baseUp' in b.tracker || 'baseDown' in b.tracker) {
+          // The profile page's numbers now: what was counted until now is in them already, so counting starts again.
+          t.baseUp = gb(b.tracker.baseUp); t.baseDown = gb(b.tracker.baseDown); t.baseAt = Date.now();
+          const cnt = rkCounts().trk[site]; if (cnt) { cnt.up = 0; cnt.down = 0; }
+        }
+        if ('indexerId' in b.tracker) { t.indexerId = +b.tracker.indexerId || 0; if (t.orig) delete t.orig; }
+        if ('name' in b.tracker) t.name = cut(String(b.tracker.name || ''), 60);
+      }
+      db.settings.ratio = c; save(); audit(me.name, 'Changed the ratio keeper', c.on ? 'on' : 'off');
+      if (wasManaging && !(c.on && c.prowlarr)) await ratioRestore().catch(() => {});
+      if (c.on) { mon.ratioT = 0; ratioTick().catch(() => {}); }
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/ratiokeeper/indexers' && m === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+      const { list } = await rkIndexers(); return send(res, 200, list.map(x => ({ id: x.id, name: x.name, sites: x.sites, freeleech: !!RK.freeleechField(x.raw.fields) })));
+    }
     if (p === '/api/dlrules' && m === 'GET') {
       if (adminOnly()) return;
       return send(res, 200, { stuck: stuckCfg(), stuckLog: (db.stuckLog || []).slice(0, 20), disk: diskCfg(), disks: diskFree(), diskPaused: db.diskPaused ? { at: db.diskPaused.at, disk: db.diskPaused.disk } : null,
@@ -7417,9 +7509,14 @@ const goatServer = http.createServer(async (req, res) => {
       if (!term) return send(res, 400, { error: 'Type what to look for' });
       const cat = { movie: '&categories=2000', tv: '&categories=5000' }[q.get('type')] || '', ix = /^\d+$/.test(q.get('indexer') || '') ? '&indexerIds=' + q.get('indexer') : '';
       const l = await ext(pr, `/api/v1/search?query=${encodeURIComponent(term)}&type=search&limit=100&offset=0${cat}${ix}`);
+      // Ratio keeper: each result says whether it is good for that tracker's ratio, ok, or one to avoid.
+      const rkOn = rkCfg().on, rkByIx = new Map(rkOn ? rkRows().filter(r => r.indexerId && r.down > 0).map(r => [r.indexerId, r]) : []);
       return send(res, 200, (Array.isArray(l) ? l : []).sort((a, b) => (b.seeders || 0) - (a.seeders || 0)).slice(0, 100).map(x => {
         if (grabCache.size > 600) grabCache.clear(); const id = uid(); grabCache.set(id, { u: x.magnetUrl || x.downloadUrl, title: x.title, indexer: x.indexer });
+        const rkx = rkOn ? (rkByIx.get(x.indexerId) || null) : null, jd = rkOn && (x.protocol || 'torrent') === 'torrent' ? RK.judge(x, rkx) : null;
         return { id, title: cut(x.title, 300), size: x.size || 0, seeders: x.seeders || 0, leechers: x.leechers || 0, indexer: cut(x.indexer, 60), indexerId: x.indexerId || 0,
+          ...(jd ? { ratio: { verdict: jd.verdict, why: jd.why.slice(0, 3), tracker: rkx ? { status: rkx.status, ratio: rkx.ratio, buffer: rkx.buffer } : null } } : {}),
+          free: x.downloadVolumeFactor === 0 || (x.indexerFlags || []).map(f => String(f).toLowerCase()).includes('freeleech'),
           date: x.publishDate || '', info: /^https?:\/\//.test(x.infoUrl || '') ? String(x.infoUrl).slice(0, 600) : '', poster: /^https?:\/\//.test(x.posterUrl || '') ? String(x.posterUrl).slice(0, 600) : '', imdb: x.imdbId ? 'tt' + String(x.imdbId).replace(/^tt/, '').padStart(7, '0') : '' };
       }));
     }

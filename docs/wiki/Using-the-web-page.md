@@ -19,6 +19,7 @@ What's playing and who is watching, speeds, the server's health and what needs y
 
 - **Add** searches Sonarr and Radarr at once: every result says *Show* or *Movie*, and **All / Shows / Movies** narrows them. The list beside the box searches only shows, only movies or one app.
 - **Discover**: trending, popular and upcoming from TMDB, Trakt and TheTVDB.
+- **Ratio keeper** (Settings → Download rules): each private tracker's ratio, with advice (download freely, prefer freeleech, freeleech only), tracker search results marked good or to avoid for your ratio, and (if you choose) Prowlarr set per tracker: freeleech only when a ratio is close to its minimum, and a higher priority for healthy trackers.
 - **Follow** an actor or director on their page: you hear when they have a new film or show, and it can be asked for by itself.
 - **Watched elsewhere** (Settings → Account): bring in Letterboxd's or Netflix's export file, or your Trakt or Refract history, so Surprise me and For you know what you've seen.
 - **Refract** (Settings → Account): connect your [Refract](https://getrefract.app) tracker with a personal key. Your Refract history counts as watched here, and what you finish in Plex, Jellyfin, Emby or the app goes to Refract (once a day, and straight away from the app's player).

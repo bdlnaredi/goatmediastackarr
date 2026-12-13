@@ -549,3 +549,6 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 .surp2{display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left;padding:8px;border-radius:12px;background:var(--s2);border:1px solid var(--line);color:inherit}
 .surp2 img{width:44px;aspect-ratio:2/3;object-fit:cover;border-radius:6px}.surp2 small{display:block}
 @media (max-width:600px){.surp{flex-direction:column}.surp img{width:100%;max-width:none}.surp2+.surp2{margin-top:0}}
+/* Ratio keeper */
+.rkt{display:grid;gap:10px}.rkr .stb{margin:8px 0 6px}
+.rkv{font-size:13px;margin-top:3px;color:var(--mute)}.rkv.good b{color:var(--ok-t,#2e9e5b)}.rkv.avoid b{color:var(--bad-t,#d64545)}.rkv.ok b{color:var(--text)}

@@ -27,6 +27,8 @@ import com.bdlnaredi.goatstack.data.tr
 import com.bdlnaredi.goatstack.ui.GoatCard
 import com.bdlnaredi.goatstack.ui.LoadView
 import com.bdlnaredi.goatstack.ui.LocalCtx
+import com.bdlnaredi.goatstack.ui.Badge
+import com.bdlnaredi.goatstack.ui.Format
 import com.bdlnaredi.goatstack.ui.rememberLoad
 import com.bdlnaredi.goatstack.ui.theme.LocalGoat
 import kotlinx.coroutines.launch
@@ -61,6 +63,7 @@ fun DownloadRulesScreen() {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { BackPage("Download rules", "Each one can be switched on or off") }
+        item("ratio") { RatioKeeperPart() }
         item {
             LoadView(pub, Modifier.padding(16.dp)) { p ->
                 Part("Stop public torrents when done", "A torrent from a public tracker stops as soon as it has finished downloading; private trackers keep seeding.") {
@@ -165,4 +168,33 @@ private fun Stepper(before: String, value: Int, after: String, min: Int, max: In
         Text(tr(after), color = g.muted, modifier = Modifier.weight(1f))
     }
     Spacer(Modifier.height(2.dp))
+}
+
+
+/** Ratio keeper: each private tracker's ratio and what to do about it (the minimum and profile numbers are set on the web page). */
+@Composable
+private fun RatioKeeperPart() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val scope = rememberCoroutineScope()
+    val data = rememberLoad { ctx.api.get<com.bdlnaredi.goatstack.data.RatioKeeper>("/api/ratiokeeper") }
+    val d = data.value ?: return
+    fun set(k: String, v: Boolean) = scope.launch { runCatching { ctx.api.send("PUT", "/api/ratiokeeper", buildJsonObject { put(k, v) }) }; data.reload() }
+    Column(Modifier.padding(16.dp)) {
+        Part("Ratio keeper", "Keeps each private tracker's ratio healthy: download freely, prefer freeleech, or freeleech only while a ratio is close to its minimum. Tracker search results say which ones are good for the ratio.") {
+            Toggle("Keep my ratios healthy", d.on) { set("on", it) }
+            if (d.on) {
+                if (d.prowlarrHere) Toggle("Set Prowlarr by it (freeleech only in danger, priority by health)", d.prowlarr) { set("prowlarr", it) }
+                Toggle("Keep seeding while a tracker needs upload", d.keep) { set("keep", it) }
+                d.trackers.filter { it.down > 0 }.forEach { t ->
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.name, style = MaterialTheme.typography.titleSmall, color = g.text, modifier = Modifier.weight(1f))
+                        Badge(when (t.status) { "danger" -> "Danger"; "watch" -> "Watch"; else -> "Healthy" }, when (t.status) { "danger" -> g.bad; "watch" -> g.warn; else -> g.good })
+                    }
+                    Text("Ratio ${t.ratio?.let { "%.2f".format(it) } ?: "—"} (minimum ${t.min}) · ${Format.disk(t.buffer)} left · ${t.advice}", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                }
+            }
+        }
+    }
 }

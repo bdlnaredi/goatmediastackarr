@@ -4,6 +4,13 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Ratio keeper** (Settings → Download rules; the app's Download rules too). Keeps every private tracker's ratio healthy:
+  - What each tracker's torrents upload and download is counted from the torrent apps (a torrent removed later still counts). Enter the uploaded and downloaded totals from a tracker's profile page and the ratio shown is the site's own.
+  - Each tracker is **Healthy** (download freely), **Watch** (prefer freeleech, keep seeding) or **Danger** (freeleech only, keep seeding everything), with how much can still be downloaded before its minimum ratio. You are told when one gets worse.
+  - Tracker search results say **Good for your ratio** (freeleech, upload ×2, many people downloading it), **Fine**, or **Avoid** (it would take a tracker under its minimum, or nobody seeds it).
+  - It can set Prowlarr for you: a tracker in danger searches freeleech only, and the healthier a tracker, the higher its priority, so Sonarr and Radarr pick it first. Everything is put back as it was when you turn it off.
+  - While a tracker needs upload, its torrents keep seeding even past their seeding goals.
+
 - **Much smaller updates.** Until now nearly every layer of the image was made again for each new version, so even a small update downloaded about 1 GB. Now each app is its own layer, made again only when that app has a new release (Ubuntu's and the apps' Python and Node security fixes: once a month). A GoatMediaStackarr update downloads only GoatMediaStackarr itself (a few MB) plus the apps that changed. The first update after this one is still a full download, once.
 
 ## v1.0.43.7 — 2026-12-13

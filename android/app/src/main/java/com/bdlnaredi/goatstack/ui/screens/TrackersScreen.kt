@@ -136,6 +136,12 @@ private fun TrackerSearch() {
                         Badge(h.indexer, g.accent)
                         Text("${Format.disk(h.size)} · ${h.seeders} seeding · ${h.leechers} getting", style = MaterialTheme.typography.labelSmall, color = g.muted)
                     }
+                    // Ratio keeper: whether this one is good for that tracker's ratio.
+                    val r = h.ratio
+                    if (r != null) {
+                        Text((when (r.verdict) { "good" -> "Good for your ratio"; "avoid" -> "Avoid: bad for your ratio"; else -> "Fine for your ratio" }) + r.why.joinToString("") { " · $it" },
+                            style = MaterialTheme.typography.labelSmall, color = when (r.verdict) { "good" -> g.good; "avoid" -> g.bad; else -> g.muted }, modifier = Modifier.padding(top = 4.dp))
+                    } else if (h.free) Text("Freeleech", style = MaterialTheme.typography.labelSmall, color = g.good, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (h.info.isNotEmpty()) GhostButton("Page", icon = Icons.AutoMirrored.Rounded.OpenInNew, modifier = Modifier.weight(1f), onClick = {

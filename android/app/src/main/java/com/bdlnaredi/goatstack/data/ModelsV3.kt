@@ -175,7 +175,14 @@ object Versions {
 
 // ---------- Trackers: searching them, and their websites (/api/sites, /api/trackers) ----------
 @Serializable data class SiteInfo(val id: String = "", val name: String = "", val url: String = "", val vpn: Boolean = true, val category: String = "", val signedIn: Boolean = false)
-@Serializable data class TrackerHit(val id: String = "", val title: String = "", val size: Long = 0, val seeders: Int = 0, val leechers: Int = 0, val indexer: String = "", val date: String = "", val info: String = "")
+@Serializable data class TrackerHit(val id: String = "", val title: String = "", val size: Long = 0, val seeders: Int = 0, val leechers: Int = 0, val indexer: String = "", val date: String = "", val info: String = "",
+    /** Ratio keeper: good, ok or avoid for that tracker's ratio, and why; free: freeleech. */
+    val ratio: RatioVerdict? = null, val free: Boolean = false)
+@Serializable data class RatioVerdict(val verdict: String = "ok", val why: List<String> = emptyList())
+/** Ratio keeper: each tracker's standing. */
+@Serializable data class RatioTracker(val site: String = "", val name: String = "", val ratio: Double? = null, val min: Double = 1.0, val buffer: Long = 0, val up: Long = 0, val down: Long = 0,
+    val status: String = "good", val advice: String = "", val baseUp: Long = 0, val baseDown: Long = 0, val baseAt: Long = 0)
+@Serializable data class RatioKeeper(val on: Boolean = false, val prowlarr: Boolean = true, val keep: Boolean = true, val prowlarrHere: Boolean = false, val trackers: List<RatioTracker> = emptyList())
 @Serializable data class OpenReply(val url: String = "", val direct: Boolean = false, val site: String = "")
 
 /** One release an indexer has for a movie or episode (interactive search). */
