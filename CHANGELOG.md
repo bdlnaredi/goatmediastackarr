@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.1 — 2026-12-13
+
 - **Gaps in shows** (Wanted → Gaps in shows, web page and app): shows with episodes missing between ones you have ("S02: 1–6, 8 here, 7 missing"), seasons that stop early, and seasons with nothing yet. Search for them in one go, or let it look every night (between 1 and 5, up to 60 episodes).
 - **Request limits per kind**: besides "so many requests a week", an admin can now allow so many movies and so many shows (Users). People see what they have left on Requests ("You can ask for 2 movies, 1 show this week") and when the next one frees up.
 - **Guest passes**: an invite (or a person, under Users) can end by itself after a day, a week, a month or a set number of days. When it ends, the person is signed out, cannot sign in again, and their Jellyfin account is turned off.
