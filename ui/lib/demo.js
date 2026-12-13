@@ -324,7 +324,8 @@ function create(opts = {}) {
         const k = mm[1], showM = { type: 'show', ratingKey: '90', title: 'Harbor Lights', year: 2019, childCount: 2, summary: 'A lighthouse keeper and the town that depends on her.', Genre: [{ tag: 'Drama' }], studio: 'Demo TV', thumb: '/library/metadata/90/thumb', librarySectionID: 2 };
         const season = n => ({ type: 'season', ratingKey: '9' + n, index: n, title: 'Season ' + n, parentTitle: 'Harbor Lights', parentRatingKey: '90', leafCount: 6, viewedLeafCount: n === 1 ? 6 : 4, thumb: '/library/metadata/9' + n + '/thumb', librarySectionID: 2 });
         const epi = (n, e) => ({ type: 'episode', ratingKey: n === 2 && e === 5 ? '902' : '9' + n + String(e).padStart(2, '0'), parentIndex: n, index: e, title: e === 5 && n === 2 ? 'The Long Night' : 'Episode ' + e, grandparentTitle: 'Harbor Lights', grandparentRatingKey: '90', parentRatingKey: '9' + n,
-          duration: 3.0e6, viewOffset: 0, viewCount: n === 1 || e < 5 ? 1 : 0, summary: 'The keeper finds something on the rocks.', thumb: '/library/metadata/9' + n + String(e).padStart(2, '0') + '/thumb', grandparentThumb: '/library/metadata/90/thumb', librarySectionID: 2 });
+          duration: 3.0e6, viewOffset: 0, viewCount: n === 1 || e < 5 ? 1 : 0, summary: 'The keeper finds something on the rocks.', thumb: '/library/metadata/9' + n + String(e).padStart(2, '0') + '/thumb', grandparentThumb: '/library/metadata/90/thumb', librarySectionID: 2,
+          Marker: [{ type: 'intro', startTimeOffset: 30000, endTimeOffset: 95000 }, { type: 'credits', startTimeOffset: 2.9e6, endTimeOffset: 3.0e6, final: true }] });
         const all = [1, 2].flatMap(n => [1, 2, 3, 4, 5, 6].map(e => epi(n, e)));
         let md;
         if (k === '90') md = showM; else if (k === '91' || k === '92') md = season(+k[1]); else md = all.find(x => x.ratingKey === k);

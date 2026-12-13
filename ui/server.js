@@ -606,7 +606,7 @@ async function appNewsCheck(force) {
   save(); return c;
 }
 // ---------- Disk space forecast: free space of each disk Sonarr and Radarr see, once an hour, kept for three weeks.
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -4832,18 +4832,30 @@ const goatServer = http.createServer(async (req, res) => {
       for (const [k, v] of playTickets) if (v.exp < Date.now()) playTickets.delete(k);
       for (const [k, v] of offTickets) if (v.exp < Date.now()) offTickets.delete(k);
       // How long it is (to start part way: [at] is the part watched, or [from] seconds in).
-      let duration = 0;
+      // Where the intro and the credits are too (for "Skip intro" and "Next episode"), when the server knows.
+      let duration = 0, markers = [];
       try {
-        if (sv.type === 'plex') duration = Math.round(((((await plexGet(sv, '/library/metadata/' + encodeURIComponent(key))).MediaContainer) || {}).Metadata || [{}])[0].duration / 1000) || 0;
-        else duration = Math.round((((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=RunTimeTicks`)).json()).Items || [{}])[0].RunTimeTicks || 0) / 1e7);
+        if (sv.type === 'plex') {
+          const md = ((((await plexGet(sv, '/library/metadata/' + encodeURIComponent(key) + '?includeMarkers=1')).MediaContainer) || {}).Metadata || [{}])[0];
+          duration = Math.round(md.duration / 1000) || 0; markers = MARKS.fromPlex(md);
+        } else {
+          const it = (((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=RunTimeTicks,Chapters`)).json()).Items || [{}])[0]);
+          duration = Math.round((it.RunTimeTicks || 0) / 1e7);
+          if (sv.type === 'emby') markers = MARKS.fromChapters(it.Chapters, duration);
+          else {
+            const j = pth => jfGet(sv, pth).then(x => x.json()).catch(() => null), k = encodeURIComponent(key);
+            markers = MARKS.fromSegments(await j('/MediaSegments/' + k));
+            if (!markers.length) markers = MARKS.fromIntroSkipper(await j(`/Episode/${k}/Timestamps`) || await j(`/Episode/${k}/IntroTimestamps/v1`));
+          }
+        }
       } catch {}
       let from = Math.max(0, Math.floor(Number(b.from) || 0));
       if (!from && b.at > 0 && b.at < 0.95 && duration) from = Math.floor(duration * b.at);
       if (duration && from > duration - 5) from = 0;
-      if (q === 'orig') { offTickets.set(t, { uid: me.id, sid: sv.id, key, q, name, exp }); return send(res, 200, { url: '/api/offline/file/' + t, hls: false, duration, from }); }
+      if (q === 'orig') { offTickets.set(t, { uid: me.id, sid: sv.id, key, q, name, exp }); return send(res, 200, { url: '/api/offline/file/' + t, hls: false, duration, from, markers }); }
       playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex') });
       // A smaller stream starts at [from]: the player's time 0 is [from] seconds in.
-      return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from });
+      return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from, markers });
     }
     // The episodes either side of the one playing, for the player's previous and next buttons.
     if (p === '/api/play/around' && m === 'GET') {

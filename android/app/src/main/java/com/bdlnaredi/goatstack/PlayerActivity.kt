@@ -54,6 +54,8 @@ import java.io.File
  * server: the original file, or a smaller stream on mobile data), or a video saved on the phone. Seeking, audio and
  * subtitle tracks, speed, picture-in-picture, and it carries on where you stopped. On an episode, previous and next
  * go to the episodes either side (and the next one starts by itself at the end); Save keeps what is playing on the phone.
+ * When Plex, Jellyfin or Emby know where the intro and the end credits are, "Skip intro" and "Next episode" show
+ * while they play (and intros can be skipped by themselves, chosen under the quality button).
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -75,6 +77,11 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var qualityBtn: TextView
     private lateinit var saveBtn: TextView
     private lateinit var titleView: TextView
+    private lateinit var skipBtn: TextView
+    /** Intro and credits of what is playing, and the ones already skipped by themselves (each only once). */
+    private var markers: List<com.bdlnaredi.goatstack.data.Marker> = emptyList()
+    private val autoSkipped = mutableSetOf<Double>()
+    private var skipJob: kotlinx.coroutines.Job? = null
     private var sid = ""; private var key = ""; private var file: String? = null
     private var title = ""; private var sub = ""
     private var quality = "orig"
@@ -113,13 +120,21 @@ class PlayerActivity : ComponentActivity() {
             setOnClickListener { saveToPhone() }
         }
         titleView = TextView(this).apply { setTextColor(Color.WHITE); textSize = 16f; setPadding(36, 24, 36, 24); setShadowLayer(4f, 0f, 0f, Color.BLACK) }
+        skipBtn = TextView(this).apply {
+            setTextColor(Color.BLACK); textSize = 16f; setPadding(48, 28, 48, 28); visibility = View.GONE; isFocusable = true
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f; setColor(0xF2FFFFFF.toInt()) }
+            setOnClickListener { skipNow() }
+        }
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> qualityBtn.visibility = if (file == null) v else View.GONE; saveBtn.visibility = if (file == null) v else View.GONE; titleView.visibility = v })
         setContentView(FrameLayout(this).apply {
             addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(titleView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(qualityBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
             addView(saveBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 150 })
+            addView(skipBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { bottomMargin = 300; marginEnd = 48 })
         })
+        watchMarkers()
         load(intent)
     }
 
@@ -130,6 +145,7 @@ class PlayerActivity : ComponentActivity() {
         title = i.getStringExtra("title").orEmpty(); sub = i.getStringExtra("sub").orEmpty(); doneSent = false
         titleView.text = listOf(title, sub).filter { it.isNotBlank() }.joinToString(" · ")
         prevEp = null; nextEp = null; findAround()
+        markers = emptyList(); autoSkipped.clear(); skipBtn.visibility = View.GONE
         val saved = prefs.getLong(resumeKey, 0L)
         val f = file
         if (f != null) { start(MediaItem.Builder().setUri(Uri.fromFile(File(f))).setMediaMetadata(meta()).build(), saved * 1000); return }
@@ -147,7 +163,7 @@ class PlayerActivity : ComponentActivity() {
                 val api = withContext(Dispatchers.IO) { Widgets.api(this@PlayerActivity) } ?: throw IllegalStateException("Sign in to the app first")
                 val server = withContext(Dispatchers.IO) { Store(this@PlayerActivity).load().server }.trimEnd('/')
                 val r = api.post<PlayLink>("/api/play", buildJsonObject { put("sid", sid); put("key", key); put("title", title); put("sub", sub); put("q", quality); put("from", from); put("at", at) })
-                duration = r.duration
+                duration = r.duration; markers = r.markers
                 base = if (r.hls) r.from else 0L
                 val item = MediaItem.Builder().setUri(server + r.url).setMediaMetadata(meta())
                     .apply { if (r.hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
@@ -243,6 +259,43 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    /** Seconds into the title, to the tenth. */
+    private fun exactPosition(): Double = base + (player?.currentPosition ?: 0L) / 1000.0
+
+    /** The intro or credits playing now (not in its last second, so the button does not flash at the end). */
+    private fun markerNow(): com.bdlnaredi.goatstack.data.Marker? { val t = exactPosition(); return markers.firstOrNull { t >= it.start && t < it.end - 1 } }
+
+    /** Twice a second: shows "Skip intro" / "Next episode" while one plays, and skips intros by themselves when chosen. */
+    private fun watchMarkers() {
+        skipJob?.cancel()
+        skipJob = lifecycleScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(500)
+                val m = if (player?.isPlaying == true || player?.playbackState == Player.STATE_READY) markerNow() else null
+                if (m == null || isInPictureInPictureMode) { skipBtn.visibility = View.GONE; continue }
+                if (m.type == "intro" && prefs.getBoolean("autoskip", false) && autoSkipped.add(m.start)) {
+                    skipNow(); Toast.makeText(this@PlayerActivity, "Skipped the intro", Toast.LENGTH_SHORT).show(); continue
+                }
+                val label = if (m.type == "intro") "Skip intro" else if (nextEp != null) "Next episode ▸" else "Skip credits"
+                if (skipBtn.text.toString() != label) { skipBtn.text = label; skipBtn.contentDescription = label }
+                skipBtn.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    /** The button: past the intro; at the credits, the next episode (or the end of a movie). */
+    private fun skipNow() {
+        val m = markerNow() ?: return
+        skipBtn.visibility = View.GONE
+        if (m.type == "intro") seekTitle(m.end) else nextEp?.let { go(it) } ?: finished()
+    }
+
+    /** Goes to [t] seconds into the title (a smaller stream that starts later than that is asked for again from there). */
+    private fun seekTitle(t: Double) {
+        val p = player ?: return
+        if (t >= base) p.seekTo(((t - base) * 1000).toLong()) else open(t.toLong())
+    }
+
     /** The controls look again at what previous and next can do. */
     private fun refreshControls() { player?.let { view.player = wrapped(it) } }
 
@@ -276,6 +329,10 @@ class PlayerActivity : ComponentActivity() {
                 val metered = runCatching { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered }.getOrDefault(false)
                 prefs.edit().putString(if (metered) "q.cell" else "q.wifi", q).apply()
                 open(position())
+            }
+            .setNeutralButton(if (prefs.getBoolean("autoskip", false)) "Stop skipping intros by itself" else "Skip intros by itself") { _, _ ->
+                val on = !prefs.getBoolean("autoskip", false); prefs.edit().putBoolean("autoskip", on).apply()
+                Toast.makeText(this, if (on) "Intros are skipped by themselves" else "Intros show a Skip button", Toast.LENGTH_SHORT).show()
             }.show()
     }
 
@@ -296,6 +353,7 @@ class PlayerActivity : ComponentActivity() {
         view.useController = !inPip
         qualityBtn.visibility = if (inPip || file != null) View.GONE else qualityBtn.visibility
         saveBtn.visibility = if (inPip || file != null) View.GONE else saveBtn.visibility
+        if (inPip) skipBtn.visibility = View.GONE
     }
 
     override fun onPause() { super.onPause(); savePosition() }

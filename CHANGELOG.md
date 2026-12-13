@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Skip intro and credits** (Android app player). While an intro plays, a **Skip intro** button shows; at the end credits, **Next episode** (or **Skip credits** on a movie or the last episode). It works when the media server knows where they are: Plex finds intros and credits itself, Jellyfin through its media segments or the Intro Skipper plugin, Emby through its intro and credits marks. Under the quality button, **Skip intros by itself** skips every intro without pressing anything. Videos saved on the phone do not have the buttons yet.
+
 - **Family voting** (web page and Android app). On Requests, everyone sees what the others asked for (not who asked) and can vote with **I want this too**. Asking for something that is already asked for adds your vote instead of a second request. The most wanted come first; when two or more people want something its download goes to the front of qBittorrent's queue, and everyone who voted hears when it is ready (and when it is approved or declined). Admins can turn voting off, or have a request approved by itself when 2 to 10 people want it.
 - **What uses the space** (Health, admins; web page and Android app): each library's size, the 25 biggest titles, how much came in over the last 30 days, how much each person's requests take, and when each disk is full at the pace of the last two weeks. The Android app's Health page now shows that fill-up forecast under each disk too.
 
