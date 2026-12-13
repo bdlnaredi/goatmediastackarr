@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.0 — 2026-12-13
+
 - **Ratio keeper** (Settings → Download rules; the app's Download rules too). Keeps every private tracker's ratio healthy:
   - What each tracker's torrents upload and download is counted from the torrent apps (a torrent removed later still counts). Enter the uploaded and downloaded totals from a tracker's profile page and the ratio shown is the site's own.
   - Each tracker is **Healthy** (download freely), **Watch** (prefer freeleech, keep seeding) or **Danger** (freeleech only, keep seeding everything), with how much can still be downloaded before its minimum ratio. You are told when one gets worse.
