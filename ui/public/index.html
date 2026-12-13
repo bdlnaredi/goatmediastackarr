@@ -859,6 +859,7 @@ function invitePanel(){
       <label class="mute">${T('Works for')} <select name="days">${[[1,'1 day'],[7,'7 days'],[30,'30 days'],[0,'Until removed']].map(([v,n])=>`<option value="${v}" ${v===7?'selected':''}>${T(n)}</option>`).join('')}</select></label>
       <label class="mute">${T('People')} <select name="max">${[[1,'1'],[5,'5'],[10,'10'],[0,'Any number']].map(([v,n])=>`<option value="${v}">${T(n)}</option>`).join('')}</select></label>
       <label class="mute">${T('They can')} <select name="pre"><option value="std">${T('Standard')}</option><option value="view">${T('View only')}</option></select></label>
+      <label class="mute">Guest pass <select name="guest"><option value="0">No end</option>${[[1,'Their profile ends after a day'],[3,'…after a weekend (3 days)'],[7,'…after a week'],[30,'…after a month']].map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" name="kids">${T('Kids profile')}</label><label class="mute">${T('up to age')} <select name="age">${[4,7,10,13,16].map(a=>`<option ${a===7?'selected':''}>${a}</option>`).join('')}</select></label></div>
       <div class="mute" style="margin-top:12px">${T('Apps they can open')}</div><div>${services.map(x=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-ia="${x.id}" ${['seerr','plex','jellyfin'].includes(x.type)?'checked':''}>${esc(x.name)}</label>`).join('')}</div>
       ${services.some(x=>x.type==='plex')?`<label class="chk" style="margin-top:12px"><input type="checkbox" name="viaplex" ${PLEXONLY?'checked disabled':''}>${T('Plex accounts only: they join with their Plex account (no password)')}${PLEXONLY?` <span class="mute">(${T('always, while Plex only is on')})</span>`:''}</label>`:''}
@@ -878,7 +879,7 @@ async function wizarrInvite(){
 async function inviteList(){
   const el=$('#ivl');if(!el)return;let l=[];try{l=await api('/api/invites')}catch{return}
   const day=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
-  el.innerHTML=l.length?l.map(x=>`<div class="box row" style="margin-top:8px" data-iv="${x.id}"><b>${esc(x.label||T('Invite'))}</b>${x.viaPlex?`<span class="pill acc">Plex</span>`:''}<span class="pill ${x.live?'ok':''}">${x.live?T('Open'):T('Closed')}</span>${x.kids?`<span class="pill">${T('Kids')} ${x.kids.age}</span>`:''}${x.plex?'<span class="pill">Plex</span>':''}${x.jellyfin?'<span class="pill">Jellyfin</span>':''}
+  el.innerHTML=l.length?l.map(x=>`<div class="box row" style="margin-top:8px" data-iv="${x.id}"><b>${esc(x.label||T('Invite'))}</b>${x.viaPlex?`<span class="pill acc">Plex</span>`:''}${x.guestDays?`<span class="pill warn">Guest pass: ${x.guestDays} day${x.guestDays===1?'':'s'}</span>`:''}<span class="pill ${x.live?'ok':''}">${x.live?T('Open'):T('Closed')}</span>${x.kids?`<span class="pill">${T('Kids')} ${x.kids.age}</span>`:''}${x.plex?'<span class="pill">Plex</span>':''}${x.jellyfin?'<span class="pill">Jellyfin</span>':''}
     <span class="mute">${x.used}${x.max?' / '+x.max:''} ${T('joined')}${x.people.length?': '+esc(x.people.join(', ')):''}${x.exp?' · '+(x.exp>Date.now()?T('until'):T('ended'))+' '+day(x.exp):''}</span><span class="grow"></span><button class="danger" data-ivd>${T('Remove')}</button></div>`).join(''):`<p class="mute" style="margin:0">${T('No invite links yet.')}</p>`;
   el.onclick=async e=>{const b=e.target.closest('[data-ivd]');if(!b)return;const id=b.closest('[data-iv]').dataset.iv;if(!confirm(T('Remove this invite link? Profiles already made with it stay.')))return;
     try{await api('/api/invites/'+id,'DELETE');inviteList()}catch(x){toast(x.message,'bad')}};
@@ -889,7 +890,7 @@ function inviteWire(){
   if($('#ivpl'))api('/api/invites/plexlibs').then(l=>{if($('#ivpl'))$('#ivpl').innerHTML=l.map(x=>`<label class="chk" style="margin:4px 14px 0 0"><input type="checkbox" data-pl="${esc(x.key)}" checked>${esc(x.title)}</label>`).join('')}).catch(()=>{});
   f.onsubmit=async e=>{e.preventDefault();$('#ive').textContent='';
     const v=new FormData(f),b={label:v.get('label'),days:+v.get('days'),max:+v.get('max'),perms:PRESET[v.get('pre')],kids:f.kids.checked?{age:+v.get('age')}:null,access:[...f.querySelectorAll('[data-ia]:checked')].map(c=>c.dataset.ia),
-      plex:f.plexon&&f.plexon.checked?{on:true,libs:[...f.querySelectorAll('[data-pl]:checked')].map(c=>c.dataset.pl)}:null,jellyfin:!!(f.jfon&&f.jfon.checked),welcome:f.welcome.value,viaPlex:!!(f.viaplex&&f.viaplex.checked)};
+      plex:f.plexon&&f.plexon.checked?{on:true,libs:[...f.querySelectorAll('[data-pl]:checked')].map(c=>c.dataset.pl)}:null,jellyfin:!!(f.jfon&&f.jfon.checked),welcome:f.welcome.value,viaPlex:!!(f.viaplex&&f.viaplex.checked),guestDays:+v.get('guest')||0};
     try{const x=await api('/api/invites','POST',b),link=location.origin+'/#invite='+x.code;f.label.value='';inviteList();
       const o=modal(`<div class="row"><h2 style="margin:0;flex:1">${T('Invite link ready')}</h2><button data-x>${T('Close')}</button></div>
         <p class="mute">${T('Send this link, or let them scan the code. It is shown only now.')}</p>
@@ -1224,7 +1225,7 @@ function dashView(){
     <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span>${services.some(x=>x.type==='radarr'||x.type==='sonarr')?'<button id="sup" title="Something from the library you have not watched">🎲 Surprise me</button>':''}<button id="cz">${ic('set')}Customize</button></div>
     ${services.length?'':`<div class="panel"><b>Nothing connected yet</b><p class="mute">${me.role==='admin'?'Connect Sonarr, Radarr, qBittorrent or any other app to see it here.':'Ask the admin which apps you can use.'}</p>${me.role==='admin'?'<button class="primary" id="go">Connect an app</button>':''}</div>`}
     ${L.order.filter(k=>!L.hidden.includes(k)).map(k=>S[k]).join('')}`;
-  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;
+  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();
   if([10,11,0].includes(new Date().getMonth())&&services.some(x=>x.type==='tautulli')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="wrgo"><span><small>${wrapYear()} in review</small><b>Your year in Plex: hours, top shows and movies, longest binge</b></span>${ic('chev')}</button>`);$('#wrgo').onclick=()=>wrappedOpen()}}
   forYou($('#fy'));
   if(arrOn)Cinema.load(api).then(art=>{
@@ -1661,7 +1662,7 @@ function svcView(){
       <span class="mute" id="t${s.id}">Checking</span><span class="row">${['rutorrent','deluge','transmission'].includes(s.type)&&!s.managed&&services.some(x=>['sonarr','radarr','lidarr'].includes(x.type))?`<button data-ua="${s.id}" title="Add it to Sonarr, Radarr and Lidarr as a download client">Use in Sonarr/Radarr</button>`:''}${s.managed?`<span class="mute" style="font-size:12px" title="${T('Built-in apps talk to each other inside the container; this is kept up to date by itself.')}">${T('Set up by the stack')}</span>`:`<button data-e="${s.id}">Edit</button><button class="danger" data-x="${s.id}">Remove</button>`}</span></div>`).join('')||empty('No apps yet','Add Sonarr, Radarr, qBittorrent or any other app to get started.');
     services.forEach(async s=>{let ok=false;try{ok=(await api('/api/status/'+s.id)).ok}catch{}const d=$('#d'+s.id);if(!d)return;d.className='dot '+(ok?'ok':'bad');$('#t'+s.id).textContent=ok?'Online':'Not reachable'})};
   draw();
-  $('#aa').onclick=()=>appDialog(null,render);
+  $('#aa').onclick=()=>appDialog(null,render);if(me.role==='admin')livePanel();
   $('#al3').onclick=async e=>{const ed=e.target.closest('[data-e]'),rm=e.target.closest('[data-x]'),ua=e.target.closest('[data-ua]');
     if(ua){ua.disabled=true;try{const r=await api(`/api/clients/${ua.dataset.ua}/arr`,'POST',{});toast(r.results.map(x=>`${x.app}: ${x.result}`).join(' · '),r.results.every(x=>!/^failed/.test(x.result))?'ok':'bad')}catch(x){toast(x.message,'bad')}ua.disabled=false;return}
     if(ed)appDialog(services.find(s=>s.id===ed.dataset.e),render);
@@ -1672,7 +1673,7 @@ const PERMS=[['add','Add downloads and things to the library'],['control','Pause
 const presetOf=u=>{if(!u.perms)return 'std';const v=PERMS.map(([k])=>u.perms[k]!==false);return v.every(Boolean)?'std':v.every(x=>!x)?'view':'custom'};
 
 async function stRules(){
-  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
+  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();leavingPanel();powerPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
   $('#m').innerHTML=skel(3);
   let sch,rules,meta;
   try{[sch,rules,meta]=await Promise.all([api(`/api/qb/${s.id}/schedule`),api('/api/seedrules'),api(`/api/qb/${s.id}/meta`)])}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
@@ -1701,7 +1702,7 @@ async function stRules(){
   $('#rl3').onclick=e=>{const d=e.target.closest('[data-d]');if(d)d.closest('[data-rr]').remove()};
   $('#sr3').onclick=async()=>{const list=[...document.querySelectorAll('[data-rr]')].map(r=>({sid:s.id,category:r.querySelector('[data-c]').value,ratio:r.querySelector('[data-r]').value,minutes:r.querySelector('[data-m]').value}));
     try{await api('/api/seedrules','PUT',{rules:list});toast('Rules saved. They apply within a minute.','ok')}catch(x){toast(x.message,'bad')}};
-  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
+  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();leavingPanel();powerPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.
 // Preferred audio languages: the order to prefer them in, set up in Radarr and Sonarr, and marked in interactive search.
@@ -1853,6 +1854,82 @@ async function saverPanel(){
   };
   // While it works, the progress is looked at again every few seconds.
   const tick=setInterval(async()=>{if(!document.contains(box)){clearInterval(tick);return}if(d.running||d.force){if(!box.contains(document.activeElement)||document.activeElement.tagName==='BUTTON'){await load();draw()}}},5000);
+}
+// Home → Leaving soon: what the space rules will remove, and when; anyone can keep a title.
+async function leavingRow(){
+  let d;try{d=await api('/api/leaving')}catch{return}
+  if(!d.list.length||tab!=='dash'||$('#lvr'))return;
+  const el=document.createElement('section');el.id='lvr';el.className='panel';el.style.cssText='margin:0 0 16px';
+  const draw=()=>{el.innerHTML=`<div class="row" style="gap:10px"><b class="grow" style="font-size:16px">Leaving soon</b><span class="mute">${d.list.length} title${d.list.length===1?'':'s'}</span></div>
+    <p class="mute" style="margin:4px 0 10px">The space rules remove these on the day shown. Still want one? Keep it.</p>
+    <div class="strip">${d.list.map((x,i)=>`<div class="lvc">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy">`:`<div class="lvp">${esc(x.title)}</div>`}<b>${esc(x.title)}</b><small class="mute">${esc(x.why)} · goes ${esc(new Date(x.at).toLocaleDateString(undefined,{day:'numeric',month:'short'}))}</small><button class="primary" data-kp="${i}">Keep it</button></div>`).join('')}</div>`};
+  draw();const h=$('#m').querySelector('.dh,.row');(h&&h.parentNode===$('#m')?h:$('#m').firstChild).after(el);
+  el.onclick=async e=>{const b=e.target.closest('[data-kp]');if(!b)return;const x=d.list[+b.dataset.kp];b.disabled=true;
+    try{await api('/api/leaving/keep','POST',{key:x.key});toast(`${x.title} stays`,'ok');d.list.splice(+b.dataset.kp,1);d.list.length?draw():el.remove()}catch(er){toast(er.message,'bad');b.disabled=false}};
+}
+// Settings → Download rules → Space rules: what was watched long ago goes (after a warning, with Keep for everyone).
+async function leavingPanel(){
+  const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
+  let d;const load=async()=>{d=await api('/api/leaving')};try{await load()}catch(x){box.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
+  const sel=(k,opts)=>`<select data-lr="${k}" style="width:auto">${opts.map(([v,n])=>`<option value="${v}"${+d.rules[k]===v?' selected':''}>${n}</option>`).join('')}</select>`;
+  const draw=()=>{const r=d.rules;box.innerHTML=`<h3 style="margin-top:0">Space rules (leaving soon)</h3>
+    <p class="mute" style="margin-top:0">Removes what everyone is done with, never without warning: a title first shows under <b>Leaving soon</b> on Home for some days, the people who asked for it hear, and anyone can press <b>Keep it</b>. With the recycle bin on, a removed title can be put back from there.</p>
+    <label class="chk" style="display:flex;gap:10px;align-items:center;margin:0 0 10px"><input type="checkbox" data-lr="on" ${r.on?'checked':''}><b style="font-weight:600">Remove what was watched a while ago</b></label>
+    ${r.on?`<div class="row" style="gap:8px 14px;flex-wrap:wrap"><label class="mute">Last watched ${sel('days',[[30,'a month ago'],[60,'2 months ago'],[90,'3 months ago'],[180,'6 months ago'],[365,'a year ago']])}</label>
+      <label class="mute">Never watched, added ${sel('unwatchedDays',[[0,'— (keep them)'],[180,'6 months ago'],[365,'a year ago'],[730,'2 years ago']])}</label>
+      <label class="mute">Only while free space is under ${sel('freePct',[[0,'— (always)'],[10,'10%'],[15,'15%'],[20,'20%'],[30,'30%']])}</label>
+      <label class="mute">Warning ${sel('warn',[[3,'3 days'],[7,'7 days'],[14,'14 days']])}</label></div>
+      <div class="row" style="gap:14px;margin-top:8px"><label class="chk"><input type="checkbox" data-lr="movies" ${r.movies?'checked':''}>Movies</label><label class="chk"><input type="checkbox" data-lr="shows" ${r.shows?'checked':''}>Shows that ended</label></div>
+      <p class="mute" style="font-size:13px">Never removed: a title someone who asked (or voted) for has not watched yet, and anything kept. ${d.list.length?`Now on the list: ${d.list.length}.`:'Nothing on the list now.'}</p>
+      ${d.kept.length?`<details><summary class="mute" style="cursor:pointer">Kept (${d.kept.length})</summary>${d.kept.map(k=>`<div class="row" style="gap:8px;margin-top:6px"><span class="grow">${esc(k.title||k.key)}</span><span class="mute">by ${esc(k.by||'')}</span><button data-uk="${esc(k.key)}">Not kept</button></div>`).join('')}</details>`:''}`:''}`};
+  draw();
+  box.onchange=async e=>{const t=e.target.closest('[data-lr]');if(!t)return;const k=t.dataset.lr,v=t.type==='checkbox'?t.checked:+t.value;
+    try{await api('/api/leaving/rules','PUT',{[k]:v});toast('Saved','ok');await load();draw()}catch(x){toast(x.message,'bad')}};
+  box.onclick=async e=>{const b=e.target.closest('[data-uk]');if(!b)return;try{await api('/api/leaving/keep','POST',{key:b.dataset.uk,keep:false});await load();draw()}catch(x){toast(x.message,'bad')}};
+}
+// Settings → Apps → Live TV: channel lists (M3U). The app's Live TV plays them; Jellyfin gets them as a tuner.
+async function livePanel(){
+  const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
+  let d;const load=async()=>{d=await api('/api/livetv')};try{await load()}catch(x){box.remove();return}
+  const groups=()=>{const g={};for(const c of d.channels)(g[c.group||'Other']=g[c.group||'Other']||[]).push(c);return Object.entries(g).sort((a,b)=>b[1].length-a[1].length)};
+  const draw=()=>{box.innerHTML=`<h3 style="margin-top:0">Live TV</h3>
+    <p class="mute" style="margin-top:0">Add channel lists (M3U files): free ones below, or your IPTV provider's. The channels play in the Android app's Live TV, and Jellyfin gets each list as a tuner (its Live TV and guide).</p>
+    ${d.lists.map(l=>`<div class="box row" style="gap:10px;margin-bottom:8px"><b class="grow">${esc(l.name)}</b><span class="mute">${d.channels.filter(c=>c.list===l.id).length} channels${l.error?` · <span style="color:var(--bad-t)">${esc(l.error)}</span>`:''}${l.jfError?` · ${esc(l.jfError)}`:''}</span><button class="danger" data-ld="${l.id}">Remove</button></div>`).join('')}
+    <form id="lvf" class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input name="name" placeholder="Name (Hindi channels…)" style="max-width:180px"><input name="url" placeholder="https://…/list.m3u" required style="flex:1;min-width:220px"><input name="epg" placeholder="Guide (XMLTV) address, optional" style="flex:1;min-width:200px"><button class="primary">Add</button></form>
+    ${d.suggested.length?`<div class="mute" style="margin-top:10px;font-size:13px">Free lists from <a href="https://github.com/iptv-org/iptv" target="_blank" rel="noopener">iptv-org</a> (publicly available channels): ${d.suggested.map((x,i)=>`<button class="lnk" data-ls="${i}" type="button">${esc(x.name)}</button>`).join(' · ')}</div>`:''}
+    ${d.channels.length?`<details style="margin-top:12px"><summary style="cursor:pointer">${d.channels.length} channels</summary>${groups().map(([g,l])=>`<div class="mute" style="margin:10px 0 4px">${esc(g)} (${l.length})</div><div class="lvch">${l.slice(0,60).map(c=>`<span>${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy">`:''}${esc(c.name)}</span>`).join('')}${l.length>60?`<span class="mute">+${l.length-60}</span>`:''}</div>`).join('')}</details>`:''}`};
+  draw();
+  const add=async b=>{try{const r=await api('/api/livetv/lists','POST',b);toast(`Added${r.jellyfin&&r.jellyfin.length?' (and to '+r.jellyfin.join(', ')+')':''}`,'ok');await load();draw()}catch(x){toast(x.message,'bad')}};
+  box.onsubmit=e=>{e.preventDefault();const f=e.target;add({name:f.name.value,url:f.url.value,epg:f.epg.value})};
+  box.onclick=async e=>{const s2=e.target.closest('[data-ls]'),dl=e.target.closest('[data-ld]');
+    if(s2){const x=d.suggested[+s2.dataset.ls];s2.disabled=true;await add({name:x.name,url:x.url})}
+    if(dl&&confirm('Remove this channel list?')){try{await api('/api/livetv/lists','DELETE',{id:dl.dataset.ld});await load();draw()}catch(x){toast(x.message,'bad')}}};
+}
+// Settings → Download rules → Wake and sleep: the server sleeps when nothing is going on, inside the hours chosen, and
+// wakes at a set time (or from the Android app: Wake-on-LAN).
+async function powerPanel(){
+  const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
+  let d;const load=async()=>{d=await api('/api/power')};try{await load()}catch(x){box.remove();return}
+  const draw=()=>{box.innerHTML=`<h3 style="margin-top:0">Wake and sleep the server</h3>
+    <p class="mute" style="margin-top:0">Saves electricity: inside the hours below, when nobody is watching, nothing is downloading and no file is being made smaller, the computer this runs on goes to sleep. It wakes at the time below, or from the Android app (Wake-on-LAN, at home).</p>
+    <ol class="mute" style="font-size:13.5px;padding-left:18px;margin:0 0 10px"><li>Add this key to the computer's SSH keys (Unraid: <b>Users → root → SSH authorized keys</b>), so GoatMediaStackarr may put it to sleep:<div class="row" style="margin:6px 0"><input readonly value="${esc(d.pub)}" style="flex:1;font-family:ui-monospace,monospace;font-size:12px"><button type="button" id="pwk">Copy</button></div></li>
+      <li>For waking from the phone: turn on Wake-on-LAN in the computer's BIOS (and on Unraid: Settings → Network → Wake on LAN), and enter its network card's MAC address below.</li></ol>
+    <form id="pwf"><div class="row" style="gap:8px 14px;flex-wrap:wrap"><label class="mute">Computer <input name="host" value="${esc(d.host)}" placeholder="${esc(d.guess||'192.168.1.10')}" style="width:150px"></label><label class="mute">User <input name="user" value="${esc(d.user)}" style="width:80px"></label>
+      <label class="mute">MAC <input name="mac" value="${esc(d.mac)}" placeholder="aa:bb:cc:dd:ee:ff" style="width:160px"></label></div>
+      <div class="row" style="gap:8px 14px;flex-wrap:wrap;margin-top:8px"><label class="mute">Sleep between <input type="time" name="from" value="${esc(d.from)}" style="width:auto"></label><label class="mute">and <input type="time" name="to" value="${esc(d.to)}" style="width:auto"></label>
+      <label class="mute">after <select name="idle" style="width:auto">${[15,30,60,120].map(n=>`<option value="${n}"${d.idle===n?' selected':''}>${n} min</option>`).join('')}</select> with nothing going on</label>
+      <label class="mute">Wake at <input type="time" name="wake" value="${esc(d.wake)}" style="width:auto"></label></div>
+      <label class="chk" style="display:flex;gap:10px;align-items:center;margin:12px 0 0"><input type="checkbox" name="on" ${d.on?'checked':''}><b style="font-weight:600">Put the server to sleep when nothing is going on</b></label>
+      <div class="row" style="margin-top:10px;gap:8px"><button class="primary">Save</button><button type="button" id="pwt">Test the key</button><button type="button" id="pws" class="danger">Sleep now</button></div></form>
+    <div class="mute" id="pwm" style="margin-top:8px;font-size:13px">${d.error?`<span style="color:var(--bad-t)">Last try: ${esc(d.error)}</span> · `:''}${d.slept?`Last slept ${esc(ago(d.slept))}. `:''}${d.busy.length?`Busy now: ${esc(d.busy.join(', '))}.`:''}</div>`;
+    box.querySelector('#pwk').onclick=()=>copyText(d.pub);
+    box.querySelector('#pwf').onsubmit=async e=>{e.preventDefault();const f=e.target;
+      try{await api('/api/power','PUT',{host:f.host.value,user:f.user.value,mac:f.mac.value,from:f.from.value,to:f.to.value,idle:+f.idle.value,wake:f.wake.value,on:f.on.checked});toast('Saved','ok');await load();draw()}catch(x){toast(x.message,'bad')}};
+    box.querySelector('#pwt').onclick=async()=>{const m2=box.querySelector('#pwm');m2.textContent='Trying…';
+      try{const r=await api('/api/power/test','POST');m2.innerHTML=`Reached <b>${esc(r.host)}</b>: it can sleep (${esc(r.states||'?')})${r.rtcwake?', and wake by itself at the time set':', but cannot wake by itself (no rtcwake): wake it from the app'}.`}catch(x){m2.innerHTML=`<span style="color:var(--bad-t)">${esc(x.message)}</span>`}};
+    box.querySelector('#pws').onclick=async()=>{if(!confirm(`Put the server to sleep now?${d.wake?' It wakes at '+d.wake+'.':''} Everything stops until it wakes.`))return;try{await api('/api/power/sleep','POST');toast('Going to sleep','ok')}catch(x){toast(x.message,'bad')}};
+  };
+  draw();
 }
 // Settings → Download rules → Ratio keeper: every tracker's ratio (counted from the torrent apps, on top of the numbers
 // on its profile page when entered), what to do about it, and (when chosen) Prowlarr set per tracker by it.
@@ -2232,10 +2309,11 @@ async function usrView(){
       <p class="mute" style="margin:4px 0 0;font-size:13px">A simpler look with only what is already here and rated for that age (titles without a rating are left out). No searching, discovering or requesting.</p>
       <div class="row" style="margin-top:10px;gap:8px 12px;flex-wrap:wrap"><label class="chk"><input type="checkbox" data-bd ${u.bedtime?'checked':''}>Bedtime</label><label class="mute">from <input type="time" data-bf value="${esc((u.bedtime||{}).from||'21:00')}" style="width:auto"></label><label class="mute">to <input type="time" data-bt value="${esc((u.bedtime||{}).to||'07:00')}" style="width:auto"></label><label class="chk"><input type="checkbox" data-bs ${(u.bedtime||{}).school?'checked':''}>School nights only</label></div>
       <p class="mute" style="margin:4px 0 0;font-size:13px">Nothing plays in those hours (by the server clock): Plex and Jellyfin streams stop with a message, and the app's player waits. School nights are Sunday to Thursday.</p>
+      <div class="row" style="margin-top:10px;gap:8px 12px;flex-wrap:wrap"><span class="mute">Guest pass</span><select data-gp style="width:auto"><option value="">No end</option>${[1,3,7,14,30].map(n=>`<option value="${n}">Ends in ${n===1?'a day':n+' days'}</option>`).join('')}${u.guestUntil?`<option value="keep" selected>${u.guestEnded?'Ended':'Ends'} ${esc(new Date(u.guestUntil).toLocaleString())}</option>`:''}</select></div>
       <div class="mute" style="margin-top:14px">Apps this profile can open</div><div>${services.map(s=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-ac="${s.id}" ${u.access.includes(s.id)?'checked':''}>${esc(s.name)}</label>`).join('')||'<span class="mute">Add apps first.</span>'}</div>
       <div class="row" style="margin-top:14px"><span class="mute">What this profile can do</span><select data-pre aria-label="Preset"><option value="std" ${presetOf(u)==='std'?'selected':''}>Standard</option><option value="view" ${presetOf(u)==='view'?'selected':''}>View only</option><option value="custom" ${presetOf(u)==='custom'?'selected':''}>Custom</option></select></div>
       <div>${PERMS.map(([k,n])=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-pm="${k}" ${!u.perms||u.perms[k]!==false?'checked':''}>${n}</label>`).join('')}</div>
-      <div class="row" style="margin-top:14px"><span class="mute">Requests</span><label class="mute">Limit <input type="number" min="0" max="1000" data-rl value="${u.reqLimit?u.reqLimit.n:''}" placeholder="None" style="width:80px"></label>
+      <div class="row" style="margin-top:14px"><span class="mute">Requests</span><label class="mute">All <input type="number" min="0" max="1000" data-rl value="${u.reqLimit&&u.reqLimit.n?u.reqLimit.n:''}" placeholder="—" style="width:64px"></label><label class="mute">Movies <input type="number" min="0" max="1000" data-rm value="${u.reqLimit&&u.reqLimit.movies?u.reqLimit.movies:''}" placeholder="—" style="width:64px"></label><label class="mute">Shows <input type="number" min="0" max="1000" data-rt value="${u.reqLimit&&u.reqLimit.tv?u.reqLimit.tv:''}" placeholder="—" style="width:64px"></label>
       <label class="mute">every <select data-rd aria-label="Limit period">${[1,7,30].map(d=>`<option value="${d}" ${(u.reqLimit?u.reqLimit.days:7)===d?'selected':''}>${d===1?'day':d+' days'}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" data-aa ${u.autoApprove?'checked':''}>Approve their requests automatically</label></div>
       <div class="row" style="margin-top:10px"><span class="mute">Space</span><label class="mute">Limit <input type="number" min="0" max="1000000" data-dl value="${u.dataLimit||''}" placeholder="None" style="width:90px"> GB</label><span class="mute" data-du>…</span></div>
@@ -2254,9 +2332,10 @@ async function usrView(){
     if(t.matches('[data-ac]')){const access=[...card.querySelectorAll('[data-ac]:checked')].map(c=>c.dataset.ac);try{await api(`/api/users/${id}/access`,'PUT',{access});toast('Saved','ok')}catch(x){toast(x.message,'bad')}}
     else if(t.matches('[data-role]')){if(await put(id,{role:t.value}))usrView();else usrView()}
     else if(t.matches('[data-pre]')){if(t.value!=='custom'){card.querySelectorAll('[data-pm]').forEach(c=>c.checked=!!PRESET[t.value][c.dataset.pm]);await put(id,{perms:PRESET[t.value]})}}
-    else if(t.matches('[data-rl],[data-rd]')){const n=+card.querySelector('[data-rl]').value||0;await put(id,{reqLimit:{n,days:+card.querySelector('[data-rd]').value}})}
+    else if(t.matches('[data-rl],[data-rm],[data-rt],[data-rd]')){const v=k=>+card.querySelector(k).value||0;await put(id,{reqLimit:{n:v('[data-rl]'),movies:v('[data-rm]'),tv:v('[data-rt]'),days:+card.querySelector('[data-rd]').value}})}
     else if(t.matches('[data-r2]')){await put(id,{require2fa:t.checked})}
     else if(t.matches('[data-kd],[data-ka]')){await put(id,{kids:card.querySelector('[data-kd]').checked?{age:+card.querySelector('[data-ka]').value}:null})}
+    else if(t.matches('[data-gp]')){if(t.value==='keep')return;await put(id,{guestUntil:t.value?Date.now()+(+t.value)*864e5:0})}
     else if(t.matches('[data-bd],[data-bf],[data-bt],[data-bs]')){const q=k=>card.querySelector(k);await put(id,{bedtime:q('[data-bd]').checked?{from:q('[data-bf]').value,to:q('[data-bt]').value,school:q('[data-bs]').checked}:null})}
     else if(t.matches('[data-aa]')){await put(id,{autoApprove:t.checked})}
     else if(t.matches('[data-dl]')){await put(id,{dataLimit:+t.value||0})}
@@ -2888,15 +2967,34 @@ function ruleEditor(s,d,rule,done,meta){
     if(!rule&&d.rules.some(x=>x.name===name)){er('A rule with that name already exists');return}
     try{await api(`${base}/rule`,'POST',{op:'set',name,rule:b});o.close();done()}catch(x){er(x.message)}};
 }
+// Wanted → Gaps in shows: seasons with episodes missing between ones that are here (a gap), seasons that stop early,
+// and seasons with nothing yet; one button searches for all of a season's missing episodes. Every night by itself
+// when chosen (admins).
+async function gapsView(){
+  const el=$('#wl');let d;try{d=await api('/api/gaps')}catch(x){el.innerHTML='';$('#e').textContent=x.message;return}
+  if(tab!=='wt')return;
+  const kind={gap:['bad','Gap'],unfinished:['warn','Stops early'],none:['','Not started']};
+  const n=d.shows.reduce((a,x)=>a+x.seasons.reduce((b,y)=>b+y.missing.length,0),0);
+  $('#wtn').textContent=`${d.shows.length} show${d.shows.length===1?'':'s'} · ${n} episode${n===1?'':'s'} missing`;
+  el.innerHTML=(me.role==='admin'?`<label class="chk" style="margin:0 0 12px;display:flex;gap:8px"><input type="checkbox" id="gpa" ${d.auto?'checked':''}>Search for gaps and seasons that stop early every night (up to 60 episodes a night)</label>`:'')
+    +(d.shows.length?d.shows.map((x,i)=>`<div class="box" style="margin-bottom:10px"><div class="row" style="gap:12px;align-items:flex-start">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:46px;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
+      <div class="grow"><b>${esc(x.title)}</b> <span class="mute">${x.year||''}${x.ended?' · ended':''}</span>
+      ${x.seasons.map((y,j)=>`<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><span class="pill ${kind[y.kind][0]}">${kind[y.kind][1]}</span><span class="grow">${esc(y.text)}</span>${can('add')?`<button data-g="${i}:${j}">${ic('find')}Search ${y.missing.length}</button>`:''}</div>`).join('')}</div></div></div>`).join('')
+      :empty('No gaps: every monitored season that has aired is complete.'));
+  const a=$('#gpa');if(a)a.onchange=async()=>{try{await api('/api/gaps/auto','PUT',{auto:a.checked});toast('Saved','ok')}catch(x){toast(x.message,'bad')}};
+  el.onclick=async e=>{const b=e.target.closest('[data-g]');if(!b)return;const [i,j]=b.dataset.g.split(':').map(Number),x=d.shows[i],y=x.seasons[j];b.disabled=true;
+    try{await api('/api/gaps/search','POST',{sid:x.sid,ids:y.missing.map(m=>m.id)});toast(`Searching for ${y.missing.length} episode${y.missing.length===1?'':'s'} of ${x.title}`,'ok');b.textContent='Searching'}catch(er){toast(er.message,'bad');b.disabled=false}};
+}
 let wtKind='missing',wtSel='';
 async function wtView(){
   const opts=services.filter(s=>['sonarr','radarr'].includes(s.type));if(!opts.length)return noSvc('Sonarr or Radarr');
   if(!opts.some(s=>s.id===wtSel))wtSel=opts[0].id;
   $('#m').innerHTML=`<div class="row" style="margin-bottom:14px"><select id="ws" aria-label="App">${opts.map(s=>`<option value="${s.id}" ${s.id===wtSel?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
-    <div class="seg" id="wk"><button data-k="missing" class="${wtKind==='missing'?'on':''}">Missing</button><button data-k="cutoff" class="${wtKind==='cutoff'?'on':''}">Below quality target</button></div><span class="mute" id="wn"></span></div>
+    <div class="seg" id="wk"><button data-k="missing" class="${wtKind==='missing'?'on':''}">Missing</button><button data-k="cutoff" class="${wtKind==='cutoff'?'on':''}">Below quality target</button>${opts.some(s=>s.type==='sonarr')?`<button data-k="gaps" class="${wtKind==='gaps'?'on':''}">Gaps in shows</button>`:''}</div><span class="mute" id="wtn"></span></div>
     <div class="err" id="e"></div><div id="wl">${skel(5)}</div><p><button id="wm" hidden>Show more</button></p>`;
+  if(wtKind==='gaps'){$('#ws').hidden=true;$('#wk').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;wtKind=b.dataset.k;wtView()};return gapsView()}
   let page=1,items=[],total=0;
-  const draw=()=>{$('#wn').textContent=`${total} ${total===1?'item':'items'}`;
+  const draw=()=>{$('#wtn').textContent=`${total} ${total===1?'item':'items'}`;
     $('#wl').innerHTML=items.map((x,i)=>`<div class="box row hov" data-i="${i}">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy" style="width:42px;border-radius:6px;aspect-ratio:2/3;object-fit:cover">`:''}
       <div class="grow" style="cursor:pointer" data-d="${i}"><b>${esc(x.title)}</b><div class="mute">${esc(x.sub)}${x.date?', '+esc(new Date(x.date).toLocaleDateString()):''}</div></div>${can('add')?`<button data-s="${i}">${ic('find')}Search</button>`:''}</div>`).join('')||empty(wtKind==='missing'?'Nothing missing':'Nothing to upgrade','Everything you are watching is where it should be.');
     $('#wm').hidden=items.length>=total};
@@ -3956,7 +4054,7 @@ function rqView(){
   const sid=sv[0].id;let found=[];
   $('#m').innerHTML=`<form id="f" style="display:flex;gap:8px"><input name="term" placeholder="Search a movie or show to request" style="flex:1" required><button class="primary">Search</button></form>
     <div class="err" id="e"></div><div id="r"></div><h2 class="sec">${admin?'All requests':'Your requests'}</h2><div id="q"></div><div id="rpt"></div>`;
-  const loadQ=async()=>{try{const [l,vt]=await Promise.all([api('/api/requests?others=1'),api('/api/requests/voting').catch(()=>({on:false}))]);if(tab!=='rq')return;
+  const loadQ=async()=>{try{const [l,vt,lim]=await Promise.all([api('/api/requests?others=1'),api('/api/requests/voting').catch(()=>({on:false})),api('/api/me/limits').catch(()=>({none:true}))]);if(tab!=='rq')return;
     // Family voting: what is most wanted comes first; someone else's open request has "I want this too".
     const vote=x=>vt.on&&(x.status==='pending'||x.status==='approved')&&!['available','declined'].includes(x.stage)?`<button class="sugv rqv${x.voted?' on':''}" ${x.mine?'disabled title="You asked for it: your vote counts"':`data-vt="${x.id}" aria-pressed="${!!x.voted}" title="${x.voted?'Take back your vote':'I want this too'}"`}>${ic('up1')}<b>${x.wants||1}</b></button>`:'';
     const wantTxt=x=>vt.on&&(x.wants||1)>1?` · <b>${x.wants} people want it</b>`:'';
@@ -3969,7 +4067,11 @@ function rqView(){
     const ranked=a=>vt.on?[...a].sort((x,y)=>(y.wants||1)-(x.wants||1)||y.at-x.at):a;
     const mine=l.filter(x=>!x.others),others=ranked(l.filter(x=>x.others));
     const vset=admin?`<div class="row mute rqvs"><label class="chk"><input type="checkbox" data-vo ${vt.on?'checked':''}>Family voting</label>${vt.on?`<span>Approve by itself when</span><select data-va>${[0,2,3,4,5,6,8,10].map(n=>`<option value="${n}"${n===vt.auto?' selected':''}>${n?n+' people want it':'never (I approve)'}</option>`).join('')}</select>`:''}<span class="grow"></span></div>`:'';
-    $('#q').innerHTML=vset+(mine.length?ranked(mine).map(row).join(''):'<p class="mute">No requests yet.</p>')
+    // Request limits: how many are left, and when the next one frees up.
+    const per=lim.days===1?'today':lim.days===7?'this week':`in ${lim.days} days`,lp=[];
+    if(!lim.none){if(lim.left.all!=null)lp.push(`<b>${lim.left.all}</b> more request${lim.left.all===1?'':'s'}`);if(lim.left.movie!=null)lp.push(`<b>${lim.left.movie}</b> movie${lim.left.movie===1?'':'s'}`);if(lim.left.tv!=null)lp.push(`<b>${lim.left.tv}</b> show${lim.left.tv===1?'':'s'}`)}
+    const limTxt=lp.length?`<div class="box row" style="margin-bottom:12px;gap:10px">${ic('rq')}<span>You can ask for ${lp.join(', ')} ${per}.${lim.next&&lim.next>Date.now()&&(lim.left.all===0||lim.left.movie===0||lim.left.tv===0)?` One frees up ${esc(new Date(lim.next).toLocaleDateString())}.`:''}</span></div>`:'';
+    $('#q').innerHTML=limTxt+vset+(mine.length?ranked(mine).map(row).join(''):'<p class="mute">No requests yet.</p>')
       +(others.length?`<h2 class="sec">Asked for by others</h2><p class="mute" style="margin-top:-4px">Want one of these too? Vote for it: what most people want is ${vt.auto?`approved by itself at ${vt.auto} votes and `:''}downloaded first.</p>${others.map(row).join('')}`:'');
     document.querySelectorAll('#q [data-vt]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const r=await api(`/api/requests/${b.dataset.vt}/vote`,'POST');toast(r.voted?(r.status==='approved'&&r.byVotes?'Voted — enough people want it, so it is approved':'Voted'):'Vote taken back','ok')}catch(x){toast(x.message,'bad')}loadQ()});
     const vs=$('#q [data-vo]');if(vs)vs.onchange=async()=>{try{await api('/api/requests/voting','PUT',{on:vs.checked})}catch(x){toast(x.message,'bad')}loadQ()};

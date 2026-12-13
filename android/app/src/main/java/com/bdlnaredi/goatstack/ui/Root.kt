@@ -283,6 +283,7 @@ private fun MainShell(state: AppState, me: Me, user: User) {
                 composable("stack") { StackScreen() }
                 composable("settings") { SettingsScreen() }
                 composable("wanted") { com.bdlnaredi.goatstack.ui.screens.WantedScreen() }
+                composable("livetv") { com.bdlnaredi.goatstack.ui.screens.LiveTvScreen() }
                 composable("subtitles") { com.bdlnaredi.goatstack.ui.screens.SubtitlesScreen() }
                 composable("music") { com.bdlnaredi.goatstack.ui.screens.MusicScreen() }
                 composable("health") { com.bdlnaredi.goatstack.ui.screens.HealthScreen() }

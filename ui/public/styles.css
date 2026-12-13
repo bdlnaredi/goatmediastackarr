@@ -552,3 +552,7 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 /* Ratio keeper */
 .rkt{display:grid;gap:10px}.rkr .stb{margin:8px 0 6px}
 .rkv{font-size:13px;margin-top:3px;color:var(--mute)}.rkv.good b{color:var(--ok-t,#2e9e5b)}.rkv.avoid b{color:var(--bad-t,#d64545)}.rkv.ok b{color:var(--text)}
+/* Leaving soon */
+.lvc{display:flex;flex-direction:column;gap:4px;width:150px;flex:none}.lvc img,.lvp{width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:var(--s2)}
+.lvp{display:grid;place-items:center;text-align:center;padding:8px;font-weight:600}.lvc b{font-size:14px;line-height:1.25}.lvc small{font-size:12px}.lvc button{margin-top:auto}
+.lvch{display:flex;flex-wrap:wrap;gap:6px}.lvch span{display:inline-flex;gap:6px;align-items:center;padding:4px 8px;border-radius:8px;background:var(--s2);font-size:13px}.lvch img{width:22px;height:22px;object-fit:contain}

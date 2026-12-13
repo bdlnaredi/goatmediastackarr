@@ -17,3 +17,7 @@
 -keep class androidx.credentials.playservices.** {
   *;
 }
+
+# Movie night intro: the trailer page talks to the player through these.
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+-keepattributes JavascriptInterface

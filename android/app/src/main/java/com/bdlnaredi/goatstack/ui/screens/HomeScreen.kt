@@ -151,6 +151,7 @@ fun HomeScreen() {
             }
         }
         if (ctx.user.bedNow) item { BedtimeBanner() }
+        item("wake") { RememberWake() }
         item {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Download", Format.speed(dl), Modifier.weight(1f), Icons.Rounded.ArrowDownward)
@@ -168,6 +169,8 @@ fun HomeScreen() {
         }
         // Something from the library you have not watched (Sonarr or Radarr needed).
         if (svcs.any { it.type == "radarr" || it.type == "sonarr" }) item { SurpriseButton(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) }
+        // Titles the space rules will remove soon, with Keep it.
+        if (svcs.any { it.type == "radarr" || it.type == "sonarr" }) item("leaving") { LeavingRow() }
 
         if (playing.isNotEmpty()) {
             item { SectionTitle("Playing now") }

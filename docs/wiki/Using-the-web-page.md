@@ -20,6 +20,11 @@ What's playing and who is watching, speeds, the server's health and what needs y
 - **Add** searches Sonarr and Radarr at once: every result says *Show* or *Movie*, and **All / Shows / Movies** narrows them. The list beside the box searches only shows, only movies or one app.
 - **Discover**: trending, popular and upcoming from TMDB, Trakt and TheTVDB.
 - **Ratio keeper** (Settings → Download rules): each private tracker's ratio, with advice (download freely, prefer freeleech, freeleech only), tracker search results marked good or to avoid for your ratio, and (if you choose) Prowlarr set per tracker: freeleech only when a ratio is close to its minimum, and a higher priority for healthy trackers.
+- **Gaps in shows** (Wanted): episodes missing between ones you have, or seasons that stop early; search for them at once or every night.
+- **Leaving soon** (Settings → Download rules, off by default): space rules that remove what was watched long ago, with days of warning on Home and a **Keep it** button for everyone.
+- **Live TV** (Settings → Apps): add channel lists (M3U); they play in the Android app and are added to Jellyfin.
+- **Wake and sleep** (Settings → Download rules): the server sleeps in chosen hours when nothing is going on and wakes by itself in the morning (through SSH; add the key it shows once). The app can wake it over Wi-Fi.
+- **Guest passes and request limits** (Users, and invites): a person's access can end by itself, and requests can be limited per week for movies and shows separately.
 - **Follow** an actor or director on their page: you hear when they have a new film or show, and it can be asked for by itself.
 - **Watched elsewhere** (Settings → Account): bring in Letterboxd's or Netflix's export file, or your Trakt or Refract history, so Surprise me and For you know what you've seen.
 - **Refract** (Settings → Account): connect your [Refract](https://getrefract.app) tracker with a personal key. Your Refract history counts as watched here, and what you finish in Plex, Jellyfin, Emby or the app goes to Refract (once a day, and straight away from the app's player).

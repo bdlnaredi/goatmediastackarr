@@ -344,7 +344,7 @@ RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
       ca-certificates curl jq gnupg tzdata xz-utils git \
-      iproute2 iptables wireguard-tools openvpn natpmpc procps \
+      iproute2 iptables wireguard-tools openvpn natpmpc procps openssh-client \
       libicu74 libsqlite3-0 sqlite3 mediainfo \
       python3 python3-venv libxml2 libxslt1.1 \
       par2 7zip unrar \

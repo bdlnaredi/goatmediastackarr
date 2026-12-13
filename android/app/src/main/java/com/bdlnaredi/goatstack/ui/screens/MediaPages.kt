@@ -95,7 +95,10 @@ fun WantedScreen() {
         BackPage("Wanted", "Still being looked for")
         if (cur == null) { EmptyState(Icons.Rounded.Search, "Nothing to show", "Your profile has no Sonarr or Radarr."); return@Column }
         if (arrs.size > 1) { ChoiceRow(arrs.map { it.id to it.name }, cur.id, { sid = it }); Spacer(Modifier.height(8.dp)) }
-        ChoiceRow(listOf("missing" to "Missing", "cutoff" to "Could be better"), kind, { kind = it })
+        val gapsOk = arrs.any { it.type == "sonarr" } && (ctx.user.admin || ctx.user.can("add"))
+        ChoiceRow(listOf("missing" to "Missing", "cutoff" to "Could be better") + (if (gapsOk) listOf("gaps" to "Gaps in shows") else emptyList()), kind, { kind = it })
+        // Missing episodes between ones that are there, and seasons that stop early (every Sonarr at once).
+        if (kind == "gaps" && gapsOk) { GapsList(); return@Column }
         val data = rememberLoad(cur.id, kind) { ctx.api.get<WantedPage>("/api/wanted?sid=${cur.id}&kind=$kind&page=1") }
         LoadView(data) { w ->
             if (w.items.isEmpty()) EmptyState(Icons.Rounded.CheckCircle, if (kind == "missing") "Nothing missing" else "Everything is at its best quality",

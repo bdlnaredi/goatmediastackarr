@@ -67,6 +67,10 @@ class PlayerActivity : ComponentActivity() {
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("sid", sid).putExtra("key", key).putExtra("title", title).putExtra("sub", sub).putExtra("at", at)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
+        /** Plays a live TV channel ([url] straight from the channel list). */
+        fun live(ctx: Context, url: String, name: String, group: String = "") =
+            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("live", url).putExtra("title", name).putExtra("sub", group).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
         /** Plays a video saved on the phone. */
         fun file(ctx: Context, f: File) =
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java).putExtra("file", f.absolutePath).putExtra("title", f.nameWithoutExtension).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -87,6 +91,14 @@ class PlayerActivity : ComponentActivity() {
     private val autoSkipped = mutableSetOf<Double>()
     private var skipJob: kotlinx.coroutines.Job? = null
     private var sid = ""; private var key = ""; private var file: String? = null
+    /** A live TV channel: no resume, no quality, no saving, no episodes either side. */
+    private var live: String? = null
+    /** Not from the media server: the quality and save buttons are not shown. */
+    private val notServer get() = file != null || live != null
+    /** Movie night intro: trailers shown (in a web view, from YouTube) before a movie. */
+    private var preroll: FrameLayout? = null
+    private var prerollWeb: android.webkit.WebView? = null
+    private lateinit var root: FrameLayout
     private var title = ""; private var sub = ""
     private var quality = "orig"
     /** For a smaller stream: where in the title the stream's time 0 is (seconds). */
@@ -135,9 +147,10 @@ class PlayerActivity : ComponentActivity() {
             contentDescription = "Sleep timer"; isFocusable = true
             setOnClickListener { askSleep() }
         }
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> qualityBtn.visibility = if (file == null) v else View.GONE; saveBtn.visibility = if (file == null) v else View.GONE; titleView.visibility = v
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> qualityBtn.visibility = if (!notServer) v else View.GONE; saveBtn.visibility = if (!notServer) v else View.GONE; titleView.visibility = v
             sleepBtn.visibility = if (sleepAt > 0 || sleepEnd) View.VISIBLE else v })
-        setContentView(FrameLayout(this).apply {
+        root = FrameLayout(this)
+        setContentView(root.apply {
             addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(titleView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(qualityBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
@@ -152,18 +165,93 @@ class PlayerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); savePosition(); load(intent) }
 
     private fun load(i: Intent) {
-        file = i.getStringExtra("file"); sid = i.getStringExtra("sid").orEmpty(); key = i.getStringExtra("key").orEmpty()
+        closePreroll()
+        file = i.getStringExtra("file"); live = i.getStringExtra("live"); sid = i.getStringExtra("sid").orEmpty(); key = i.getStringExtra("key").orEmpty()
         title = i.getStringExtra("title").orEmpty(); sub = i.getStringExtra("sub").orEmpty(); doneSent = false
         titleView.text = listOf(title, sub).filter { it.isNotBlank() }.joinToString(" · ")
-        prevEp = null; nextEp = null; findAround()
+        prevEp = null; nextEp = null
         markers = emptyList(); autoSkipped.clear(); skipBtn.visibility = View.GONE
+        val lv = live
+        if (lv != null) {
+            qualityBtn.visibility = View.GONE; saveBtn.visibility = View.GONE; base = 0L; duration = 0L
+            start(MediaItem.Builder().setUri(lv).setMediaMetadata(meta()).apply { if (lv.contains(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8) }.build(), 0L)
+            return
+        }
+        findAround()
         val saved = prefs.getLong(resumeKey, 0L)
         val f = file
         if (f != null) { start(MediaItem.Builder().setUri(Uri.fromFile(File(f))).setMediaMetadata(meta()).build(), saved * 1000); return }
         // On mobile data a smaller stream, on Wi-Fi the original (unless chosen otherwise before).
         val metered = runCatching { (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered }.getOrDefault(false)
         quality = prefs.getString(if (metered) "q.cell" else "q.wifi", if (metered) "720" else "orig")!!
-        open(if (saved > 0) saved else 0L, if (saved > 0) 0.0 else i.getDoubleExtra("at", 0.0))
+        val from = if (saved > 0) saved else 0L
+        val at = if (saved > 0) 0.0 else i.getDoubleExtra("at", 0.0)
+        // A movie from the start: a trailer or two first, when the person turned on movie night intro.
+        if (from == 0L && at == 0.0 && !Regex("S\\d+\\s*E\\d+", RegexOption.IGNORE_CASE).containsMatchIn(sub)) maybePreroll { open(from, at) }
+        else open(from, at)
+    }
+
+    /** Asks the server for trailers to show first; [then] starts the movie (right away when there are none). */
+    private fun maybePreroll(then: () -> Unit) {
+        val t = title
+        lifecycleScope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { Widgets.api(this@PlayerActivity) }?.get<com.bdlnaredi.goatstack.data.Preroll>("/api/preroll?title=" + Uri.encode(t)) }.getOrNull()
+            if (t != title || isFinishing) return@launch
+            val l = r?.trailers.orEmpty()
+            if (l.isEmpty()) then() else showPreroll(l, then)
+        }
+    }
+
+    /** The trailers, full screen, played by YouTube's own player; Skip (or the back button) goes to the movie. */
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private fun showPreroll(list: List<com.bdlnaredi.goatstack.data.Trailer>, then: () -> Unit) {
+        var done = false
+        var started = false
+        val label = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f; setPadding(40, 28, 40, 28); setShadowLayer(4f, 0f, 0f, Color.BLACK) }
+        fun say(i: Int) { val x = list.getOrNull(i) ?: return; label.text = (if (x.soon) "Coming to your library: " else "Also in your library: ") + x.title + (if (x.year > 0) " (${x.year})" else "") }
+        fun finishIt() { if (done) return; done = true; closePreroll(); then() }
+        val web = android.webkit.WebView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.domStorageEnabled = true
+            addJavascriptInterface(object {
+                @android.webkit.JavascriptInterface fun playing(i: Int) { runOnUiThread { started = true; say(i) } }
+                @android.webkit.JavascriptInterface fun done() { runOnUiThread { finishIt() } }
+            }, "Android")
+        }
+        val skip = TextView(this).apply {
+            text = "Skip to the movie ›"; setTextColor(Color.BLACK); textSize = 16f; setPadding(48, 28, 48, 28); isFocusable = true
+            setTypeface(typeface, android.graphics.Typeface.BOLD); contentDescription = "Skip the trailers"
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f; setColor(0xF2FFFFFF.toInt()) }
+            setOnClickListener { finishIt() }
+        }
+        val box = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK); isClickable = true
+            addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(label, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+            addView(skip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { bottomMargin = 120; marginEnd = 48 })
+        }
+        preroll = box; prerollWeb = web
+        root.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        say(0)
+        // YouTube asks apps to say who they are (the Referer): the page is given this app's name as its address.
+        web.loadDataWithBaseURL("https://$packageName", TrailerPage.html(list.map { it.key }, "https://$packageName"), "text/html", "utf-8", null)
+        // Nothing plays (no network to YouTube, or blocked): straight to the movie.
+        root.postDelayed({ if (!started) finishIt() }, 12_000)
+    }
+
+    private fun closePreroll() {
+        prerollWeb?.let { runCatching { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() } }
+        preroll?.let { root.removeView(it) }
+        preroll = null; prerollWeb = null
+    }
+
+    @Deprecated("Back during the trailers skips them")
+    override fun onBackPressed() {
+        val b = preroll
+        if (b != null) { b.getChildAt(2)?.performClick(); return }
+        @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Asks the server for a link at [quality], starting [from] seconds in (or [at], the part watched). */
@@ -205,6 +293,7 @@ class PlayerActivity : ComponentActivity() {
     private fun length(): Long = duration.takeIf { it > 0 } ?: player?.duration?.takeIf { it > 0 }?.let { base + it / 1000 } ?: 0L
 
     private fun savePosition() {
+        if (live != null) return
         val p = player ?: return
         if (p.playbackState == Player.STATE_IDLE) return
         val pos = position(); val len = length()
@@ -213,6 +302,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun finished() {
+        if (live != null) { finish(); return }
         prefs.edit().remove(resumeKey).apply()
         if (file == null && !doneSent) {
             doneSent = true
@@ -363,7 +453,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Save: what is playing is saved on the phone (at the quality playing; the original when that is what plays). */
     private fun saveToPhone() {
-        if (file != null) return
+        if (notServer) return
         val s = sid; val k = key; val t = title; val sb = sub; val q = quality
         lifecycleScope.launch {
             try {
@@ -413,8 +503,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(inPip: Boolean, cfg: Configuration) {
         super.onPictureInPictureModeChanged(inPip, cfg)
         view.useController = !inPip
-        qualityBtn.visibility = if (inPip || file != null) View.GONE else qualityBtn.visibility
-        saveBtn.visibility = if (inPip || file != null) View.GONE else saveBtn.visibility
+        qualityBtn.visibility = if (inPip || notServer) View.GONE else qualityBtn.visibility
+        saveBtn.visibility = if (inPip || notServer) View.GONE else saveBtn.visibility
         if (inPip) { skipBtn.visibility = View.GONE; sleepBtn.visibility = View.GONE }
     }
 
@@ -428,5 +518,5 @@ class PlayerActivity : ComponentActivity() {
         if (!isChangingConfigurations) { player?.release(); player = null; view.player = null; finish() }
     }
 
-    override fun onDestroy() { player?.release(); player = null; super.onDestroy() }
+    override fun onDestroy() { closePreroll(); player?.release(); player = null; super.onDestroy() }
 }

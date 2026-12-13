@@ -126,6 +126,7 @@ fun RequestsScreen() {
         }
         ChoiceRow(listOf("all" to "All", "pending" to "Waiting", "approved" to "Approved", "declined" to "Declined"), show, { show = it })
         Spacer(Modifier.height(6.dp))
+        if (!ctx.user.admin) LimitsNote()
         LoadView(data) { all ->
             val open = { r: MediaRequest -> vt.on && (r.status == "pending" || r.status == "approved") && r.stage !in listOf("available", "declined") }
             val byWant = compareByDescending<MediaRequest> { if (vt.on) it.wants else 0 }.thenByDescending { it.at }

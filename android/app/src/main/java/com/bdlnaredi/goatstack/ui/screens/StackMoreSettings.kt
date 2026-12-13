@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MoveDown
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
@@ -281,6 +282,7 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             if (ctx.user.kids == null && (has("plex") || has("jellyfin") || has("emby"))) Dest(Icons.Rounded.Groups, "Watch together", "A title, a time, and friends") { ctx.go("parties") } else null,
             if (ctx.user.kids == null && (has("plex") || has("jellyfin") || has("emby"))) Dest(Icons.Rounded.DownloadForOffline, "Offline", "Saved on this phone, for a flight") { ctx.go("offline") } else null,
             if (ctx.user.can("request") && has("seerr")) Dest(Icons.Rounded.PlaylistAdd, "Lists you follow", "IMDb, Letterboxd, Trakt") { ctx.go("follows") } else null,
+            if (ctx.user.kids == null) Dest(Icons.Rounded.LiveTv, "Live TV", "Channels from your lists") { ctx.go("livetv") } else null,
             if (has("lidarr")) Dest(Icons.Rounded.LibraryMusic, "Music", "Your artists, from Lidarr") { ctx.go("music") } else null,
             if (has("tautulli")) Dest(Icons.Rounded.Insights, "Stats", "What gets watched") { ctx.go("stats") } else null,
         ),

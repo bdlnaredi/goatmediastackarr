@@ -346,6 +346,28 @@ class ScreensTest {
         assertTrue("calls the pretend server does not know: ${fake.misses}", fake.misses.isEmpty())
     }
 
+    /** Leaving soon on Home, gaps in shows, live TV, and the address the app keeps to wake the server. */
+    @Test fun houseFeatures() {
+        connect()
+        show()
+        waitFor("Playing now")
+        scrollTo("Leaving soon"); waitFor("Copper Valley"); waitFor("Goes in"); shot("90-leaving-soon")
+        tap("Keep it")
+        compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/leaving/keep") } }
+        compose.waitUntil(10_000) { com.bdlnaredi.goatstack.ui.screens.Wol.saved(ApplicationProvider.getApplicationContext()) == "aa:bb:cc:dd:ee:ff" }
+        assertTrue("a wake packet is 102 bytes", com.bdlnaredi.goatstack.ui.screens.Wol.packet("aa:bb:cc:dd:ee:ff")?.size == 102)
+        openMenu(); waitFor("Go to")
+        openFromMore("Wanted"); waitFor("in total"); tap("Gaps in shows"); waitFor("S02: 1–6, 8 here, 7 missing"); shot("91-gaps")
+        tap("Search for 1 episode")
+        compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/gaps/search") } }
+        back()
+        openFromMore("Live TV"); waitFor("Aaj Tak"); waitFor("2 channels"); shot("92-live-tv")
+        tap("Aaj Tak")
+        val started = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        assertTrue("the channel plays in the app's player", started?.component?.className == PlayerActivity::class.java.name && started.getStringExtra("live") == "https://example.com/a.m3u8")
+        assertTrue("calls the pretend server does not know: ${fake.misses}", fake.misses.isEmpty())
+    }
+
     @Test fun version4Pages() {
         connect()
         show()

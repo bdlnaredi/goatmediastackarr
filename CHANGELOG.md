@@ -4,6 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Gaps in shows** (Wanted → Gaps in shows, web page and app): shows with episodes missing between ones you have ("S02: 1–6, 8 here, 7 missing"), seasons that stop early, and seasons with nothing yet. Search for them in one go, or let it look every night (between 1 and 5, up to 60 episodes).
+- **Request limits per kind**: besides "so many requests a week", an admin can now allow so many movies and so many shows (Users). People see what they have left on Requests ("You can ask for 2 movies, 1 show this week") and when the next one frees up.
+- **Guest passes**: an invite (or a person, under Users) can end by itself after a day, a week, a month or a set number of days. When it ends, the person is signed out, cannot sign in again, and their Jellyfin account is turned off.
+- **Leaving soon** (off until you turn it on: Settings → Download rules). Space rules that remove what was watched a while ago (or added long ago and never watched), only while free space is low if you want. Nothing goes without warning: a title is first on a **Leaving soon** row on Home for some days, the people who asked for it hear, and anyone can press **Keep it**. Someone who asked for a title and has not watched it yet keeps it from going. Removed files go to the recycle bin when it is on.
+- **Movie night intro** (your profile in the app): before a movie in the app's player, one or two trailers, played straight from YouTube, of what is coming to your library or what you have not watched yet. Every movie, or Friday to Sunday only. **Skip** any time (or the back button); with no internet to YouTube the movie simply starts.
+- **Live TV**: admins add channel lists (M3U, such as the free iptv-org lists for India, Hindi, news or kids, suggested on the page) under Settings → Apps → Live TV, with an optional programme guide (XMLTV). The channels play in the app (Live TV in the menu), and the lists are also added to Jellyfin as a tuner.
+- **Wake and sleep the server** (Settings → Download rules, admins). The server can go to sleep in chosen hours when nothing is going on (nobody watching, nothing downloading, nothing being made smaller), and set its clock to wake up in the morning. It does this through SSH with a key it makes (add it once; on Unraid: Users → root → SSH authorized keys); **Test** checks it works. With the network card's address set, the app's **Can't reach your server** page has a **Wake the server** button (Wake-on-LAN; be on the same Wi-Fi).
+
 ## v1.0.44.0 — 2026-12-13
 
 - **Ratio keeper** (Settings → Download rules; the app's Download rules too). Keeps every private tracker's ratio healthy:

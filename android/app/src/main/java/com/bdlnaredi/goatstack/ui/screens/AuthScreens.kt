@@ -306,5 +306,8 @@ fun OfflineScreen(state: AppState, message: String) {
         PrimaryButton("Try again", onClick = { state.refresh() }, icon = Icons.Rounded.Refresh, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         GhostButton("Use a different server", onClick = { state.forgetServer() }, icon = Icons.Rounded.WifiOff, modifier = Modifier.fillMaxWidth())
+        // Asleep (the server's sleep hours, or turned off): wake it over the Wi-Fi.
+        Spacer(Modifier.height(12.dp))
+        WakeButton { state.refresh() }
     }
 }
