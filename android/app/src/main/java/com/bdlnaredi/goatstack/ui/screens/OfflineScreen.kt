@@ -171,12 +171,25 @@ fun OfflineScreen() {
             }
             if (synced.isNotEmpty()) {
                 item { SectionTitle("Next episodes kept") }
+                item("charging") {
+                    var ch by remember { mutableStateOf(com.bdlnaredi.goatstack.OfflineSync.charging(context)) }
+                    GoatCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Only while charging", style = MaterialTheme.typography.titleSmall, color = g.text)
+                                Text("Saved on Wi-Fi while the phone charges (overnight, say), never over mobile data.", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                            }
+                            androidx.compose.material3.Switch(ch, { ch = it; com.bdlnaredi.goatstack.OfflineSync.setCharging(context, it) },
+                                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = g.primary, checkedThumbColor = g.onPrimary))
+                        }
+                    }
+                }
                 items(synced, key = { "sync:" + it.sid + it.key }) { s ->
                     GoatCard(Modifier.fillMaxWidth(), padding = 12.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(s.title, style = MaterialTheme.typography.titleSmall, color = g.text)
-                                Text("The next ${s.n} · ${s.q}p · over Wi-Fi", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                                Text("The next ${s.n} · ${s.q}p · over Wi-Fi" + if (com.bdlnaredi.goatstack.OfflineSync.charging(context)) ", while charging" else "", style = MaterialTheme.typography.labelSmall, color = g.muted)
                             }
                             TextButton(onClick = { com.bdlnaredi.goatstack.OfflineSync.runNow(context); toast("Checking for the next ones") }) { Text("Now", color = g.primary) }
                             IconButton(onClick = { com.bdlnaredi.goatstack.OfflineSync.remove(context, s); again++; toast("No longer kept") }) { Icon(Icons.Rounded.Delete, "Stop keeping ${s.title}", tint = g.muted) }

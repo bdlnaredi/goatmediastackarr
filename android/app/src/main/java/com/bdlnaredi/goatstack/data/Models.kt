@@ -21,6 +21,7 @@ data class Me(
 
 @Serializable
 data class KidsInfo(val age: Int = 7)
+@Serializable data class Bedtime(val from: String = "21:00", val to: String = "07:00", val school: Boolean = false)
 
 @Serializable
 data class User(
@@ -43,6 +44,10 @@ data class User(
     val streamLimit: Double? = null,
     /** A kids profile: only what is here and rated for this age; no searching or requesting. */
     val kids: KidsInfo? = null,
+    /** Bedtime: nothing plays in these hours (bedNow: it is bedtime now). */
+    val bedtime: Bedtime? = null, val bedNow: Boolean = false,
+    /** The app's player: sound languages to start with (first the video has) and subtitles ("" = off). */
+    val audioLangs: List<String> = emptyList(), val subLang: String = "",
 ) {
     val admin get() = role == "admin"
     // Same rule as the server: an admin can do everything; otherwise only what is not switched off.

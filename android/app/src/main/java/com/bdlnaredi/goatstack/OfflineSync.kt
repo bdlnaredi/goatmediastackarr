@@ -52,14 +52,21 @@ object OfflineSync {
         saveFiles(ctx, f); saveOwner(ctx, o)
     }
 
-    private val wifi = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
-    fun schedule(ctx: Context) {
+    /** Only while the phone charges (on Wi-Fi either way): overnight, without using the battery. On unless turned off. */
+    fun charging(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("charging", true)
+    fun setCharging(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("charging", on).apply()
+        // The schedule is made again with the new rule.
+        runCatching { WorkManager.getInstance(ctx).cancelUniqueWork("goat-offline-sync") }; schedule(ctx, ExistingPeriodicWorkPolicy.UPDATE)
+    }
+    private fun wifi(ctx: Context) = Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).setRequiresCharging(charging(ctx)).build()
+    fun schedule(ctx: Context, policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.KEEP) {
         if (shows(ctx).isEmpty() || com.bdlnaredi.goatstack.ui.Tuning.still) return
-        runCatching { WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("goat-offline-sync", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<OfflineSyncWorker>(4, TimeUnit.HOURS).setConstraints(wifi).build()) }
+        runCatching { WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("goat-offline-sync", policy, PeriodicWorkRequestBuilder<OfflineSyncWorker>(4, TimeUnit.HOURS).setConstraints(wifi(ctx)).build()) }
     }
     fun runNow(ctx: Context) {
         if (com.bdlnaredi.goatstack.ui.Tuning.still) return
-        runCatching { WorkManager.getInstance(ctx).enqueueUniqueWork("goat-offline-sync-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<OfflineSyncWorker>().setConstraints(wifi).build()) }
+        runCatching { WorkManager.getInstance(ctx).enqueueUniqueWork("goat-offline-sync-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<OfflineSyncWorker>().setConstraints(wifi(ctx)).build()) }
     }
 
     suspend fun sync(ctx: Context, api: com.bdlnaredi.goatstack.data.Api, server: String) {

@@ -4,6 +4,15 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Bedtime** for a profile (kids, usually): hours when nothing plays, every night or school nights only (Sunday to Thursday). Plex and Jellyfin streams stop with a message, the app's player waits, and the web page and app say it is bedtime. Set it under Settings → Users, or on the profile's page in the app.
+- **🎲 Surprise me** (Home, web page and app): three titles from your library you have not watched, leaning to the genres you watch most. Choose a movie or a show, how long, a mood (funny, exciting, feel-good, thoughtful, scary, mind-bending) and family-friendly.
+- **Follow an actor or director** (their page, web page and app): you hear when they have a new film or show, and with **Ask for their new ones by itself** it is requested for you (approved like your other requests). Checked twice a day.
+- **Sleep timer** in the app's player: 15 minutes to 1½ hours, or at the end of this episode; the sound fades out before it stops.
+- **Player languages** (your profile): the app's player starts in the first of up to three sound languages the video has (Hindi first, say), with subtitles if you want them. Smaller streams from Jellyfin carry that language too.
+- **Torrents the tracker removed** ("unregistered"): with **Remove stuck downloads** on, a torrent its private tracker removed is taken out at once and searched for again, instead of waiting hours (qBittorrent).
+- **Watched elsewhere** (Settings → Account, and your profile in the app): bring in Letterboxd's watched.csv, Netflix's viewing history or your connected Trakt account's history. Surprise me and For you then leave out what you have seen.
+- **Kept episodes only while charging**: the phone saves the next episodes of a show on Wi-Fi while it charges (overnight, say), never over mobile data. On by default; switch it under Offline.
+
 - **Skip intro and credits** (Android app player). While an intro plays, a **Skip intro** button shows; at the end credits, **Next episode** (or **Skip credits** on a movie or the last episode). It works when the media server knows where they are: Plex finds intros and credits itself, Jellyfin through its media segments or the Intro Skipper plugin, Emby through its intro and credits marks. Under the quality button, **Skip intros by itself** skips every intro without pressing anything. Videos saved on the phone do not have the buttons yet.
 
 - **Family voting** (web page and Android app). On Requests, everyone sees what the others asked for (not who asked) and can vote with **I want this too**. Asking for something that is already asked for adds your vote instead of a second request. The most wanted come first; when two or more people want something its download goes to the front of qBittorrent's queue, and everyone who voted hears when it is ready (and when it is approved or declined). Admins can turn voting off, or have a request approved by itself when 2 to 10 people want it.

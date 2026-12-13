@@ -157,6 +157,9 @@ fun ProfileScreen(uid: String?) {
             item {
                 LoadView(usage) { u -> UsageCards(u, own, role == "admin", reload = usage.reload) }
             }
+            // An admin sets bedtime for someone else's profile; your own: player languages and what you watched elsewhere.
+            other.value?.let { o -> if (ctx.user.admin && o.role != "admin") item("bed") { BedtimeCard(o, other.reload) } }
+            if (own) { item("langs") { PlayerLangsCard() }; item("hist") { WatchedElsewhereCard() } }
         }
     }
 }

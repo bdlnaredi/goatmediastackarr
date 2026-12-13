@@ -13,7 +13,9 @@ A native app (Kotlin and Jetpack Compose), with the same four styles and eight c
 - **Discover, Search and Library**, each title's page with cast and More like this, actors' filmographies, requests (whole show or chosen seasons).
 - **Downloads** with every client, speed limits, **RSS** (feed and category as two drop-down menus; tick several articles and download at once), **Upcoming** with a calendar, **Wanted** and **Choose a release**.
 - **Player**: seeking, audio and subtitle tracks, picture-in-picture, previous/next episode, carries on where you stopped; the original on Wi-Fi, a smaller stream on mobile data. **Skip intro** and **Next episode** buttons show while the intro or end credits play, when Plex, Jellyfin or Emby know where they are (Plex finds them itself; Jellyfin needs the Intro Skipper plugin). Under the quality button, choose to skip intros by themselves.
-- **Offline**: a movie or episode saved for a flight, or a show's **next episodes** kept on the phone (1 to 5, over Wi-Fi), the watched ones deleted.
+- **Offline**: a movie or episode saved for a flight, or a show's **next episodes** kept on the phone (1 to 5, over Wi-Fi and, unless you turn it off, only while the phone charges), the watched ones deleted.
+- **Sleep timer** in the player (☾): 15 minutes to 1½ hours, or at the end of this episode; the sound fades out.
+- **Player languages** (your profile): the sound starts in your language when the video has it (Hindi first, say), and subtitles if you want them.
 - **Chromecast**, **Watch together** (a watch party with a countdown and everyone's place), **Android TV** (D-pad, Play next row, *New in your library*).
 - **Notifications** without Google services, with **Approve**, **Decline** and **Pause all** right in the notification; **quiet hours**.
 - **Five widgets**: Speeds, Coming up, Downloads, Server, Shortcuts.

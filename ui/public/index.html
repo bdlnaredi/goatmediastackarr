@@ -670,6 +670,32 @@ async function pkAdd(name){
   const r=c.response;if(!r.getPublicKey||!r.getAuthenticatorData)throw new Error('This browser is too old for passkeys. Update it and try again.');
   return api('/api/passkeys/register/finish','POST',{ticket:o.ticket,id:c.id,name,clientDataJSON:b64e(r.clientDataJSON),authenticatorData:b64e(r.getAuthenticatorData()),publicKey:b64e(r.getPublicKey()),alg:r.getPublicKeyAlgorithm()});
 }
+// Account → Watched elsewhere: Letterboxd's or Netflix's export, or the connected Trakt account. What is in it counts
+// as watched for Surprise me and For you.
+async function histPanel(){
+  const el=$('#hip');if(!el)return;let d;try{d=await api('/api/me/history')}catch{el.remove();return}
+  if(!document.contains(el))return;
+  el.innerHTML=`<h3 style="margin-top:0">Watched elsewhere</h3><p class="mute" style="margin-top:0">Bring in what you already watched, so Surprise me and For you know it. Letterboxd: Settings → Data → Export, then pick <b>watched.csv</b>. Netflix: Account → Profile → Viewing activity → Download all, then pick <b>NetflixViewingHistory.csv</b>.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn primary" style="cursor:pointer">Choose a file<input type="file" id="hif" accept=".csv,text/csv" hidden></label>${d.trakt?'<button id="hit">Bring in my Trakt history</button>':''}${d.count?'<button class="ghost" id="hix">Forget it</button>':''}</div>
+    <div class="mute" id="his" role="status" style="margin-top:8px">${d.count?`${d.count} title${d.count===1?'':'s'} counted as watched${d.last?` · last from ${esc({letterboxd:'Letterboxd',netflix:'Netflix',trakt:'Trakt'}[d.last.kind]||d.last.kind)}, ${ago(d.last.at)}`:''}.`:'Nothing brought in yet.'}</div><div class="err" id="hie"></div>`;
+  const st=$('#his'),er=$('#hie');
+  const go=async body=>{er.textContent='';st.textContent='Matching the titles… (a big history takes a minute)';
+    try{const r=await api('/api/me/history','POST',body);toast(`${r.found} of ${r.titles} titles found`,'ok');histPanel()}catch(x){er.textContent=x.message;st.textContent=''}};
+  $('#hif').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>10e6){er.textContent='That file is too big (10 MB at most).';return}go({csv:await f.text()})};
+  if($('#hit'))$('#hit').onclick=()=>go({source:'trakt'});
+  if($('#hix'))$('#hix').onclick=async()=>{if(!confirm('Forget the watch history you brought in? Nothing changes in Plex, Jellyfin or anywhere else.'))return;await api('/api/me/history','DELETE').catch(()=>{});histPanel()};
+}
+// Account → Player languages: the sound the app's player starts with (the first one the video has) and subtitles.
+async function langPanel(){
+  const el=$('#lgp');if(!el)return;let d;try{d=await api('/api/me/langs')}catch{el.remove();return}
+  if(!document.contains(el))return;
+  const opt=(v,none)=>`<option value="">${none}</option>`+d.all.map(l=>`<option value="${l.code}"${l.code===v?' selected':''}>${esc(l.name)}</option>`).join('');
+  el.innerHTML=`<h3 style="margin-top:0">Player languages</h3><p class="mute" style="margin-top:0">For the Android app's player: it starts in the first of these the video has (handy for Hindi dubs).</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${[0,1,2].map(i=>`<label class="mute">${['Sound','else','else'][i]} <select data-al="${i}" style="width:auto">${opt(d.audio[i]||'',i?'—':'As the video says')}</select></label>`).join('')}</div>
+    <label class="mute" style="display:block;margin-top:8px">Subtitles <select id="lgs" style="width:auto">${opt(d.subs,'Off unless the video forces them')}</select></label>`;
+  const save=async()=>{try{await api('/api/me/langs','PUT',{audio:[...el.querySelectorAll('[data-al]')].map(x=>x.value).filter(Boolean),subs:$('#lgs').value});toast('Saved','ok')}catch(x){toast(x.message,'bad')}};
+  el.querySelectorAll('select').forEach(x=>x.onchange=save);
+}
 // Account → Trakt and Letterboxd: connect your own; your watchlist follows them (and Plex plays go to Trakt).
 async function syncPanel(){
   const el=$('#syp');if(!el)return;let d;try{d=await api('/api/me/sync')}catch{el.remove();return}
@@ -990,6 +1016,8 @@ function goto(k){if(String(k).includes(':')){const [t,s]=k.split(':');tab=t==='s
 function render(){
   hideStage();Cinema.ambient();Cinema.tilt();
   document.documentElement.classList.toggle('kids',!!me.kids);
+  // Bedtime (a kids profile, usually): a calm note at the top while it lasts; Plex, Jellyfin and the app's player do not play.
+  if(me.bedNow&&!$('#bedn')){const b=document.createElement('div');b.id='bedn';b.className='bedn';b.setAttribute('role','status');b.innerHTML=`<span aria-hidden="true">🌙</span> It is bedtime: nothing plays until ${esc((me.bedtime||{}).to||'the morning')}. Sleep well!`;document.body.prepend(b)}
   const tabs=visibleTabs();if(!tabs.some(t=>t[0]===tab))tab='dash';
   const pg=PAGES[tab]||['',''];
   // The menu in four groups: watching, asking for things, downloading, and running the server.
@@ -1061,6 +1089,30 @@ document.addEventListener('keydown',e=>{if(!me)return;const t=(e.target&&e.targe
 const rowHead=(t,sub)=>`<div class="cn-rh"><h2 class="sec">${T(t)}${sub?`<small class="cn-sub">${esc(sub)}</small>`:''}</h2><span class="cn-arrows" data-row><button type="button" data-s="-1" aria-label="Back" title="Back">‹</button><button type="button" data-s="1" aria-label="Forward" title="Forward">›</button></span></div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-row] [data-s]');if(!b)return;const h=b.closest('.cn-rh'),sc=h&&h.nextElementSibling;if(sc)sc.scrollBy({left:+b.dataset.s*sc.clientWidth*.8,behavior:reduceMotion()?'auto':'smooth'})});
 const DSEC=[['plexnew','Recently added to Plex'],['books','Audiobooks: continue listening and new'],['foryou','Because you watched'],['ticker','Poster ticker (Radarr and Sonarr)'],['hero','Featured'],['attn','Needs attention'],['tiles','Live tiles'],['rails','Recently added to Radarr and Sonarr, and top rated'],['plex','Who is watching'],['dl','Downloading now'],['sab','Usenet'],['apps','Apps'],['up','Coming up']];
+// Surprise me: three titles from the library this person has not watched (leaning to the genres they watch most), with
+// filters for what kind, how long, the mood and family-friendly. "Another" draws again.
+const SURP_MOODS=[['','Any mood'],['funny','Funny'],['exciting','Exciting'],['feelgood','Feel-good'],['thoughtful','Thoughtful'],['scary','Scary'],['mindbending','Mind-bending']];
+function surprise(){
+  let f={};try{f=JSON.parse(localStorage.getItem('surp')||'{}')}catch{}
+  const o=modal(`<h2 style="margin-top:0">🎲 Surprise me</h2><p class="mute" style="margin-top:-6px">Something from your library you have not watched yet.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><select id="sk" style="width:auto">${[['any','Movie or show'],['movie','A movie'],['tv','A show']].map(([v,n])=>`<option value="${v}"${f.kind===v?' selected':''}>${n}</option>`).join('')}</select>
+      <select id="sm2" style="width:auto">${[[0,'Any length'],[90,'Under 1½ hours'],[120,'Under 2 hours'],[45,'Under 45 minutes']].map(([v,n])=>`<option value="${v}"${+f.max===v?' selected':''}>${n}</option>`).join('')}</select>
+      <select id="sd" style="width:auto">${SURP_MOODS.map(([v,n])=>`<option value="${v}"${f.mood===v?' selected':''}>${n}</option>`).join('')}</select>
+      ${me.kids?'':`<label class="chk"><input type="checkbox" id="sfa" ${f.family?'checked':''}>Family-friendly</label>`}</div>
+    <div id="sr" style="margin-top:14px">${skel(2)}</div><div class="row" style="margin-top:12px"><button class="primary" id="sa">Another</button><button data-x>Close</button></div>`);
+  o.querySelector('[data-x]').onclick=o.close;
+  const go=async()=>{f={kind:o.querySelector('#sk').value,max:+o.querySelector('#sm2').value,mood:o.querySelector('#sd').value,family:!!(o.querySelector('#sfa')||{}).checked};try{localStorage.setItem('surp',JSON.stringify(f))}catch{}
+    const el=o.querySelector('#sr');el.innerHTML=skel(2);
+    try{const d=await api(`/api/surprise?kind=${f.kind}&max=${f.max}&mood=${f.mood}&family=${f.family?1:0}`);if(!document.contains(el))return;
+      if(!d.picks.length){el.innerHTML=`<p class="mute">Nothing fits${d.seen?`: you have watched a lot`:''}. Try other choices.</p>`;return}
+      const [a,...rest]=d.picks,len=x=>x.tv?`${x.seasons||1} season${x.seasons===1?'':'s'}`:x.runtime?`${Math.floor(x.runtime/60)?Math.floor(x.runtime/60)+' h ':''}${x.runtime%60} min`:'';
+      el.innerHTML=`<button type="button" class="surp" data-k="0">${a.fanart||a.poster?`<img src="${esc(a.fanart||a.poster)}" alt="">`:''}<span><b>${esc(a.title)}</b> <span class="mute">${a.year||''}</span><small>${esc([len(a),(a.genres||[]).slice(0,3).join(', '),a.rating?'★ '+a.rating.toFixed(1):''].filter(Boolean).join(' · '))}</small><span class="mute surpo">${esc(a.overview||'')}</span></span></button>
+        ${rest.length?`<div class="mute" style="margin:10px 0 6px">Or</div><div class="row" style="gap:10px">${rest.map((x,i)=>`<button type="button" class="surp2" data-k="${i+1}">${x.poster?`<img src="${esc(x.poster)}" alt="">`:''}<span><b>${esc(x.title)}</b><small class="mute">${esc([x.year,len(x)].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`:''}
+        <p class="mute" style="font-size:12.5px;margin:10px 0 0">${d.pool} title${d.pool===1?'':'s'} to pick from${d.seen?` · ${d.seen} watched ${d.seen===1?"title is":"titles are"} left out`:''}.</p>`;
+      el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const x=d.picks[+b.dataset.k];if(x.id>0)titlePage(x.type,x.id,{title:x.title,poster:x.poster})});
+    }catch(x){el.innerHTML=`<div class="err">${esc(x.message)}</div>`}};
+  o.querySelectorAll('select,input').forEach(x=>x.onchange=go);o.querySelector('#sa').onclick=go;go();
+}
 const dashLayout=()=>{const d=me.dash||{},o=(d.order||[]).filter(k=>DSEC.some(s=>s[0]===k)),keys=DSEC.map(s=>s[0]);keys.forEach((k,i)=>{if(o.includes(k))return;const prev=keys.slice(0,i).reverse().find(x=>o.includes(x));o.splice(prev?o.indexOf(prev)+1:0,0,k)});return{order:o,hidden:me.kids?keys.filter(k=>!KIDS_DASH.includes(k)):d.hidden||[]}};
 function dashCustomize(){
   const L=dashLayout();let order=[...L.order];const hidden=new Set(L.hidden);
@@ -1155,10 +1207,10 @@ function dashView(){
     ticker:arrOn?'<div id="ticker"></div>':'',
     foryou:sk||(me.lists||{}).tmdb?'<div id="fy"></div>':''};
   $('#m').innerHTML=`<div class="row" style="align-items:flex-start;margin-bottom:22px"><div class="grow"><h1 class="gh">${g}, ${esc(me.name)}</h1>
-    <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span><button id="cz">${ic('set')}Customize</button></div>
+    <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span>${services.some(x=>x.type==='radarr'||x.type==='sonarr')?'<button id="sup" title="Something from the library you have not watched">🎲 Surprise me</button>':''}<button id="cz">${ic('set')}Customize</button></div>
     ${services.length?'':`<div class="panel"><b>Nothing connected yet</b><p class="mute">${me.role==='admin'?'Connect Sonarr, Radarr, qBittorrent or any other app to see it here.':'Ask the admin which apps you can use.'}</p>${me.role==='admin'?'<button class="primary" id="go">Connect an app</button>':''}</div>`}
     ${L.order.filter(k=>!L.hidden.includes(k)).map(k=>S[k]).join('')}`;
-  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;
+  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;
   if([10,11,0].includes(new Date().getMonth())&&services.some(x=>x.type==='tautulli')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="wrgo"><span><small>${wrapYear()} in review</small><b>Your year in Plex: hours, top shows and movies, longest binge</b></span>${ic('chev')}</button>`);$('#wrgo').onclick=()=>wrappedOpen()}}
   forYou($('#fy'));
   if(arrOn)Cinema.load(api).then(art=>{
@@ -1361,7 +1413,7 @@ async function stAcct(){
       <input name="old" type="password" placeholder="Current password" autocomplete="current-password" required><input name="new" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" required>
       <input name="again" type="password" placeholder="New password again" autocomplete="new-password" required><div class="row"><button class="primary">Change password</button></div><div class="err" id="pe"></div></form></div>
     ${me.plex&&me.role!=='admin'?'':'<div class="panel" id="pkp" style="max-width:560px;margin-top:16px"></div>'}<div class="panel" id="pshp" style="max-width:560px;margin-top:16px"></div>
-    <div class="panel" id="pinp" style="max-width:560px;margin-top:16px"></div><div class="panel" id="syp" style="max-width:560px;margin-top:16px"></div>
+    <div class="panel" id="pinp" style="max-width:560px;margin-top:16px"></div><div class="panel" id="syp" style="max-width:560px;margin-top:16px"></div><div class="panel" id="hip" style="max-width:560px;margin-top:16px"></div><div class="panel" id="lgp" style="max-width:560px;margin-top:16px"></div>
     ${services.some(x=>x.type==='tautulli')?`<div class="panel row" style="max-width:560px;margin-top:16px;gap:10px"><div class="grow"><h3 style="margin:0">Year in review</h3><p class="mute" style="margin:4px 0 0">What you watched this year, your top shows and movies, and your requests.</p></div><button id="wrac">Open</button></div>`:''}
     <div class="panel" style="max-width:560px;margin-top:16px"><h3 style="margin-top:0">Phone messages for you</h3>
       <p class="mute">GoatMediaStackarr can message you when a request of yours is approved or ready to watch. Use an ntfy topic address (like https://ntfy.sh/my-topic) or a Discord webhook address.</p>
@@ -1389,7 +1441,7 @@ async function stAcct(){
   if($('#pll'))$('#pll').onclick=plexLink;
   if($('#plu'))$('#plu').onclick=async()=>{if(!confirm('Unlink your Plex account? You then sign in with your password only.'))return;try{me=await api('/api/me/plex','DELETE');stAcct()}catch(x){toast(x.message,'bad')}};
   if($('#wrac'))$('#wrac').onclick=()=>wrappedOpen();
-  pkPanel();syncPanel();pushPanel();
+  pkPanel();syncPanel();pushPanel();histPanel();langPanel();
   $('#pf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),m=$('#pe');m.textContent='';
     if(f.new!==f.again){m.textContent='The new passwords do not match';return}
     try{await api('/api/password','POST',{old:f.old,new:f.new});e.target.reset();toast('Password changed','ok')}catch(x){m.textContent=x.message}};
@@ -1803,6 +1855,7 @@ async function dlRulesPanel(){
       <p class="mute" style="margin-top:0">${T('A download that has not moved for hours (no one to download from, or stuck fetching its details) is removed, and Sonarr or Radarr look for a different release.')}</p>
       ${on('stOn',S.on,'Remove stuck downloads by themselves')}
       <div class="row" style="gap:10px;align-items:center;margin:0 0 10px"><span>${T('After')}</span><input id="stH" type="number" min="1" max="168" value="${S.hours}" style="width:80px"><span>${T('hours without progress')}</span></div>
+      ${ck('stUnreg',S.unreg!==false,'Removed by the tracker (“unregistered”): at once, without waiting (qBittorrent)')}
       ${ck('stMeta',S.meta,'Stuck fetching its details (“downloading metadata”)')}
       ${ck('stStall',S.stalled,'Stalled: nothing downloaded at all in that time')}
       ${ck('stArr',S.onlyArr,'Only downloads Sonarr, Radarr or Lidarr asked for (leave the ones you added yourself)')}
@@ -1831,7 +1884,7 @@ async function dlRulesPanel(){
   box.onclick=async e=>{
     const b=e.target.closest('[data-sv]');
     if(b){const k=b.dataset.sv,body={};
-      if(k==='stuck')body.stuck={on:v('stOn').checked,hours:+v('stH').value,meta:v('stMeta').checked,stalled:v('stStall').checked,onlyArr:v('stArr').checked,block:v('stBlock').checked,search:v('stSearch').checked};
+      if(k==='stuck')body.stuck={on:v('stOn').checked,hours:+v('stH').value,meta:v('stMeta').checked,stalled:v('stStall').checked,onlyArr:v('stArr').checked,block:v('stBlock').checked,search:v('stSearch').checked,unreg:v('stUnreg').checked};
       if(k==='disk')body.disk={on:v('dgOn').checked,minGB:+v('dgMin').value};
       if(k==='recyclarr')body.recyclarr={on:v('rcOn').checked,sonarr:v('rcS').value,radarr:v('rcR').value};
       try{await api('/api/dlrules','PUT',body);toast(T('Saved'),'ok');await load();draw();if(d.recyRunning)poll()}catch(x){toast(x.message,'bad')}return}
@@ -2131,6 +2184,8 @@ async function usrView(){
       <label class="chk" style="margin-top:10px"><input type="checkbox" data-r2 ${u.require2fa?'checked':''}>${T('Require two-step sign-in')}${u.twofa?'':` <span class="mute">(${T('not set up yet')})</span>`}</label>
       ${u.role==='user'?`<div class="row" style="margin-top:12px"><label class="chk"><input type="checkbox" data-kd ${u.kids?'checked':''}>Kids profile</label><label class="mute">up to age <select data-ka aria-label="Age">${[4,7,10,13,16].map(a=>`<option value="${a}" ${(u.kids?u.kids.age:7)===a?'selected':''}>${a}</option>`).join('')}</select></label></div>
       <p class="mute" style="margin:4px 0 0;font-size:13px">A simpler look with only what is already here and rated for that age (titles without a rating are left out). No searching, discovering or requesting.</p>
+      <div class="row" style="margin-top:10px;gap:8px 12px;flex-wrap:wrap"><label class="chk"><input type="checkbox" data-bd ${u.bedtime?'checked':''}>Bedtime</label><label class="mute">from <input type="time" data-bf value="${esc((u.bedtime||{}).from||'21:00')}" style="width:auto"></label><label class="mute">to <input type="time" data-bt value="${esc((u.bedtime||{}).to||'07:00')}" style="width:auto"></label><label class="chk"><input type="checkbox" data-bs ${(u.bedtime||{}).school?'checked':''}>School nights only</label></div>
+      <p class="mute" style="margin:4px 0 0;font-size:13px">Nothing plays in those hours (by the server clock): Plex and Jellyfin streams stop with a message, and the app's player waits. School nights are Sunday to Thursday.</p>
       <div class="mute" style="margin-top:14px">Apps this profile can open</div><div>${services.map(s=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-ac="${s.id}" ${u.access.includes(s.id)?'checked':''}>${esc(s.name)}</label>`).join('')||'<span class="mute">Add apps first.</span>'}</div>
       <div class="row" style="margin-top:14px"><span class="mute">What this profile can do</span><select data-pre aria-label="Preset"><option value="std" ${presetOf(u)==='std'?'selected':''}>Standard</option><option value="view" ${presetOf(u)==='view'?'selected':''}>View only</option><option value="custom" ${presetOf(u)==='custom'?'selected':''}>Custom</option></select></div>
       <div>${PERMS.map(([k,n])=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-pm="${k}" ${!u.perms||u.perms[k]!==false?'checked':''}>${n}</label>`).join('')}</div>
@@ -2156,6 +2211,7 @@ async function usrView(){
     else if(t.matches('[data-rl],[data-rd]')){const n=+card.querySelector('[data-rl]').value||0;await put(id,{reqLimit:{n,days:+card.querySelector('[data-rd]').value}})}
     else if(t.matches('[data-r2]')){await put(id,{require2fa:t.checked})}
     else if(t.matches('[data-kd],[data-ka]')){await put(id,{kids:card.querySelector('[data-kd]').checked?{age:+card.querySelector('[data-ka]').value}:null})}
+    else if(t.matches('[data-bd],[data-bf],[data-bt],[data-bs]')){const q=k=>card.querySelector(k);await put(id,{bedtime:q('[data-bd]').checked?{from:q('[data-bf]').value,to:q('[data-bt]').value,school:q('[data-bs]').checked}:null})}
     else if(t.matches('[data-aa]')){await put(id,{autoApprove:t.checked})}
     else if(t.matches('[data-dl]')){await put(id,{dataLimit:+t.value||0})}
     else if(t.matches('[data-sl]')){await put(id,{streamLimit:t.value===''?null:+t.value})}
@@ -3711,10 +3767,18 @@ function personPage(id,seed){
     if(!known.length)tab='all';
     box.innerHTML=`<div class="row" style="align-items:flex-start;gap:20px;flex-wrap:wrap">${p.photo?`<img src="${esc(p.photo)}" alt="" style="width:170px;border-radius:14px;aspect-ratio:2/3;object-fit:cover">`:''}
       <div class="grow" style="min-width:240px"><h2 style="margin:0">${esc(p.name)}</h2><div class="mute" style="margin-top:4px">${life.map(esc).join(' · ')}</div>
+      ${me.kids?'':`<div class="row" style="margin-top:10px;gap:8px 14px;flex-wrap:wrap"><button id="pfo" class="${p.follow&&p.follow.on?'tog':'primary'}" aria-pressed="${!!(p.follow&&p.follow.on)}">${p.follow&&p.follow.on?'Following':'Follow'}</button>${me.perms&&me.perms.request===false?'':`<label class="chk" id="pfal" ${p.follow&&p.follow.on?'':'hidden'}><input type="checkbox" id="pfa" ${p.follow&&p.follow.auto?'checked':''}>Ask for their new ones by itself</label>`}</div><p class="mute" style="margin:4px 0 0;font-size:13px" id="pfn" ${p.follow&&p.follow.on?'':'hidden'}>You hear when they have a new film or show.</p>`}
       ${p.bio?`<p class="pbio" id="pbio">${esc(p.bio)}</p>${p.bio.length>420?`<button class="lnk" id="pmore">${T('Read more')}</button>`:''}`:''}</div></div>
       <div class="ptabs" role="tablist">${known.length?`<button role="tab" data-t="known">${T('Known for')}</button>`:''}<button role="tab" data-t="all">${T('Complete career')} <span class="mute">${p.credits.length}</span></button></div>
       <div id="pfw" class="row" style="margin:0 0 12px;flex-wrap:wrap;gap:10px"><div class="seg" id="pf" role="group" aria-label="${T('Show')}">${[['all','All'],['movie','Movies'],['tv','Shows'],['lib','In your library']].map(([k,n])=>`<button data-v="${k}">${T(n)} <span class="mute">${cnt(k)}</span></button>`).join('')}</div></div>
       <div id="pg"></div>`;
+    // Follow: their new films and shows are told about (and asked for by themselves when ticked).
+    const fo=o.querySelector('#pfo'),fa=o.querySelector('#pfa');
+    const setF=async(on,auto)=>{try{const r=on?await api(`/api/people/${p.id}/follow`,'POST',{name:p.name,photo:p.photo,auto}):await api(`/api/people/${p.id}/follow`,'DELETE');
+      p.follow={on:r.following,auto:!!r.auto};PCACHE.delete(String(id));fo.textContent=r.following?'Following':'Follow';fo.className=r.following?'tog':'primary';fo.setAttribute('aria-pressed',r.following);
+      ['#pfal','#pfn'].forEach(k=>{const e=o.querySelector(k);if(e)e.hidden=!r.following});if(on&&!auto)toast(`Following ${p.name}`,'ok')}catch(x){toast(x.message,'bad')}};
+    if(fo)fo.onclick=()=>setF(!(p.follow&&p.follow.on),fa?fa.checked:false);
+    if(fa)fa.onchange=()=>setF(true,fa.checked);
     const more=o.querySelector('#pmore');if(more)more.onclick=()=>{o.querySelector('#pbio').classList.toggle('o');more.textContent=o.querySelector('#pbio').classList.contains('o')?T('Show less'):T('Read more')};
     const card=x=>`<button type="button" class="cn-card" data-k="${x.type}:${x.id}" aria-label="${esc(x.title)}${x.year?', '+x.year:''}"><span class="cn-pw">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy">`:`<span class="cph sq">${esc(x.title)}</span>`}${x.rating?`<span class="cn-badge">★ ${x.rating.toFixed(1)}</span>`:''}${mediaBadge(x)}</span><span class="cn-t">${esc(x.title)}</span><small class="mute cn-y">${esc([x.year||T('Coming'),x.type==='tv'?T('Show'):T('Movie')].join(' · '))}${x.role?'<br>'+esc(x.role):''}</small></button>`;
     // The whole career: a list by year (small pictures, quick even for hundreds of credits), 80 at a time.

@@ -76,6 +76,7 @@ fun DownloadRulesScreen() {
                     Part("Stuck downloads", "A download that has not moved for hours is removed, and Sonarr or Radarr look for another release.") {
                         Toggle("Remove stuck downloads", st.b("on")) { setStuck(st.with("on", it)) }
                         Stepper("After", st.n("hours"), "hours without progress", 1, 168) { setStuck(st.with("hours", it)) }
+                        CheckLine(tr("Removed by the tracker (unregistered): at once"), st.b("unreg")) { setStuck(st.with("unreg", it)) }
                         CheckLine(tr("Stuck fetching its details"), st.b("meta")) { setStuck(st.with("meta", it)) }
                         CheckLine(tr("Stalled: nothing downloaded at all"), st.b("stalled")) { setStuck(st.with("stalled", it)) }
                         CheckLine(tr("Only what Sonarr, Radarr or Lidarr asked for"), st.b("onlyArr")) { setStuck(st.with("onlyArr", it)) }

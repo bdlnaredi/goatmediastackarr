@@ -193,6 +193,7 @@ fun PersonScreen(id: Long) {
                                 if (p.born.isNotBlank()) Text("Born ${nice(p.born)}" + (if (p.died.isBlank()) age(p.born, "")?.let { " ($it)" }.orEmpty() else ""), style = MaterialTheme.typography.bodySmall, color = g.muted)
                                 if (p.died.isNotBlank()) Text("Died ${nice(p.died)}" + (age(p.born, p.died)?.let { " ($it)" }.orEmpty()), style = MaterialTheme.typography.bodySmall, color = g.muted)
                                 if (p.place.isNotBlank()) Text(p.place, style = MaterialTheme.typography.bodySmall, color = g.muted)
+                                FollowRow(p)
                             }
                         }
                     }

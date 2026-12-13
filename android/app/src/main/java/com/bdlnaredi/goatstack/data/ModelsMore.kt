@@ -100,7 +100,19 @@ data class Unraid(
 
 // ---------- Profiles (users) ----------
 @Serializable
-data class Profile2(val id: String = "", val name: String = "", val role: String = "user", val email: String = "", val twofa: Boolean = false, val plex: PlexName? = null, val avatar: String = "", val dataLimit: Int = 0, val streamLimit: Double? = null)
+data class Profile2(val id: String = "", val name: String = "", val role: String = "user", val email: String = "", val twofa: Boolean = false, val plex: PlexName? = null, val avatar: String = "", val dataLimit: Int = 0, val streamLimit: Double? = null, val bedtime: Bedtime? = null, val kids: KidsInfo? = null)
+
+// ---------- Surprise me, watch history, player languages, following people ----------
+@Serializable data class SurprisePick(val type: String = "movie", val id: Long = 0, val title: String = "", val year: Int = 0, val poster: String = "", val fanart: String = "",
+    val overview: String = "", val runtime: Int = 0, val genres: List<String> = emptyList(), val rating: Double = 0.0, val seasons: Int = 0)
+@Serializable data class Surprise(val pool: Int = 0, val seen: Int = 0, val picks: List<SurprisePick> = emptyList())
+@Serializable data class HistoryLast(val at: Long = 0, val kind: String = "", val titles: Int = 0, val found: Int = 0)
+@Serializable data class HistoryInfo(val count: Int = 0, val last: HistoryLast? = null, val trakt: Boolean = false)
+@Serializable data class HistoryResult(val kind: String = "", val titles: Int = 0, val found: Int = 0, val count: Int = 0)
+@Serializable data class LangOpt(val code: String = "", val name: String = "")
+@Serializable data class PlayLangs(val audio: List<String> = emptyList(), val subs: String = "", val all: List<LangOpt> = emptyList())
+@Serializable data class PersonFollow(val on: Boolean = false, val auto: Boolean = false)
+@Serializable data class FollowResult(val following: Boolean = false, val auto: Boolean = false)
 
 // ---------- Bringing in an existing setup ----------
 @Serializable

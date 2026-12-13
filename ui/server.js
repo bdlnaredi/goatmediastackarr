@@ -184,7 +184,7 @@ const APP_HASHES = APP_CERTS.map(x => Buffer.from(x.replace(/:/g, ''), 'hex').to
 const rpOf = req => String((TRUST && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim().replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
 const tfaRequired = u => !!u && (u.require2fa || tfaPolicy() === 'everyone' || (tfaPolicy() === 'admins' && u.role === 'admin')) && !(u.plex && u.role !== 'admin');
 const need2fa = u => tfaRequired(u) && !(u.totp && u.totp.on) && !(u.passkeys || []).length;
-const pubUser = u => ({ pin: !!u.pin, passkeys: (u.passkeys || []).length, email: u.email || '', weekly: !u.noWeekly, readyMail: !!u.readyMail, quiet: u.quiet || null, need2fa: need2fa(u), require2fa: !!u.require2fa, tfaRequired: tfaRequired(u), twofa: !!(u.totp && u.totp.on), id: u.id, name: u.name, role: u.role, access: u.access, perms: u.perms || null, notify: u.notify || '', dash: u.dash || null, reqLimit: u.reqLimit || null, autoApprove: !!u.autoApprove, plex: u.plex ? { name: u.plex.name } : null, hide: cleanHide(u.hide), restr: u.plexRules ? Object.fromEntries(['contentRating', 'contentRating!', 'label', 'label!'].filter(k => (u.plexRules[k] || []).length).map(k => [k, u.plexRules[k]])) : null, libs: u.plex ? { n: ((u.plexLibs || {}).mine || []).length, of: ((u.plexLibs || {}).all || []).length, limited: libLimited(u) } : null, plexName: u.plexName || '', lists: lists.enabled(), avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : '', dataLimit: u.dataLimit || 0, streamLimit: u.streamLimit == null ? null : u.streamLimit, kids: u.kids ? { age: u.kids.age } : null });
+const pubUser = u => ({ pin: !!u.pin, passkeys: (u.passkeys || []).length, email: u.email || '', weekly: !u.noWeekly, readyMail: !!u.readyMail, quiet: u.quiet || null, need2fa: need2fa(u), require2fa: !!u.require2fa, tfaRequired: tfaRequired(u), twofa: !!(u.totp && u.totp.on), id: u.id, name: u.name, role: u.role, access: u.access, perms: u.perms || null, notify: u.notify || '', dash: u.dash || null, reqLimit: u.reqLimit || null, autoApprove: !!u.autoApprove, plex: u.plex ? { name: u.plex.name } : null, hide: cleanHide(u.hide), restr: u.plexRules ? Object.fromEntries(['contentRating', 'contentRating!', 'label', 'label!'].filter(k => (u.plexRules[k] || []).length).map(k => [k, u.plexRules[k]])) : null, libs: u.plex ? { n: ((u.plexLibs || {}).mine || []).length, of: ((u.plexLibs || {}).all || []).length, limited: libLimited(u) } : null, plexName: u.plexName || '', lists: lists.enabled(), avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : '', dataLimit: u.dataLimit || 0, streamLimit: u.streamLimit == null ? null : u.streamLimit, kids: u.kids ? { age: u.kids.age } : null, bedtime: BED.clean(u.bedtime), bedNow: BED.isNow(u.bedtime), audioLangs: u.audioLangs || [], subLang: u.subLang || '', seenCount: Object.keys(u.seen || {}).length });
 // What the folders the apps report mean, in words (these are the container's own folders).
 const DISK_NAMES = { '/media': 'Media library', '/data': 'Media library', '/downloads': 'Downloads', '/config': 'App data', '/': 'Container (Docker image)' };
 const DISK_ORDER = ['Media library', 'Downloads', '', 'App data', 'Container (Docker image)'];
@@ -321,6 +321,81 @@ const watchOf = async u => {
   const l = await t('get_user_watch_time_stats', '&query_days=1,7,30,0&user_id=' + encodeURIComponent(who.user_id));
   return (Array.isArray(l) ? l : []).map(x => ({ days: +x.query_days || 0, plays: +x.total_plays || 0, seconds: +x.total_time || 0 }));
 };
+// ---------- What a person has watched, as "movie:<tmdb>" / "tv:<tmdb>": what they brought in (Letterboxd, Netflix,
+// Trakt), their own Jellyfin or Emby account, and Plex through Tautulli (or Plex's own history), matched to the library
+// by name. Kept for half an hour per person. lib: the library titles ({ title, year, tmdb, tv }).
+const seenCache = new Map();
+async function seenSet(u, lib) {
+  const hit = seenCache.get(u.id); if (hit && Date.now() - hit.at < 1800e3) return hit.v;
+  const out = new Set(Object.keys(u.seen || {})), names = [u.name, u.plex && u.plex.name, u.plexName].filter(Boolean).map(x => String(x).trim().toLowerCase());
+  const byName = (title, year, tv) => { const x = HIST.matchLib({ title, year: +year || 0, type: tv ? 'tv' : 'movie' }, lib); if (x) out.add((x.tv ? 'tv:' : 'movie:') + x.tmdb); };
+  for (const sv of db.services.filter(isJF)) { try {
+    const ju = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase())); if (!ju) continue;
+    const l = (await (await jfGet(sv, `/Users/${ju.Id}/Items?Filters=IsPlayed&Recursive=true&IncludeItemTypes=Movie,Episode&Fields=ProviderIds&Limit=3000`)).json()).Items || [];
+    for (const x of l) { if (x.Type === 'Movie') { const tm = +((x.ProviderIds || {}).Tmdb || 0); if (tm) out.add('movie:' + tm); else byName(x.Name, x.ProductionYear, false); } else if (x.SeriesName) byName(x.SeriesName, 0, true); }
+  } catch {} }
+  const tt = db.services.find(x => x.type === 'tautulli');
+  if (tt) { try { const uid2 = await tautUserId(tt, u); if (uid2) { const d = await tautCmd(tt, 'get_history', `&user_id=${encodeURIComponent(uid2)}&length=3000`);
+    for (const x of (d && d.data) || []) x.media_type === 'episode' ? byName(x.grandparent_title, 0, true) : byName(x.title, x.year, false); } } catch {} }
+  else for (const sv of db.services.filter(x => x.type === 'plex')) { try {
+    const acc = ((((await plexGet(sv, '/accounts')).MediaContainer) || {}).Account || []).find(x => names.includes(String(x.name || '').trim().toLowerCase()) || (u.role === 'admin' && +x.id === 1));
+    if (!acc) continue;
+    const h = (((await plexGet(sv, `/status/sessions/history/all?sort=viewedAt:desc&accountID=${encodeURIComponent(acc.id)}&X-Plex-Container-Start=0&X-Plex-Container-Size=3000`)).MediaContainer) || {}).Metadata || [];
+    for (const x of h) x.type === 'episode' ? byName(x.grandparentTitle, 0, true) : byName(x.title, x.year, false);
+  } catch {} }
+  seenCache.set(u.id, { at: Date.now(), v: out }); return out;
+}
+// The library as titles with their details, for Surprise me and for matching names (kept for 10 minutes).
+const libTitles = () => swr('libtitles', 600000, 6 * 3600e3, async () => (await Promise.all(db.services.filter(x => (x.type === 'sonarr' || x.type === 'radarr') && x.url && x.apiKey)
+  .map(async sv => (await arrGet(sv, sv.type === 'sonarr' ? '/api/v3/series' : '/api/v3/movie').catch(() => [])).map(x => ({ ...libItem(sv, x, {}), sid: sv.id, tv: sv.type === 'sonarr' }))))).flat());
+
+// ---------- Following an actor or director: a new film or show of theirs is told about (and can be asked for by
+// itself). What they were already in when followed is not news. Checked twice a day.
+async function personCredits(id) {
+  const sv = db.services.find(x => x.type === 'seerr' && x.url && x.apiKey);
+  let cr = sv ? await arrGet(sv, `/api/v1/person/${id}/combined_credits`).catch(() => null) : null;
+  if (!cr && listKeys().tmdb) { const d = await lists.person(id).catch(() => null); cr = d && d.combined_credits; }
+  if (!cr) throw new Error('No Seerr or TMDB key to look them up');
+  const out = new Map(), MAIN = /^(Director|Screenplay|Writer|Creator|Novel)$/;
+  for (const [list, crew] of [[cr.cast || [], false], [cr.crew || [], true]]) for (const x of list) {
+    const type = x.mediaType || x.media_type, tid = +x.id; if (!['movie', 'tv'].includes(type) || !(tid > 0)) continue;
+    if (crew ? !MAIN.test(x.job || '') : /\b(self|himself|herself|themselves|host|guest|narrator)\b/i.test(x.character || '')) continue;
+    const g = x.genreIds || x.genre_ids || []; if ([10767, 10763, 10764].some(v => g.includes(v))) continue;   // talk, news, reality
+    const date = String(x.releaseDate || x.release_date || x.firstAirDate || x.first_air_date || '');
+    out.set(type + ':' + tid, { type, id: tid, title: cut(x.title || x.name || '', 200), date, poster: (pp => !pp ? '' : /^\/[\w./-]+$/.test(pp) ? 'https://image.tmdb.org/t/p/w342' + pp : /^https?:\/\//.test(pp) ? String(pp).slice(0, 600) : '')(x.posterPath || x.poster_path), role: cut(crew ? x.job : x.character, 80) });
+  }
+  return [...out.values()];
+}
+async function personTick() {
+  const l = db.personFollows || []; if (!l.length) return;
+  const byPerson = new Map(); for (const f of l) { if (!byPerson.has(f.id)) byPerson.set(f.id, []); byPerson.get(f.id).push(f); }
+  const idx = await libIndex().catch(() => null);
+  for (const [pid, fs] of byPerson) {
+    let cr; try { cr = await personCredits(pid); } catch { continue; }
+    for (const f of fs) {
+      const u = userOf(f.uid); if (!u) continue;
+      const told = new Set(f.told || []), fresh = cr.filter(c => !told.has(c.type + ':' + c.id));
+      if (!f.told) { f.told = cr.map(c => c.type + ':' + c.id); continue; }   // the first look: what they were already in
+      for (const c of fresh.slice(0, 5)) {
+        const soon = c.date && c.date > new Date().toISOString().slice(0, 10);
+        notifyUser(u, `New from ${f.name}`, `${c.title}${c.date ? ' (' + (soon ? 'out ' + c.date : c.date.slice(0, 4)) + ')' : ''}${c.role ? ' — ' + c.role : ''}.`, 'person', `title:${c.type}:${c.id}`).catch(() => {});
+        // Asked for by itself, as a normal request from this person (it still waits for an admin when theirs do).
+        if (f.auto && !(idx && idx[c.type].get(c.id)) && !db.requests.some(r => r.mediaType === c.type && +r.mediaId === c.id && r.status !== 'declined') && !u.kids) {
+          const sk = db.services.find(x => x.type === 'seerr');
+          if (sk) { const x = { id: uid(), sid: sk.id, uid: u.id, user: u.name, mediaType: c.type, mediaId: c.id, title: c.title, year: c.date.slice(0, 4), poster: c.poster, status: 'pending', at: Date.now(), via: 'person' };
+            if (u.role === 'admin' || u.autoApprove) { try { await fetch(sk.url.replace(/\/+$/, '') + '/api/v1/request', { method: 'POST', headers: { 'X-Api-Key': sk.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ mediaType: c.type, mediaId: c.id, ...(c.type === 'tv' ? { seasons: 'all' } : {}) }), signal: AbortSignal.timeout(20000) }).then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(d => { x.seerrId = d && d.id; x.status = 'approved'; x.stage = 'approved'; }); } catch {} }
+            else feed('@admins', 'request', 'New request', `${u.name} follows ${f.name}: ${c.title} was asked for by itself`, 'requests', x.id);
+            db.requests.push(x); audit(u.name, 'Requested (following ' + f.name + ')', c.title); }
+        }
+      }
+      f.told = [...told, ...fresh.map(c => c.type + ':' + c.id)].slice(-1500); f.checked = Date.now();
+    }
+  }
+  save();
+}
+setInterval(() => personTick().catch(() => {}), +process.env.PERSON_MS || 12 * 3600e3).unref();
+setTimeout(() => personTick().catch(() => {}), +process.env.PERSON_FIRST_MS || 120000).unref();
+
 // ---------- Year in review ("Wrapped"): a person's year (or everyone's) from Tautulli's history and the requests.
 const tautOf = () => db.services.find(x => x.type === 'tautulli');
 const tautCmd = async (s, cmd, extra = '') => { const r = await fetch(`${s.url.replace(/\/+$/, '')}/api/v2?apikey=${encodeURIComponent(s.apiKey || '')}&cmd=${cmd}${extra}`, { signal: AbortSignal.timeout(20000) });
@@ -606,7 +681,12 @@ async function appNewsCheck(force) {
   save(); return c;
 }
 // ---------- Disk space forecast: free space of each disk Sonarr and Radarr see, once an hour, kept for three weeks.
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers');
+// Languages a person can choose for the app's player (two-letter codes, with the three-letter ones media files use).
+const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil', 'tam'], te: ['Telugu', 'tel'], ml: ['Malayalam', 'mal'], kn: ['Kannada', 'kan'], bn: ['Bengali', 'ben'],
+  mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
+  pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
+const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -1455,7 +1535,7 @@ function playUpstream(sv, t, rest, query) {
     return `${base}/video/:/transcode/universal/${rest}?${qs}`;
   }
   const id = encodeURIComponent(t.key);
-  if (rest === 'master.m3u8') return `${base}/Videos/${id}/master.m3u8?MediaSourceId=${id}&VideoCodec=h264&AudioCodec=aac&AudioChannels=2&MaxStreamingBitrate=${Q.kbps * 1000}&MaxWidth=${Q.w}&MaxHeight=${Q.h}&SegmentContainer=ts&StartTimeTicks=${(t.from || 0) * 1e7}&PlaySessionId=${t.session}&DeviceId=goatmediastackarr-player&api_key=${encodeURIComponent(sv.apiKey || '')}`;
+  if (rest === 'master.m3u8') return `${base}/Videos/${id}/master.m3u8?MediaSourceId=${id}&VideoCodec=h264&AudioCodec=aac&AudioChannels=2&MaxStreamingBitrate=${Q.kbps * 1000}&MaxWidth=${Q.w}&MaxHeight=${Q.h}&SegmentContainer=ts&StartTimeTicks=${(t.from || 0) * 1e7}&PlaySessionId=${t.session}&DeviceId=goatmediastackarr-player${t.audio != null ? '&AudioStreamIndex=' + t.audio : ''}&api_key=${encodeURIComponent(sv.apiKey || '')}`;
   qs.set('api_key', sv.apiKey || '');
   return `${base}/Videos/${id}/${rest}?${qs}`;
 }
@@ -2825,9 +2905,9 @@ const streamOf = (u, month = monthKey()) => ((db.streamUse || {})[month] || {})[
 const nextMonth = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(); };
 const streamSeen = {}, streamStopped = {};
 let streamSavedAt = 0;
-async function stopStream(s, x, why) {
+async function stopStream(s, x, why, header = 'Streaming limit reached') {
   if (isJF(s)) {
-    await jfGet(s, `/Sessions/${x.id}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: 'Streaming limit reached', Text: why, TimeoutMs: 15000 }) }).catch(() => {});
+    await jfGet(s, `/Sessions/${x.id}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: header, Text: why, TimeoutMs: 15000 }) }).catch(() => {});
     await jfGet(s, `/Sessions/${x.id}/Playing/Stop`, { method: 'POST' });
   } else {
     const r = await fetch(s.url.replace(/\/+$/, '') + `/status/sessions/terminate?sessionId=${encodeURIComponent(x.id)}&reason=${encodeURIComponent(why)}`, { signal: AbortSignal.timeout(8000), headers: { 'X-Plex-Token': s.apiKey || '' } });
@@ -2849,6 +2929,12 @@ async function streamTick() {
       if (last && playing && x.kbps > 0) {
         const bytes = Math.round(x.kbps * 125 * Math.min(now - last, MON_MS * 3) / 1000);
         e.b += bytes; if (x.where === 'wan') e.w += bytes; changed = true;
+      }
+      // Bedtime: this profile's streams stop (once a minute at most), with a message on the screen where the media server can show one.
+      if (u && playing && u.role !== 'admin' && BED.isNow(u.bedtime) && !(streamStopped[k] && now - streamStopped[k] < 60000)) {
+        streamStopped[k] = now;
+        try { await stopStream(s, x, `It is bedtime: nothing plays ${BED.until(u.bedtime)}. Sleep well!`, 'Bedtime'); audit('GoatMediaStackarr', 'Stopped a stream', `${u.name}: bedtime (${s.name})`); } catch {}
+        continue;
       }
       const lim = streamLimitOf(u); if (!u || !(lim > 0) || !playing) continue;
       const used = streamUsed(e, cfg), pct = used / (lim * 1e9) * 100, gbs = gbText(used);
@@ -3108,18 +3194,38 @@ async function pubStop() {
 
 // ---------- Stuck downloads: a torrent that has not moved for hours (no seeds, or stuck fetching its details) is removed,
 // its release blocklisted and Sonarr/Radarr asked to search for another. Settings → Download rules → Stuck downloads.
-const STUCK_DEF = { on: false, hours: 6, meta: true, stalled: true, onlyArr: true, block: true, search: true };
+const STUCK_DEF = { on: false, hours: 6, meta: true, stalled: true, onlyArr: true, block: true, search: true, unreg: true };
+// What a tracker says about a torrent it has removed (or never had): "Unregistered torrent", "Torrent not found"…
+const UNREG_RE = /unregistered|not registered|torrent not found|infohash not found|torrent (has been )?(deleted|removed|nuked)|trumped|dupe|complete season uploaded|retitled|specifically banned/i;
 const stuckCfg = () => ({ ...STUCK_DEF, ...(db.settings.stuck || {}) });
-const stuckSeen = new Map();
+const stuckSeen = new Map(), unregSeen = new Map();
 async function stuckCheck() {
   const cfg = stuckCfg(); if (!cfg.on) { stuckSeen.clear(); return []; }
+  cfg.unreg = cfg.unreg !== false;
   const now = Date.now(), seen = new Set(), by = new Map(), gone = [], wait = Math.max(1, +cfg.hours || 6) * 3600e3;
   const arr = cfg.onlyArr ? await arrQueueHashes() : null;
-  for (const { s, x } of await allTorrents()) {
+  const all = await allTorrents();
+  // Removed by the tracker ("unregistered"): nothing will ever come, so it goes at once instead of after hours.
+  // qBittorrent only (each torrent's tracker message is asked for, the not-finished ones, up to 60 at a time).
+  const unreg = new Map();
+  // Each torrent's trackers are asked about every 10 minutes at most (this runs every half minute).
+  if (cfg.unreg) for (const { s, x } of all.filter(y => y.s.type === 'qbittorrent' && y.x.progress < 1).slice(0, 60)) { try {
+    const ck = s.id + ':' + x.hash, c = unregSeen.get(ck);
+    if (c && now - c.t < 600000) { if (c.msg) unreg.set(ck, c.msg); continue; }
+    const tr = await qb(s, '/api/v2/torrents/trackers?hash=' + encodeURIComponent(x.hash));
+    const msg = (Array.isArray(tr) ? tr : []).filter(t => !/^\*\*/.test(t.url || '')).map(t => String(t.msg || '')).find(t => UNREG_RE.test(t));
+    unregSeen.set(ck, { t: now, msg: msg ? cut(msg, 80) : '' }); if (msg) unreg.set(ck, cut(msg, 80));
+  } catch {} }
+  for (const k of [...unregSeen.keys()]) if (now - unregSeen.get(k).t > 3600e3) unregSeen.delete(k);
+  const unregOf = x => unreg.get(all.find(y => y.x === x).s.id + ':' + x.hash) || '';
+  const mark = (s, x, why, hours) => { if (arr && !arr.has(String(x.hash).toLowerCase())) return; if (!by.has(s)) by.set(s, []); if (!by.get(s).includes(x.hash)) { by.get(s).push(x.hash); gone.push({ at: now, name: x.name, app: s.name, why, hours }); } };
+  for (const { s, x } of all) {
     const k = s.id + ':' + x.hash, st = String(x.state || '');
     const meta = /^(forced)?metaDL$/.test(st), stalled = st === 'stalledDL';
-    if (x.progress >= 1 || !((cfg.meta && meta) || (cfg.stalled && stalled))) continue;
+    if (x.progress >= 1) continue;
+    if (!((cfg.meta && meta) || (cfg.stalled && stalled))) { if (cfg.unreg && s.type === 'qbittorrent' && unregOf(x)) mark(s, x, 'removed by the tracker: ' + unregOf(x), 0); continue; }
     seen.add(k);
+    if (cfg.unreg && unregOf(x)) { mark(s, x, 'removed by the tracker: ' + unregOf(x), 0); continue; }
     const have = (+x.progress || 0) * (+x.size || 0), prev = stuckSeen.get(k);
     // Any progress starts the clock again.
     if (!prev || have > prev.have + 1024) { stuckSeen.set(k, { t: now, have }); continue; }
@@ -3136,7 +3242,7 @@ async function stuckCheck() {
   } catch (e) { console.log('[downloads] could not remove stuck downloads in', s.name + ':', e.message); } }
   if (gone.length) {
     gone.forEach(x => ruleLog('stuckLog', x)); save();
-    for (const x of gone) audit('system', 'Removed a stuck download', `${x.name} (${x.why} for ${x.hours} h)`);
+    for (const x of gone) audit('system', 'Removed a stuck download', `${x.name} (${x.why}${x.hours ? ` for ${x.hours} h` : ''})`);
     feed('@admins', 'warn', 'Stuck downloads removed', (gone.length === 1 ? `${gone[0].name}: ${gone[0].why} for ${gone[0].hours} hours.` : `${gone.length} downloads had not moved for hours.`) + (cfg.block ? ' The releases were blocklisted' + (cfg.search ? ' and another is being searched for.' : '.') : ''), 'downloads');
   }
   return gone;
@@ -4171,6 +4277,15 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, { code, minutes: 15 });
     }
     { const cm = p.match(/^\/api\/me\/chats\/(telegram|discord)$/); if (cm && m === 'DELETE') { if (me.chats) delete me.chats[cm[1]]; save(); audit(me.name, 'Unlinked a chat', cm[1]); return send(res, 200, {}); } }
+    // The app's player: the sound languages to start with (first that the video has), and subtitles.
+    if (p === '/api/me/langs' && m === 'GET') return send(res, 200, { audio: me.audioLangs || [], subs: me.subLang || '', all: Object.entries(PLAY_LANGS).map(([code, v]) => ({ code, name: v[0] })) });
+    if (p === '/api/me/langs' && m === 'PUT') {
+      const b = await readBody(req);
+      me.audioLangs = [...new Set((Array.isArray(b.audio) ? b.audio : []).map(String).filter(c => PLAY_LANGS[c]))].slice(0, 3);
+      if (!me.audioLangs.length) delete me.audioLangs;
+      me.subLang = PLAY_LANGS[b.subs] ? b.subs : undefined; save();
+      return send(res, 200, { audio: me.audioLangs || [], subs: me.subLang || '' });
+    }
     if (p === '/api/me/quiet' && m === 'PUT') { me.quiet = quietClean(await readBody(req)); save(); return send(res, 200, { quiet: me.quiet, now: quietNow(me.quiet) }); }
     if (p === '/api/me/readymail' && m === 'PUT') { me.readyMail = !!(await readBody(req)).on || undefined; save(); return send(res, 200, { readyMail: !!me.readyMail }); }
     if (p === '/api/me/weekly' && m === 'PUT') { me.noWeekly = !(await readBody(req)).on || undefined; save(); return send(res, 200, { weekly: !me.noWeekly }); }
@@ -4827,19 +4942,22 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/play' && m === 'POST') {
       const b = await readBody(req), sv = db.services.find(x => x.id === b.sid && isMS(x) && allowed(x)), q = String(b.q || 'orig');
       if (!sv || !b.key || !(q in OFF_Q)) return send(res, 400, { error: 'Pick a movie or episode on Plex or Jellyfin' });
+      if (BED.isNow(me.bedtime)) return send(res, 403, { error: `It is bedtime: nothing plays ${BED.until(me.bedtime)}. Sleep well!`, bedtime: true });
       if (!(await offlineMay(me, sv, String(b.key)).catch(() => false))) return send(res, 403, { error: 'Playing in the app is not available for this title on your profile. Open it in Plex or Jellyfin.' });
       const t = crypto.randomBytes(24).toString('hex'), key = cut(String(b.key), 80), name = cut(String(b.title || 'Video') + (b.sub ? ' - ' + b.sub : ''), 120), exp = Date.now() + 12 * 3600e3;
       for (const [k, v] of playTickets) if (v.exp < Date.now()) playTickets.delete(k);
       for (const [k, v] of offTickets) if (v.exp < Date.now()) offTickets.delete(k);
       // How long it is (to start part way: [at] is the part watched, or [from] seconds in).
       // Where the intro and the credits are too (for "Skip intro" and "Next episode"), when the server knows.
-      let duration = 0, markers = [];
+      let duration = 0, markers = [], audio = null;
       try {
         if (sv.type === 'plex') {
           const md = ((((await plexGet(sv, '/library/metadata/' + encodeURIComponent(key) + '?includeMarkers=1')).MediaContainer) || {}).Metadata || [{}])[0];
           duration = Math.round(md.duration / 1000) || 0; markers = MARKS.fromPlex(md);
         } else {
-          const it = (((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=RunTimeTicks,Chapters`)).json()).Items || [{}])[0]);
+          const it = (((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=RunTimeTicks,Chapters,MediaStreams`)).json()).Items || [{}])[0]);
+          // A smaller stream carries one sound track: the person's language when the video has it.
+          for (const c of me.audioLangs || []) { const a = (it.MediaStreams || []).find(x => x.Type === 'Audio' && langIs(c, x.Language)); if (a) { audio = a.Index; break; } }
           duration = Math.round((it.RunTimeTicks || 0) / 1e7);
           if (sv.type === 'emby') markers = MARKS.fromChapters(it.Chapters, duration);
           else {
@@ -4853,7 +4971,7 @@ const goatServer = http.createServer(async (req, res) => {
       if (!from && b.at > 0 && b.at < 0.95 && duration) from = Math.floor(duration * b.at);
       if (duration && from > duration - 5) from = 0;
       if (q === 'orig') { offTickets.set(t, { uid: me.id, sid: sv.id, key, q, name, exp }); return send(res, 200, { url: '/api/offline/file/' + t, hls: false, duration, from, markers }); }
-      playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex') });
+      playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex'), ...(audio != null ? { audio } : {}) });
       // A smaller stream starts at [from]: the player's time 0 is [from] seconds in.
       return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from, markers });
     }
@@ -5223,11 +5341,69 @@ const goatServer = http.createServer(async (req, res) => {
       const credits = all.sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999') || b.votes - a.votes).slice(0, 400).map(({ votes, score, isCast, low, ...x }) => x);
       return send(res, 200, { id, name: cut(d.name, 120), photo: tmdbImg(pk('profilePath', 'profile_path'), 'h632'), bio: cut(d.biography, 6000),
         born: String(d.birthday || '').slice(0, 10), died: String(d.deathday || '').slice(0, 10), place: cut(pk('placeOfBirth', 'place_of_birth'), 160),
-        known: cut(pk('knownForDepartment', 'known_for_department'), 60), seerr: sv ? sv.id : '', knownFor, credits });
+        known: cut(pk('knownForDepartment', 'known_for_department'), 60), seerr: sv ? sv.id : '', knownFor, credits,
+        follow: (f => f ? { on: true, auto: !!f.auto } : { on: false, auto: false })((db.personFollows || []).find(f => f.uid === me.id && f.id === id)) });
     }
     // ---------- For you: "Because you watched …" from what this person watched (Jellyfin, or Plex through Tautulli),
     // or else from what they asked for and put on their watchlist. Kept for six hours per person.
     // "Not interested": that title is not suggested to this person again.
+    // ---------- Surprise me: something from the library this person has not watched, leaning to what they like.
+    if (p === '/api/surprise' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const lib = (await libTitles().catch(() => [])).filter(x => kidsOk(me, x.cert) && db.services.some(sv => sv.id === x.sid && allowed(sv)));
+      if (!lib.length) return send(res, 404, { error: 'Nothing in the library to pick from yet' });
+      const seen = await seenSet(me, lib).catch(() => new Set(Object.keys(me.seen || {})));
+      const f = { kind: ['movie', 'tv'].includes(q.get('kind')) ? q.get('kind') : 'any', max: Math.min(600, Math.max(0, +q.get('max') || 0)), mood: SURP.MOODS[q.get('mood')] ? q.get('mood') : '', family: q.get('family') === '1' };
+      const { picks, pool } = SURP.pick(lib, seen, f, 3);
+      return send(res, 200, { pool, seen: seen.size, picks: picks.map(x => ({ type: x.tv ? 'tv' : 'movie', id: x.tmdb, sid: x.sid, lid: x.id, title: x.title, year: x.year, poster: x.poster, fanart: x.fanart,
+        overview: x.overview, runtime: x.runtime, genres: x.genres, rating: x.rating, cert: x.cert, seasons: x.seasons })) });
+    }
+    // ---------- What someone watched elsewhere: Letterboxd or Netflix exports, or their connected Trakt account.
+    if (p === '/api/me/history' && m === 'GET') return send(res, 200, { count: Object.keys(me.seen || {}).length, last: me.seenImport || null, trakt: !!(me.trakt && me.trakt.token) });
+    if (p === '/api/me/history' && m === 'DELETE') { delete me.seen; delete me.seenImport; seenCache.delete(me.id); save(); return send(res, 200, { count: 0 }); }
+    if (p === '/api/me/history' && m === 'POST') {
+      const b = await readBody(req, 12e6), now = Date.now(); let items = [], kind = '';
+      if (b.source === 'trakt') {
+        if (!(me.trakt && me.trakt.token)) return send(res, 400, { error: 'Connect Trakt first (Profile, Trakt and Letterboxd).' });
+        const [mv, sh] = await Promise.all([traktCall(me, 'GET', '/sync/watched/movies').catch(() => []), traktCall(me, 'GET', '/sync/watched/shows').catch(() => [])]);
+        kind = 'trakt';
+        for (const x of mv || []) { const id = +(((x.movie || {}).ids) || {}).tmdb; if (id) items.push({ key: 'movie:' + id }); }
+        for (const x of sh || []) { const id = +(((x.show || {}).ids) || {}).tmdb; if (id) items.push({ key: 'tv:' + id }); }
+      } else {
+        const r0 = HIST.parse(String(b.csv || '')); kind = r0.kind;
+        if (!kind) return send(res, 400, { error: 'That file is not one this knows. Use watched.csv or diary.csv from Letterboxd, or NetflixViewingHistory.csv from Netflix.' });
+        items = r0.items;
+      }
+      // Names become TMDB numbers: the library first, then Seerr's search (up to 400, a few at a time).
+      const lib = await libTitles().catch(() => []), sk = db.services.find(x => x.type === 'seerr' && x.url && x.apiKey);
+      let found = 0, asked = 0; const add = k => { found++; if (!me.seen) me.seen = {}; if (!me.seen[k]) me.seen[k] = now; };
+      const left = [];
+      for (const it of items) { if (it.key) { add(it.key); continue; } const x = HIST.matchLib(it, lib); if (x) add((x.tv ? 'tv:' : 'movie:') + x.tmdb); else left.push(it); }
+      if (sk) for (let i = 0; i < Math.min(left.length, 400); i += 4) await Promise.all(left.slice(i, i + 4).map(async it => { asked++; try {
+        const d = await arrGet(sk, '/api/v1/search?query=' + encodeURIComponent(it.title) + '&page=1');
+        const hit = (d.results || []).find(r => (r.mediaType === 'movie' || r.mediaType === 'tv') && (!it.type || r.mediaType === it.type) && HIST.norm(r.title || r.name) === HIST.norm(it.title)
+          && (!it.year || Math.abs(+String(r.releaseDate || r.firstAirDate || '').slice(0, 4) - it.year) <= 1));
+        if (hit) add(hit.mediaType + ':' + hit.id);
+      } catch {} }));
+      const keys = Object.keys(me.seen || {}); if (keys.length > 20000) for (const k of keys.slice(0, keys.length - 20000)) delete me.seen[k];
+      me.seenImport = { at: now, kind, titles: items.length, found }; seenCache.delete(me.id); if (mon.forYou) delete mon.forYou[me.id];
+      save(); audit(me.name, 'Brought in watch history', `${kind}: ${found} of ${items.length}`);
+      return send(res, 200, { kind, titles: items.length, found, notFound: Math.max(0, items.length - found), count: Object.keys(me.seen || {}).length, searched: asked, more: Math.max(0, left.length - 400) });
+    }
+    // ---------- People you follow (actors and directors).
+    if (p === '/api/people/follows' && m === 'GET') return send(res, 200, (db.personFollows || []).filter(f => f.uid === me.id).map(({ told, uid: _u, ...f }) => f));
+    if ((r = p.match(/^\/api\/people\/(\d+)\/follow$/)) && (m === 'POST' || m === 'DELETE')) {
+      const id = +r[1], l = db.personFollows || (db.personFollows = []), i = l.findIndex(f => f.uid === me.id && f.id === id);
+      if (m === 'DELETE') { if (i >= 0) { audit(me.name, 'Stopped following', l[i].name); l.splice(i, 1); save(); } return send(res, 200, { following: false }); }
+      const b = await readBody(req), auto = !!b.auto && can('request');
+      if (i >= 0) { l[i].auto = auto; save(); return send(res, 200, { following: true, auto }); }
+      if (l.filter(f => f.uid === me.id).length >= 100) return send(res, 400, { error: 'You follow 100 people already' });
+      const f = { uid: me.id, id, name: cut(String(b.name || 'Someone'), 120), photo: cut(String(b.photo || ''), 300), auto, at: Date.now() };
+      // What they were already in is not news: noted now (or on the next check when it cannot be looked up yet).
+      try { f.told = (await personCredits(id)).map(c => c.type + ':' + c.id); } catch {}
+      l.push(f); save(); audit(me.name, 'Followed', f.name);
+      return send(res, 200, { following: true, auto });
+    }
     if (p === '/api/foryou/hide' && m === 'POST') {
       const b = await readBody(req), k = (b.type === 'tv' ? 'tv' : 'movie') + ':' + Math.round(+b.id);
       if (!(+b.id > 0)) return send(res, 400, { error: 'Bad request' });
@@ -5240,7 +5416,8 @@ const goatServer = http.createServer(async (req, res) => {
       const hit = mon.forYou[me.id]; if (hit && Date.now() - hit.at < 6 * 3600e3 && !new URL(req.url, 'http://x').searchParams.get('fresh')) return send(res, 200, hit.v);
       const names = [me.name, me.plex && me.plex.name, me.plexName].filter(Boolean).map(x => String(x).trim().toLowerCase());
       const seeds = [], add = (type, id, title, source) => { if (id > 0 && ['movie', 'tv'].includes(type) && !seeds.some(x => x.type === type && x.id === id)) seeds.push({ type, id, title, source }); };
-      const watched = new Set();
+      // What they brought in from Letterboxd, Netflix or Trakt counts as watched too.
+      const watched = new Set(Object.keys(me.seen || {}));
       // Jellyfin: the person's own account, matched by name.
       for (const sv of db.services.filter(x => isJF(x) && allowed(x))) { try {
         const u = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase())); if (!u) continue;
@@ -7050,6 +7227,7 @@ const goatServer = http.createServer(async (req, res) => {
       if ('autoApprove' in b) u.autoApprove = !!b.autoApprove;
       if ('require2fa' in b) u.require2fa = !!b.require2fa || undefined;
       if ('kids' in b) { if (b.kids && u.role === 'admin') return send(res, 400, { error: 'An admin cannot be a kids profile.' }); u.kids = b.kids ? { age: Math.min(17, Math.max(0, Math.round(+b.kids.age) || 7)) } : undefined; if (mon.forYou) delete mon.forYou[u.id]; }
+      if ('bedtime' in b) { if (b.bedtime && u.role === 'admin') return send(res, 400, { error: 'Admins have no bedtime.' }); u.bedtime = BED.clean(b.bedtime) || undefined; }
       if ('dataLimit' in b) { const gb = Math.round(+b.dataLimit || 0); u.dataLimit = gb > 0 ? Math.min(gb, 1e6) : undefined; }
       if ('streamLimit' in b) { u.streamLimit = b.streamLimit == null || b.streamLimit === '' ? undefined : limitGb(b.streamLimit); const e = streamOf(u); if (e) { delete e.warn; delete e.stopErr; } }
       if ('plexName' in b) { const v = cut(b.plexName, 60).trim(); if (v && u.role === 'admin') return send(res, 400, { error: 'Admins sign in with their GoatMediaStackarr password.' }); u.plexName = v || undefined; if (!v) delete u.plex; }
@@ -7096,7 +7274,7 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/dlrules' && m === 'PUT') {
       if (adminOnly()) return;
       const b = await readBody(req), n = (v, lo, hi, d) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d));
-      if (b.stuck) { const c = stuckCfg(); db.settings.stuck = { on: !!b.stuck.on, hours: n(b.stuck.hours, 1, 168, c.hours), meta: b.stuck.meta !== false, stalled: b.stuck.stalled !== false, onlyArr: b.stuck.onlyArr !== false, block: !!b.stuck.block, search: !!b.stuck.search }; }
+      if (b.stuck) { const c = stuckCfg(); db.settings.stuck = { on: !!b.stuck.on, hours: n(b.stuck.hours, 1, 168, c.hours), meta: b.stuck.meta !== false, stalled: b.stuck.stalled !== false, onlyArr: b.stuck.onlyArr !== false, block: !!b.stuck.block, search: !!b.stuck.search, unreg: 'unreg' in b.stuck ? b.stuck.unreg !== false : c.unreg }; }
       if (b.disk) { const c = diskCfg(); db.settings.diskGuard = { on: !!b.disk.on, minGB: n(b.disk.minGB, 1, 10000, c.minGB) }; }
       if (b.recyclarr) {
         const c = recyCfg(), was = c.on;

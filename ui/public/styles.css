@@ -540,3 +540,12 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 .stb i.warn{background:var(--warn,#e0a23a)}.stb i.bad{background:var(--bad,#e05252)}
 .str{display:flex;gap:10px;align-items:baseline;font-size:13.5px}.str>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .sts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px}
+/* Bedtime note */
+.bedn{position:sticky;top:0;z-index:60;background:#1c2340;color:#e8ecff;text-align:center;padding:10px 16px;font-size:14.5px}
+/* Surprise me */
+.surp{display:flex;gap:14px;text-align:left;width:100%;padding:10px;border-radius:14px;background:var(--s2);border:1px solid var(--line);color:inherit;align-items:flex-start}
+.surp img{width:42%;max-width:260px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none}
+.surp b{font-size:17px}.surp small{display:block;color:var(--mute);margin:4px 0 6px}.surpo{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px}
+.surp2{display:flex;gap:10px;align-items:center;flex:1;min-width:0;text-align:left;padding:8px;border-radius:12px;background:var(--s2);border:1px solid var(--line);color:inherit}
+.surp2 img{width:44px;aspect-ratio:2/3;object-fit:cover;border-radius:6px}.surp2 small{display:block}
+@media (max-width:600px){.surp{flex-direction:column}.surp img{width:100%;max-width:none}.surp2+.surp2{margin-top:0}}

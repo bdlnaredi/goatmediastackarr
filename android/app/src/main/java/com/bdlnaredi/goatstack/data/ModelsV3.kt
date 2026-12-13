@@ -61,6 +61,8 @@ data class PersonInfo(
     val place: String = "", val known: String = "", val seerr: String = "", val credits: List<MediaCard> = emptyList(),
     /** The titles they are best known for, as "movie:123" / "tv:456", best first. */
     val knownFor: List<String> = emptyList(),
+    /** Whether you follow them (their new films and shows are told about), and ask for them by itself. */
+    val follow: PersonFollow = PersonFollow(),
 )
 @Serializable data class TitleSeason(val n: Int = 0, val episodes: Int = 0, val name: String = "", val date: String = "")
 @Serializable data class LibLink(val sid: String = "", val id: Long = 0, val kind: String = "movie")

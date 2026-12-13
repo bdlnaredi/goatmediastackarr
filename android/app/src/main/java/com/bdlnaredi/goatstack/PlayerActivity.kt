@@ -78,6 +78,10 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var saveBtn: TextView
     private lateinit var titleView: TextView
     private lateinit var skipBtn: TextView
+    private lateinit var sleepBtn: TextView
+    /** Sleep timer: stop at this moment (elapsed real time), or at the end of what is playing. */
+    private var sleepAt = 0L
+    private var sleepEnd = false
     /** Intro and credits of what is playing, and the ones already skipped by themselves (each only once). */
     private var markers: List<com.bdlnaredi.goatstack.data.Marker> = emptyList()
     private val autoSkipped = mutableSetOf<Double>()
@@ -126,12 +130,19 @@ class PlayerActivity : ComponentActivity() {
             background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18f; setColor(0xF2FFFFFF.toInt()) }
             setOnClickListener { skipNow() }
         }
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> qualityBtn.visibility = if (file == null) v else View.GONE; saveBtn.visibility = if (file == null) v else View.GONE; titleView.visibility = v })
+        sleepBtn = TextView(this).apply {
+            text = "☾ Sleep"; setTextColor(Color.WHITE); textSize = 14f; setPadding(36, 24, 36, 24); setBackgroundColor(0x66000000)
+            contentDescription = "Sleep timer"; isFocusable = true
+            setOnClickListener { askSleep() }
+        }
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> qualityBtn.visibility = if (file == null) v else View.GONE; saveBtn.visibility = if (file == null) v else View.GONE; titleView.visibility = v
+            sleepBtn.visibility = if (sleepAt > 0 || sleepEnd) View.VISIBLE else v })
         setContentView(FrameLayout(this).apply {
             addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             addView(titleView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
             addView(qualityBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
             addView(saveBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 150 })
+            addView(sleepBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 300 })
             addView(skipBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { bottomMargin = 300; marginEnd = 48 })
         })
         watchMarkers()
@@ -178,6 +189,7 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: ExoPlayer.Builder(this).setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(30_000).build().also { p ->
             player = p; view.player = wrapped(p)
             p.setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            applyLangs(p)
             p.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) finished() }
                 override fun onPlayerError(error: PlaybackException) { Toast.makeText(this@PlayerActivity, "Could not play: ${error.errorCodeName}", Toast.LENGTH_LONG).show() }
@@ -207,6 +219,8 @@ class PlayerActivity : ComponentActivity() {
             val s = sid; val k = key
             lifecycleScope.launch { runCatching { Widgets.api(this@PlayerActivity)?.send("POST", "/api/play/done", buildJsonObject { put("sid", s); put("key", k) }) } }
         }
+        // The sleep timer was "at the end of this one": nothing more starts.
+        if (sleepEnd) { sleepEnd = false; Toast.makeText(this, "Sleep timer: stopped. Good night!", Toast.LENGTH_LONG).show(); finish(); return }
         // An episode with one after it: that one starts.
         val n = nextEp
         if (n != null) { Toast.makeText(this, "Next: " + listOf(n.title, n.sub).filter { it.isNotBlank() }.joinToString(" · "), Toast.LENGTH_SHORT).show(); go(n) } else finish()
@@ -271,6 +285,7 @@ class PlayerActivity : ComponentActivity() {
         skipJob = lifecycleScope.launch {
             while (true) {
                 kotlinx.coroutines.delay(500)
+                sleepTick()
                 val m = if (player?.isPlaying == true || player?.playbackState == Player.STATE_READY) markerNow() else null
                 if (m == null || isInPictureInPictureMode) { skipBtn.visibility = View.GONE; continue }
                 if (m.type == "intro" && prefs.getBoolean("autoskip", false) && autoSkipped.add(m.start)) {
@@ -280,6 +295,53 @@ class PlayerActivity : ComponentActivity() {
                 if (skipBtn.text.toString() != label) { skipBtn.text = label; skipBtn.contentDescription = label }
                 skipBtn.visibility = View.VISIBLE
             }
+        }
+    }
+
+    /** Sleep timer: the sound fades over the last 20 seconds, then it pauses (or, for "end of this one", it stops there). */
+    private fun sleepTick() {
+        val p = player ?: return
+        val left = when {
+            sleepAt > 0 -> sleepAt - android.os.SystemClock.elapsedRealtime()
+            sleepEnd && length() > 0 -> (length() - position()) * 1000
+            else -> { if (p.volume < 1f) p.volume = 1f; return }
+        }
+        sleepBtn.text = "☾ " + if (sleepEnd) "End of this one" else "%d:%02d".format(left.coerceAtLeast(0) / 60000, left.coerceAtLeast(0) / 1000 % 60)
+        if (sleepEnd) { p.volume = (left / 20000f).coerceIn(0.05f, 1f); return }
+        if (left > 20000) { p.volume = 1f; return }
+        p.volume = (left / 20000f).coerceIn(0f, 1f)
+        if (left <= 0) {
+            sleepAt = 0; p.pause(); p.volume = 1f; savePosition(); sleepBtn.text = "☾ Sleep"
+            Toast.makeText(this, "Sleep timer: paused. Good night!", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun askSleep() {
+        val opts = listOf(0 to "Off", 15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour", 90 to "1½ hours", -1 to "At the end of this one")
+        val cur = if (sleepEnd) -1 else if (sleepAt > 0) -2 else 0
+        AlertDialog.Builder(this).setTitle("Sleep timer")
+            .setSingleChoiceItems(opts.map { it.second }.toTypedArray(), opts.indexOfFirst { it.first == cur }) { d, which ->
+                d.dismiss()
+                val m = opts[which].first
+                sleepEnd = m == -1; sleepAt = if (m > 0) android.os.SystemClock.elapsedRealtime() + m * 60_000L else 0L
+                player?.volume = 1f
+                if (m == 0) sleepBtn.text = "☾ Sleep"
+                Toast.makeText(this, if (m == 0) "Sleep timer off" else if (m == -1) "Stops at the end of this one" else "Pauses in ${opts[which].second}", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    /** The person's languages (Profile → Player languages): sound starts in the first the video has; subtitles if chosen. */
+    private fun applyLangs(p: ExoPlayer) {
+        lifecycleScope.launch {
+            val me = runCatching { withContext(Dispatchers.IO) { Widgets.api(this@PlayerActivity) }?.get<JsonObject>("/api/me") }.getOrNull() ?: return@launch
+            val u = (me["user"] as? JsonObject) ?: me
+            val audio = (u["audioLangs"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            val subs = (u["subLang"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (audio.isEmpty() && subs.isEmpty()) return@launch
+            p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply {
+                if (audio.isNotEmpty()) setPreferredAudioLanguages(*audio.toTypedArray())
+                if (subs.isNotEmpty()) setPreferredTextLanguages(subs).setSelectUndeterminedTextLanguage(false)
+            }.build()
         }
     }
 
@@ -353,7 +415,7 @@ class PlayerActivity : ComponentActivity() {
         view.useController = !inPip
         qualityBtn.visibility = if (inPip || file != null) View.GONE else qualityBtn.visibility
         saveBtn.visibility = if (inPip || file != null) View.GONE else saveBtn.visibility
-        if (inPip) skipBtn.visibility = View.GONE
+        if (inPip) { skipBtn.visibility = View.GONE; sleepBtn.visibility = View.GONE }
     }
 
     override fun onPause() { super.onPause(); savePosition() }
