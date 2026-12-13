@@ -324,7 +324,7 @@ class ScreensTest {
         show()
         waitFor("Playing now")
         // Surprise me: something from the library not watched yet.
-        tap("Surprise me"); waitFor("Another"); waitFor("A city made of glass."); shot("87-surprise"); tap("Close")
+        tap("Surprise me"); waitFor("Another"); waitFor("A city made of glass."); tap("Close")
         // An IMDb page shared from the browser: its title page opens.
         compose.runOnUiThread { state.share(com.bdlnaredi.goatstack.data.Shared.parse("https://m.imdb.com/title/tt0111161/?ref_=x")) }
         compose.waitUntil(10_000) { fake.calls.any { it.startsWith("GET /api/resolve?imdb=tt0111161") } }
