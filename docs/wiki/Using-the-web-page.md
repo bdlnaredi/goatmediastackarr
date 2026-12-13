@@ -20,7 +20,8 @@ What's playing and who is watching, speeds, the server's health and what needs y
 - **Add** searches Sonarr and Radarr at once: every result says *Show* or *Movie*, and **All / Shows / Movies** narrows them. The list beside the box searches only shows, only movies or one app.
 - **Discover**: trending, popular and upcoming from TMDB, Trakt and TheTVDB.
 - **Follow** an actor or director on their page: you hear when they have a new film or show, and it can be asked for by itself.
-- **Watched elsewhere** (Settings → Account): bring in Letterboxd's or Netflix's export file, or your Trakt history, so Surprise me and For you know what you've seen.
+- **Watched elsewhere** (Settings → Account): bring in Letterboxd's or Netflix's export file, or your Trakt or Refract history, so Surprise me and For you know what you've seen.
+- **Refract** (Settings → Account): connect your [Refract](https://getrefract.app) tracker with a personal key. Your Refract history counts as watched here, and what you finish in Plex, Jellyfin, Emby or the app goes to Refract (once a day, and straight away from the app's player).
 - **Library**: shows and movies together by default, with **All / Shows / Movies** and counts beside the search, posters or a list, and filters. Pick one app from the list to see only that library. **Select** works across both apps.
 - **Every title has its own page**: story, cast, seasons, trailer and **More like this**. One in your library opens its library page, Sonarr/Radarr style: **Refresh**, the quality profile (change it in place), network or studio, IMDb/TMDB/TVDB/Trakt/Sonarr/Radarr links, seasons and episodes with **search for this episode** right there.
 - **Actors**: their filmography, the whole career or what they are known for.

@@ -686,7 +686,7 @@ const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil',
   mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
   pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
 const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -4228,15 +4228,29 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/me/sync' && m === 'GET') {
       const t = me.trakt || {}, l = me.letterboxd || {};
       return send(res, 200, { trakt: { can: !!(traktApp().id && traktApp().secret), connected: !!t.token, name: t.name || '', last: t.last || 0, error: t.error || '', counts: t.counts || null, histSent: t.histSent || 0, opts: { watchlist: (t.opts || {}).watchlist !== false, history: (t.opts || {}).history !== false } },
-        letterboxd: { user: l.user || '', last: l.last || 0, error: l.error || '', count: l.count || 0, added: l.added || 0 }, auto: !!(db.settings.watchlist || {}).auto });
+        letterboxd: { user: l.user || '', last: l.last || 0, error: l.error || '', count: l.count || 0, added: l.added || 0 },
+        refract: (rf => ({ connected: !!rf.key, name: rf.name || '', last: rf.last || 0, error: rf.error || '', got: rf.got || 0, sent: rf.sent || 0, opts: { history: (rf.opts || {}).history !== false, send: (rf.opts || {}).send !== false } }))(me.refract || {}), auto: !!(db.settings.watchlist || {}).auto });
     }
     if (p === '/api/me/sync' && m === 'PUT') {
       const b = await readBody(req);
       if (b.trakt && me.trakt) { me.trakt.opts = { watchlist: b.trakt.watchlist !== false, history: b.trakt.history !== false }; }
+      // Refract: a personal key (checked with Refract first), or '' to disconnect; and what to sync.
+      if (typeof b.refract === 'string') {
+        const key = b.refract.trim();
+        if (!key) { if (me.refract) audit(me.name, 'Disconnected Refract', ''); delete me.refract; }
+        else {
+          if (!REFRACT.KEY_RE.test(key)) return send(res, 400, { error: 'A Refract personal key starts with rfk_ (Refract → Settings → Developers → Personal keys).' });
+          let who; try { who = await REFRACT.create(key).me(); } catch (e) { return send(res, 400, { error: e.message }); }
+          if (!who) return send(res, 400, { error: 'Refract did not know that key' });
+          me.refract = { key, name: cut(String(who.username || who.name || who.display_name || ''), 60), opts: { history: true, send: true } };
+          audit(me.name, 'Connected Refract', me.refract.name);
+        }
+      }
+      if (b.refractOpts && me.refract) me.refract.opts = { history: b.refractOpts.history !== false, send: b.refractOpts.send !== false };
       if (b.letterboxd !== undefined) { const nm = String(b.letterboxd || '').trim().replace(/^https?:\/\/(www\.)?letterboxd\.com\//i, '').replace(/\/.*$/, '');
         if (nm && !/^[\w-]{2,40}$/.test(nm)) return send(res, 400, { error: 'That does not look like a Letterboxd name' });
         me.letterboxd = nm ? { ...(me.letterboxd && me.letterboxd.user === nm ? me.letterboxd : {}), user: nm } : undefined; }
-      save(); if (b.letterboxd) syncAll(me).catch(() => {});
+      save(); if (b.letterboxd || (typeof b.refract === 'string' && b.refract.trim())) syncAll(me).catch(() => {});
       return send(res, 200, {});
     }
     if (p === '/api/me/sync/trakt/start' && m === 'POST') {
@@ -4259,7 +4273,7 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, { state: 'ok', name: me.trakt.name });
     }
     if (p === '/api/me/sync/trakt' && m === 'DELETE') { delete me.trakt; traktPending.delete(me.id); save(); return send(res, 200, {}); }
-    if (p === '/api/me/sync/now' && m === 'POST') { try { await syncAll(me); } catch {} const t = me.trakt || {}, l = me.letterboxd || {}; return send(res, 200, { trakt: t.error || '', letterboxd: l.error || '' }); }
+    if (p === '/api/me/sync/now' && m === 'POST') { try { await syncAll(me); } catch {} const t = me.trakt || {}, l = me.letterboxd || {}; return send(res, 200, { trakt: t.error || '', letterboxd: l.error || '', refract: (me.refract || {}).error || '' }); }
     // The welcome page after joining with an invite: what was set up for them and how to start.
     if (p === '/api/welcome' && m === 'GET') {
       const w = me.welcome; if (!w) return send(res, 200, { show: false });
@@ -4988,6 +5002,9 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/play/done' && m === 'POST') {
       const b = await readBody(req), sv = db.services.find(x => x.id === b.sid && isMS(x) && allowed(x)), key = String(b.key || '');
       if (!sv || !key) return send(res, 400, { error: 'Bad request' });
+      // Watched in the app's player: it goes to their Refract history straight away (when they connected it).
+      if (me.refract && me.refract.key && (me.refract.opts || {}).send !== false) playOf(sv, key).then(pl => pl && refractSend(me, REFRACT.create(me.refract.key), pl))
+        .then(ok => { if (ok) save(); }).catch(() => {});
       try {
         if (isJF(sv)) {
           const names = partyNames(me), ju = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase()));
@@ -5359,11 +5376,15 @@ const goatServer = http.createServer(async (req, res) => {
         overview: x.overview, runtime: x.runtime, genres: x.genres, rating: x.rating, cert: x.cert, seasons: x.seasons })) });
     }
     // ---------- What someone watched elsewhere: Letterboxd or Netflix exports, or their connected Trakt account.
-    if (p === '/api/me/history' && m === 'GET') return send(res, 200, { count: Object.keys(me.seen || {}).length, last: me.seenImport || null, trakt: !!(me.trakt && me.trakt.token) });
+    if (p === '/api/me/history' && m === 'GET') return send(res, 200, { count: Object.keys(me.seen || {}).length, last: me.seenImport || null, trakt: !!(me.trakt && me.trakt.token), refract: !!(me.refract && me.refract.key) });
     if (p === '/api/me/history' && m === 'DELETE') { delete me.seen; delete me.seenImport; seenCache.delete(me.id); save(); return send(res, 200, { count: 0 }); }
     if (p === '/api/me/history' && m === 'POST') {
       const b = await readBody(req, 12e6), now = Date.now(); let items = [], kind = '';
-      if (b.source === 'trakt') {
+      if (b.source === 'refract') {
+        if (!(me.refract && me.refract.key)) return send(res, 400, { error: 'Connect Refract first (Settings, Account, Trakt, Letterboxd and Refract).' });
+        let got; try { got = await REFRACT.create(me.refract.key).history(); } catch (e) { return send(res, 502, { error: e.message }); }
+        kind = 'refract'; items = [...got].map(key => ({ key }));
+      } else if (b.source === 'trakt') {
         if (!(me.trakt && me.trakt.token)) return send(res, 400, { error: 'Connect Trakt first (Profile, Trakt and Letterboxd).' });
         const [mv, sh] = await Promise.all([traktCall(me, 'GET', '/sync/watched/movies').catch(() => []), traktCall(me, 'GET', '/sync/watched/shows').catch(() => [])]);
         kind = 'trakt';
@@ -7536,6 +7557,75 @@ async function syncTrakt(u) {
   }
   tk.last = Date.now(); tk.error = ''; save();
 }
+// ---------- Refract: each person's own tracker (lib/refract.js). Their history comes in (as watched), and what they
+// finish in Plex (Tautulli), Jellyfin or Emby since the last look goes to it. Once a day with the other syncs.
+const tmdbOfGuids = g => { const v = (g || []).map(x => String(x.id || x)).find(x => x.startsWith('tmdb://')); return v ? +v.slice(7) : 0; };
+/** What a person finished since [since]: { type: 'movie', tmdb, at } / { type: 'episode', show, season, number, at }. */
+async function recentPlays(u, since) {
+  const out = [], names = [u.name, u.plex && u.plex.name, u.plexName].filter(Boolean).map(x => String(x).trim().toLowerCase());
+  const tt = tautOf();
+  if (tt) { try { const id = await tautUserId(tt, u); if (id) {
+    const d = await tautCmd(tt, 'get_history', `&user_id=${encodeURIComponent(id)}&length=200&after=${new Date(since - 864e5).toISOString().slice(0, 10)}`);
+    const shows = new Map();
+    for (const x of ((d && d.data) || []).filter(y => (+y.watched_status === 1 || +y.percent_complete >= 85) && (+y.stopped || +y.date) * 1000 > since).slice(0, 150)) {
+      const at = (+x.stopped || +x.date) * 1000;
+      if (x.media_type === 'movie') { const md = await tautCmd(tt, 'get_metadata', '&rating_key=' + encodeURIComponent(x.rating_key)).catch(() => null), t = tmdbOfGuids(md && md.guids); if (t) out.push({ type: 'movie', tmdb: t, at }); }
+      else if (x.media_type === 'episode') {
+        const gk = String(x.grandparent_rating_key || ''); if (!shows.has(gk)) { const md = await tautCmd(tt, 'get_metadata', '&rating_key=' + encodeURIComponent(gk)).catch(() => null); shows.set(gk, tmdbOfGuids(md && md.guids)); }
+        if (shows.get(gk) && +x.media_index > 0) out.push({ type: 'episode', show: shows.get(gk), season: +x.parent_media_index || 0, number: +x.media_index, at });
+      }
+    }
+  } } catch {} }
+  for (const sv of db.services.filter(isJF)) { try {
+    const ju = ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase())); if (!ju) continue;
+    const l = ((await (await jfGet(sv, `/Users/${ju.Id}/Items?Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie,Episode&Fields=ProviderIds&Limit=150`)).json()).Items || [])
+      .filter(x => Date.parse((x.UserData || {}).LastPlayedDate || '') > since);
+    const sids = [...new Set(l.filter(x => x.Type === 'Episode' && x.SeriesId).map(x => x.SeriesId))];
+    const sm = sids.length ? new Map((((await (await jfGet(sv, `/Items?Ids=${sids.join(',')}&Fields=ProviderIds`)).json()).Items) || []).map(x => [x.Id, +((x.ProviderIds || {}).Tmdb || 0)])) : new Map();
+    for (const x of l) { const at = Date.parse(x.UserData.LastPlayedDate);
+      if (x.Type === 'Movie') { const t = +((x.ProviderIds || {}).Tmdb || 0); if (t) out.push({ type: 'movie', tmdb: t, at }); }
+      else if (sm.get(x.SeriesId) && +x.IndexNumber > 0) out.push({ type: 'episode', show: sm.get(x.SeriesId), season: +x.ParentIndexNumber || 0, number: +x.IndexNumber, at }); }
+  } catch {} }
+  return out;
+}
+/** One title played in the app's player, as a play (Plex or Jellyfin/Emby key → TMDB numbers). */
+async function playOf(sv, key) {
+  if (sv.type === 'plex') {
+    const md = (((await plexGet(sv, `/library/metadata/${encodeURIComponent(key)}?includeGuids=1`)).MediaContainer || {}).Metadata || [])[0]; if (!md) return null;
+    if (md.type === 'movie') { const t = tmdbOfGuids(md.Guid); return t ? { type: 'movie', tmdb: t, at: Date.now() } : null; }
+    if (md.type !== 'episode' || !md.grandparentRatingKey) return null;
+    const sh = (((await plexGet(sv, `/library/metadata/${encodeURIComponent(md.grandparentRatingKey)}?includeGuids=1`)).MediaContainer || {}).Metadata || [])[0], t = tmdbOfGuids(sh && sh.Guid);
+    return t && +md.index > 0 ? { type: 'episode', show: t, season: +md.parentIndex || 0, number: +md.index, at: Date.now() } : null;
+  }
+  const it = (((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=ProviderIds`)).json()).Items) || [])[0]; if (!it) return null;
+  if (it.Type === 'Movie') { const t = +((it.ProviderIds || {}).Tmdb || 0); return t ? { type: 'movie', tmdb: t, at: Date.now() } : null; }
+  const sh = it.SeriesId ? (((await (await jfGet(sv, `/Items?Ids=${it.SeriesId}&Fields=ProviderIds`)).json()).Items) || [])[0] : null, t = +(((sh || {}).ProviderIds || {}).Tmdb || 0);
+  return t && +it.IndexNumber > 0 ? { type: 'episode', show: t, season: +it.ParentIndexNumber || 0, number: +it.IndexNumber, at: Date.now() } : null;
+}
+// The same play seen twice (the app's player, then Tautulli's history of that stream): sent once. A movie watched
+// again later is a new play.
+async function refractSend(u, c, p) {
+  const rf = u.refract, k = p.type === 'movie' ? 'm' + p.tmdb : `e${p.show}.${p.season}.${p.number}`, r = rf.recent || (rf.recent = {});
+  if (r[k] && Math.abs(r[k] - p.at) < 12 * 3600e3) return false;
+  const ok = await c.send(p, u.id); if (ok) { r[k] = p.at; rf.sent = (rf.sent || 0) + 1; }
+  for (const [x, t] of Object.entries(r)) if (Date.now() - t > 30 * 864e5) delete r[x];
+  return ok;
+}
+async function syncRefract(u) {
+  const rf = u.refract; if (!rf || !rf.key) return;
+  const c = REFRACT.create(rf.key), o = rf.opts || {};
+  if (o.history !== false) {
+    const got = await c.history(), seen = u.seen || (u.seen = {}), now = Date.now(); let added = 0;
+    for (const k of got) if (!seen[k]) { seen[k] = now; added++; }
+    rf.got = got.size; if (added) { seenCache.delete(u.id); if (mon.forYou) delete mon.forYou[u.id]; }
+  }
+  if (o.send !== false) {
+    const since = rf.sentAt || Date.now() - 864e5, plays = await recentPlays(u, since); let n = 0;
+    for (const p of plays.slice(0, 150)) { try { if (await refractSend(u, c, p)) n++; } catch (e) { if (/key|slow down/.test(e.message)) throw e; } }
+    rf.sentAt = Date.now();
+  }
+  rf.last = Date.now(); rf.error = ''; save();
+}
 // Letterboxd has no open API: its public watchlist pages are read, and each film's page says its TMDB number.
 async function syncLetterboxd(u) {
   const lb = u.letterboxd; if (!lb || !lb.user) return;
@@ -7565,6 +7655,7 @@ async function syncAll(only) {
     for (const u of only ? [only] : db.users) {
       if (u.trakt && u.trakt.token) await syncTrakt(u).catch(e => { u.trakt.error = e.message; save(); });
       if (u.letterboxd && u.letterboxd.user) await syncLetterboxd(u).catch(e => { u.letterboxd.error = e.message; save(); });
+      if (u.refract && u.refract.key) await syncRefract(u).catch(e => { u.refract.error = e.message; save(); });
     }
   } finally { if (!only) syncBusy = false; }
 }

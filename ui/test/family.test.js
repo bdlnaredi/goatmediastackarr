@@ -114,3 +114,44 @@ test('a torrent the tracker removed is taken out at once and searched for again'
     assert.equal(d.stuck.unreg, true); assert.match(JSON.stringify(d.stuckLog), /removed by the tracker: Unregistered torrent/);
   } finally { await s.stop(); qb.close(); }
 });
+
+test('Refract: a personal key connects, its history comes in, and plays go to it', async () => {
+  const got = [];
+  const rf = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'), j = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (req.headers.authorization !== 'Bearer rfk_goodkey123') return j({ error: 'no' }, 401);
+    let b = ''; req.on('data', c => b += c); req.on('end', () => {
+      got.push(req.method + ' ' + u.pathname + u.search + (b ? ' ' + b : '') + (req.headers['idempotency-key'] ? ' ik' : ''));
+      if (u.pathname === '/v1/me') return j({ username: 'ann' });
+      if (u.pathname === '/v1/history/movies' && req.method === 'GET') return u.searchParams.get('cursor')
+        ? j({ data: [{ movie: { type: 'movie', ids: { refract: 'r2', tmdb: 5002 } } }], next_cursor: null, has_more: false })
+        : j({ data: [{ movie: { type: 'movie', ids: { refract: 'r1', tmdb: 5001 } } }], next_cursor: 'c2', has_more: true });
+      if (u.pathname === '/v1/history/episodes' && req.method === 'GET') return j({ data: [{ show: { type: 'show', ids: { refract: 's1', tmdb: 7001 } }, episode: { season: 1, number: 2 } }], next_cursor: null, has_more: false });
+      if (u.pathname.startsWith('/v1/search/tmdb/')) return j({ data: [{ type: u.searchParams.get('type'), ids: { refract: 'x' + u.pathname.split('/').pop() } }] });
+      if (u.pathname === '/v1/history/movies' && req.method === 'POST') return j({ id: 'p1' }, 201);
+      if (u.pathname.startsWith('/v1/history/episodes/') && req.method === 'PUT') return j({}, 201);
+      j({}, 404);
+    });
+  }).listen(0);
+  await new Promise(r => rf.once('listening', r));
+  const fake = fakes.create(), srv = http.createServer((req, res) => fake.handle(req, res, req.url)).listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const s = await boot({ REFRACT_URL: `http://127.0.0.1:${rf.address().port}` }), a = client(s.base); await setup(a);
+  try {
+    const plex = (await a.post('/api/services', { type: 'plex', name: 'Plex', url: `http://127.0.0.1:${srv.address().port}/plex`, apiKey: 'k' })).data.id;
+    assert.equal((await a.put('/api/me/sync', { refract: 'nope' })).status, 400);
+    assert.match((await a.put('/api/me/sync', { refract: 'rfk_wrongkey999' })).data.error, /did not accept/);
+    assert.equal((await a.put('/api/me/sync', { refract: 'rfk_goodkey123' })).status, 200);
+    let st = (await a.get('/api/me/sync')).data.refract; assert.equal(st.connected, true); assert.equal(st.name, 'ann');
+    // Its history: two pages of movies and a show.
+    const h = (await a.post('/api/me/history', { source: 'refract' })).data;
+    assert.equal(h.kind, 'refract'); assert.equal(h.found, 3);
+    assert.equal((await a.get('/api/me/history')).data.refract, true);
+    // Watched in the app's player: sent to Refract (found by its TMDB number), once.
+    got.length = 0;
+    await a.post('/api/play/done', { sid: plex, key: '901' });
+    const t = Date.now(); while (!got.some(x => x.startsWith('POST /v1/history/movies')) && Date.now() - t < 5000) await new Promise(r => setTimeout(r, 50));
+    assert.ok(got.some(x => /^POST \/v1\/history\/movies .*"movie_id":"x\d+".* ik$/.test(x)), got.join('\n'));
+    await a.put('/api/me/sync', { refract: '' }); assert.equal((await a.get('/api/me/sync')).data.refract.connected, false);
+  } finally { await s.stop(); rf.close(); srv.close(); }
+});

@@ -676,13 +676,14 @@ async function histPanel(){
   const el=$('#hip');if(!el)return;let d;try{d=await api('/api/me/history')}catch{el.remove();return}
   if(!document.contains(el))return;
   el.innerHTML=`<h3 style="margin-top:0">Watched elsewhere</h3><p class="mute" style="margin-top:0">Bring in what you already watched, so Surprise me and For you know it. Letterboxd: Settings → Data → Export, then pick <b>watched.csv</b>. Netflix: Account → Profile → Viewing activity → Download all, then pick <b>NetflixViewingHistory.csv</b>.</p>
-    <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn primary" style="cursor:pointer">Choose a file<input type="file" id="hif" accept=".csv,text/csv" hidden></label>${d.trakt?'<button id="hit">Bring in my Trakt history</button>':''}${d.count?'<button class="ghost" id="hix">Forget it</button>':''}</div>
-    <div class="mute" id="his" role="status" style="margin-top:8px">${d.count?`${d.count} title${d.count===1?'':'s'} counted as watched${d.last?` · last from ${esc({letterboxd:'Letterboxd',netflix:'Netflix',trakt:'Trakt'}[d.last.kind]||d.last.kind)}, ${ago(d.last.at)}`:''}.`:'Nothing brought in yet.'}</div><div class="err" id="hie"></div>`;
+    <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn primary" style="cursor:pointer">Choose a file<input type="file" id="hif" accept=".csv,text/csv" hidden></label>${d.trakt?'<button id="hit">Bring in my Trakt history</button>':''}${d.refract?'<button id="hir">Bring in my Refract history</button>':''}${d.count?'<button class="ghost" id="hix">Forget it</button>':''}</div>
+    <div class="mute" id="his" role="status" style="margin-top:8px">${d.count?`${d.count} title${d.count===1?'':'s'} counted as watched${d.last?` · last from ${esc({letterboxd:'Letterboxd',netflix:'Netflix',trakt:'Trakt',refract:'Refract'}[d.last.kind]||d.last.kind)}, ${ago(d.last.at)}`:''}.`:'Nothing brought in yet.'}</div><div class="err" id="hie"></div>`;
   const st=$('#his'),er=$('#hie');
   const go=async body=>{er.textContent='';st.textContent='Matching the titles… (a big history takes a minute)';
     try{const r=await api('/api/me/history','POST',body);toast(`${r.found} of ${r.titles} titles found`,'ok');histPanel()}catch(x){er.textContent=x.message;st.textContent=''}};
   $('#hif').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>10e6){er.textContent='That file is too big (10 MB at most).';return}go({csv:await f.text()})};
   if($('#hit'))$('#hit').onclick=()=>go({source:'trakt'});
+  if($('#hir'))$('#hir').onclick=()=>go({source:'refract'});
   if($('#hix'))$('#hix').onclick=async()=>{if(!confirm('Forget the watch history you brought in? Nothing changes in Plex, Jellyfin or anywhere else.'))return;await api('/api/me/history','DELETE').catch(()=>{});histPanel()};
 }
 // Account → Player languages: the sound the app's player starts with (the first one the video has) and subtitles.
@@ -700,7 +701,8 @@ async function langPanel(){
 async function syncPanel(){
   const el=$('#syp');if(!el)return;let d;try{d=await api('/api/me/sync')}catch{el.remove();return}
   if(!document.contains(el))return;const t=d.trakt,l=d.letterboxd,when=x=>x?ago(x):'not yet';
-  el.innerHTML=`<h3 style="margin-top:0">Trakt and Letterboxd</h3><p class="mute" style="margin-top:0">Your watchlist here follows them${d.auto?', and what lands on it is asked for straight away':''}. Checked every half hour.</p>
+  const rf=d.refract||{};
+  el.innerHTML=`<h3 style="margin-top:0">Trakt, Letterboxd and Refract</h3><p class="mute" style="margin-top:0">Your watchlist here follows them${d.auto?', and what lands on it is asked for straight away':''}. Checked every half hour.</p>
     <div class="box"><div class="row" style="gap:10px"><b class="grow">Trakt</b>${t.connected?`<span class="pill ok">${esc(t.name||'Connected')}</span>`:''}</div>
       ${t.connected?`<div class="mute" style="font-size:13px;margin:4px 0">Last synced ${esc(when(t.last))}${t.counts?` · ${t.counts.added} in, ${t.counts.sent} out`:''}${t.histSent?` · ${t.histSent} plays sent`:''}${t.error?` · <span style="color:var(--bad-t)">${esc(t.error)}</span>`:''}</div>
         <label class="chk"><input type="checkbox" id="tw" ${t.opts.watchlist?'checked':''}>Watchlist, both ways</label><label class="chk"><input type="checkbox" id="th" ${t.opts.history?'checked':''}>What I finish in Plex goes to my Trakt history</label>
@@ -708,7 +710,13 @@ async function syncPanel(){
       :t.can?`<p class="mute" style="font-size:13px;margin:4px 0">Connect your Trakt account: your watchlists stay the same in both places.</p><div class="row"><button class="primary" id="ton">Connect Trakt</button></div><div id="tcode"></div>`
       :`<p class="mute" style="font-size:13px;margin:4px 0">${me.role==='admin'?'Add a Trakt app first under Settings, Lists (client ID and secret).':'Not set up on this server yet.'}</p>`}</div>
     <div class="box" style="margin-top:10px"><b>Letterboxd</b><div class="mute" style="font-size:13px;margin:4px 0">${l.user?`Watchlist of <b>${esc(l.user)}</b> comes in · last checked ${esc(when(l.last))}${l.count?` · ${l.count} films`:''}${l.error?` · <span style="color:var(--bad-t)">${esc(l.error)}</span>`:''}`:'Your public Letterboxd watchlist comes in here.'}</div>
-      <form id="lbf" class="row" style="gap:8px"><input name="u" value="${esc(l.user)}" placeholder="Letterboxd name" style="max-width:220px" autocomplete="off"><button class="primary">${l.user?'Save':'Connect'}</button>${l.user?'<button type="button" id="lboff">Remove</button>':''}</form></div><div class="err" id="sye"></div>`;
+      <form id="lbf" class="row" style="gap:8px"><input name="u" value="${esc(l.user)}" placeholder="Letterboxd name" style="max-width:220px" autocomplete="off"><button class="primary">${l.user?'Save':'Connect'}</button>${l.user?'<button type="button" id="lboff">Remove</button>':''}</form></div>
+    <div class="box" style="margin-top:10px"><div class="row" style="gap:10px"><b class="grow">Refract</b>${rf.connected?`<span class="pill ok">${esc(rf.name||'Connected')}</span>`:''}</div>
+      ${rf.connected?`<div class="mute" style="font-size:13px;margin:4px 0">Last synced ${esc(when(rf.last))}${rf.got?` · ${rf.got} titles in your Refract history`:''}${rf.sent?` · ${rf.sent} plays sent`:''}${rf.error?` · <span style="color:var(--bad-t)">${esc(rf.error)}</span>`:''}</div>
+        <label class="chk"><input type="checkbox" id="rfh" ${rf.opts.history?'checked':''}>My Refract history counts as watched here</label><label class="chk"><input type="checkbox" id="rfs" ${rf.opts.send?'checked':''}>What I finish in Plex, Jellyfin and the app goes to Refract</label>
+        <div class="row" style="margin-top:6px"><button id="rfnow">Sync now</button><button id="rfoff" class="danger">Disconnect</button></div>`
+      :`<p class="mute" style="font-size:13px;margin:4px 0">Track what you watch on <a href="https://getrefract.app" target="_blank" rel="noopener">Refract</a>: make a personal key there (Settings → Developers → Personal keys, with history access) and paste it here.</p>
+        <form id="rff" class="row" style="gap:8px"><input name="k" placeholder="rfk_…" style="max-width:300px" autocomplete="off" spellcheck="false"><button class="primary">Connect</button></form>`}</div><div class="err" id="sye"></div>`;
   const er=$('#sye'),opt=()=>api('/api/me/sync','PUT',{trakt:{watchlist:$('#tw').checked,history:$('#th').checked}}).then(()=>toast('Saved','ok')).catch(x=>er.textContent=x.message);
   if($('#tw')){$('#tw').onchange=opt;$('#th').onchange=opt}
   if($('#tnow'))$('#tnow').onclick=async()=>{const b=$('#tnow');b.disabled=true;b.textContent='Syncing…';try{const r=await api('/api/me/sync/now','POST');if(r.trakt||r.letterboxd)er.textContent=r.trakt||r.letterboxd;else toast('Synced','ok')}catch(x){er.textContent=x.message}syncPanel()};
@@ -723,6 +731,12 @@ async function syncPanel(){
       setTimeout(poll,c.interval*1000)};setTimeout(poll,c.interval*1000)};
   $('#lbf').onsubmit=async e=>{e.preventDefault();er.textContent='';try{await api('/api/me/sync','PUT',{letterboxd:e.target.u.value.trim()});toast('Saved. Your Letterboxd watchlist is coming in.','ok');setTimeout(syncPanel,4000)}catch(x){er.textContent=x.message}};
   if($('#lboff'))$('#lboff').onclick=async()=>{await api('/api/me/sync','PUT',{letterboxd:''}).catch(()=>{});syncPanel()};
+  if($('#rff'))$('#rff').onsubmit=async e=>{e.preventDefault();er.textContent='';const b=e.target.querySelector('button');b.disabled=true;
+    try{await api('/api/me/sync','PUT',{refract:e.target.k.value.trim()});toast('Refract connected. Your history is coming in.','ok');setTimeout(syncPanel,4000);syncPanel()}catch(x){er.textContent=x.message;b.disabled=false}};
+  const ro=()=>api('/api/me/sync','PUT',{refractOpts:{history:$('#rfh').checked,send:$('#rfs').checked}}).then(()=>toast('Saved','ok')).catch(x=>er.textContent=x.message);
+  if($('#rfh')){$('#rfh').onchange=ro;$('#rfs').onchange=ro}
+  if($('#rfnow'))$('#rfnow').onclick=async()=>{const b=$('#rfnow');b.disabled=true;b.textContent='Syncing…';try{const r=await api('/api/me/sync/now','POST');if(r.refract)er.textContent=r.refract;else toast('Synced','ok')}catch(x){er.textContent=x.message}syncPanel();histPanel()};
+  if($('#rfoff'))$('#rfoff').onclick=async()=>{if(!confirm('Disconnect Refract? Nothing is removed there, and what came in stays counted as watched here.'))return;await api('/api/me/sync','PUT',{refract:''}).catch(()=>{});syncPanel()};
 }
 // Account → Passkeys: the ones you have, add one on this device, remove one.
 // Notifications in this browser (push), and installing the site as an app. iPhones need it added to the Home Screen first.

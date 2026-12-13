@@ -276,6 +276,24 @@ fun WatchedElsewhereCard() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton(if (busy) "Matching…" else "Choose a file", enabled = !busy, modifier = Modifier.weight(1f), onClick = { pick.launch("*/*") })
             if (d.trakt) GhostButton("From Trakt", enabled = !busy, modifier = Modifier.weight(1f), onClick = { send(buildJsonObject { put("source", "trakt") }) })
+            if (d.refract) GhostButton("From Refract", enabled = !busy, modifier = Modifier.weight(1f), onClick = { send(buildJsonObject { put("source", "refract") }) })
+        }
+        // Refract (getrefract.app): connect with a personal key; then its history comes in and what you finish goes to it.
+        if (!d.refract) {
+            var key by remember { mutableStateOf("") }
+            Spacer(Modifier.height(10.dp))
+            Text("Refract: paste a personal key (Refract → Settings → Developers → Personal keys) and what you watch is tracked there too.", style = MaterialTheme.typography.labelSmall, color = g.muted)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(key, { key = it.trim() }, placeholder = { Text("rfk_…") }, singleLine = true, modifier = Modifier.weight(1f))
+                GhostButton("Connect", enabled = key.startsWith("rfk_") && !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        try { ctx.api.send("PUT", "/api/me/sync", buildJsonObject { put("refract", key) }); toast("Refract connected. Your history is coming in."); data.reload() }
+                        catch (e: Exception) { toast(e.message ?: "That did not work") }
+                        busy = false
+                    }
+                })
+            }
         }
         Text(if (d.count > 0) "${d.count} titles counted as watched" + (d.last?.let { " · last from ${it.kind.replaceFirstChar { c -> c.uppercase() }}, ${Format.ago(it.at)}" } ?: "") else "Nothing brought in yet.",
             style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.padding(top = 6.dp))

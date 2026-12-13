@@ -107,7 +107,7 @@ data class Profile2(val id: String = "", val name: String = "", val role: String
     val overview: String = "", val runtime: Int = 0, val genres: List<String> = emptyList(), val rating: Double = 0.0, val seasons: Int = 0)
 @Serializable data class Surprise(val pool: Int = 0, val seen: Int = 0, val picks: List<SurprisePick> = emptyList())
 @Serializable data class HistoryLast(val at: Long = 0, val kind: String = "", val titles: Int = 0, val found: Int = 0)
-@Serializable data class HistoryInfo(val count: Int = 0, val last: HistoryLast? = null, val trakt: Boolean = false)
+@Serializable data class HistoryInfo(val count: Int = 0, val last: HistoryLast? = null, val trakt: Boolean = false, val refract: Boolean = false)
 @Serializable data class HistoryResult(val kind: String = "", val titles: Int = 0, val found: Int = 0, val count: Int = 0)
 @Serializable data class LangOpt(val code: String = "", val name: String = "")
 @Serializable data class PlayLangs(val audio: List<String> = emptyList(), val subs: String = "", val all: List<LangOpt> = emptyList())
