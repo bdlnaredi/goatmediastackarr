@@ -28,7 +28,9 @@ What's playing and who is watching, speeds, the server's health and what needs y
 
 ## Requests
 
-Anyone can ask for a show or movie; admins approve or decline, or let a profile approve itself. A request shows where it really is, from *Requested* through *Downloading* (how far, how long) to *Available*. Each request has a conversation, an estimate of its size, and **Request rules** (Settings → Limits) approve the ones that fit by themselves. **Report a problem** with any library title. **Wanted** lists what Sonarr and Radarr are still looking for, with **Choose a release**.
+Anyone can ask for a show or movie; admins approve or decline, or let a profile approve itself. A request shows where it really is, from *Requested* through *Downloading* (how far, how long) to *Available*. Each request has a conversation, an estimate of its size, and **Request rules** (Settings → Limits) approve the ones that fit by themselves. **Report a problem** with any library title.
+
+**Family voting**: everyone sees what the others asked for (without who asked) under *Asked for by others*, and can press **I want this too**. Asking for something someone already asked for counts as a vote. The most wanted come first, their downloads go to the front of qBittorrent's queue, and everyone who voted hears when it's ready. Admins can switch voting off, or have a request approved by itself once 2–10 people want it. **Wanted** lists what Sonarr and Radarr are still looking for, with **Choose a release**.
 
 ## Downloads
 
@@ -46,7 +48,7 @@ qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd and NZBGet in one place: p
 ## When something breaks
 
 - **Logs**: every app's lines, one at a time or all together in time order; show only problems, search, follow, save.
-- **Health**: each app's problems (folded per app; open the ones you want), stuck downloads, disk space with a fill-up forecast, **Fix problems by itself**, **Duplicate copies**, the **Recycle bin** (7 days by default) and **Upgrades**.
+- **Health**: each app's problems (folded per app; open the ones you want), stuck downloads, disk space with a fill-up forecast, **What uses the space** (each library's size, the 25 biggest titles, what came in over the last 30 days and what each person asked for), **Fix problems by itself**, **Duplicate copies**, the **Recycle bin** (7 days by default) and **Upgrades**.
 - **Alerts** to email, ntfy, Discord, Telegram, Pushover, Gotify or a webhook, each choosing what it hears about, with quiet hours.
 
 ## Running the server

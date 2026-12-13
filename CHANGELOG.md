@@ -4,6 +4,9 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Family voting** (web page and Android app). On Requests, everyone sees what the others asked for (not who asked) and can vote with **I want this too**. Asking for something that is already asked for adds your vote instead of a second request. The most wanted come first; when two or more people want something its download goes to the front of qBittorrent's queue, and everyone who voted hears when it is ready (and when it is approved or declined). Admins can turn voting off, or have a request approved by itself when 2 to 10 people want it.
+- **What uses the space** (Health, admins; web page and Android app): each library's size, the 25 biggest titles, how much came in over the last 30 days, how much each person's requests take, and when each disk is full at the pace of the last two weeks. The Android app's Health page now shows that fill-up forecast under each disk too.
+
 ## v1.0.43.6 — 2026-12-12
 
 - **Fewer security warnings in the image.** Ubuntu's latest security fixes are installed while building; Audiobookshelf and Seerr get newer versions of the packages their releases bring with known holes (and Audiobookshelf no longer carries its build tools); the Python packages the apps bring along (urllib3, oauthlib, dnspython, soupsieve and others) are moved to their newest versions. Most warnings left are inside the .NET runtime that Sonarr, Radarr, Lidarr and Prowlarr ship with themselves, which only their own updates can fix (about 380 serious ones left, down from about 490 — most are the same runtime counted once per file).

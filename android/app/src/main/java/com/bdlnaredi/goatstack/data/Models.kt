@@ -85,7 +85,13 @@ data class MediaRequest(
     val mediaType: String = "movie", val mediaId: Long = 0, val title: String = "", val year: String = "",
     val poster: String = "", val status: String = "pending", val stage: String = "", val at: Long = 0,
     val seasons: List<Int> = emptyList(), val progress: Double? = null, val eta: String = "", val where: String = "", val paused: Boolean = false,
+    // Family voting: how many people want it (who asked counts), whether you are one of them, and someone else's request.
+    val wants: Int = 1, val voted: Boolean = false, val mine: Boolean = false, val others: Boolean = false, val byVotes: Boolean = false, val joined: Boolean = false,
 )
+
+/** Family voting settings: on or off, and how many people wanting a request approve it by itself (0: never). */
+@Serializable
+data class Voting(val on: Boolean = true, val auto: Int = 0)
 
 @Serializable
 data class DiscoverItem(

@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -130,10 +132,12 @@ fun HealthScreen() {
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Bar(used, color = if (used > 0.9f) g.bad else if (used > 0.8f) g.warn else g.primary)
+                                d.fc?.let { FillLine(it) }
                             }
                         }
                     }
                 }
+                if (ctx.user.admin) item("storage") { StorageCard() }
                 apps.forEach { a ->
                     item(key = a.id) {
                         GoatCard(Modifier.fillMaxWidth(), padding = 14.dp) {
@@ -549,5 +553,70 @@ fun UnraidScreen() {
         }
         updating?.let { c -> Confirm("Update ${c.name}?", "It is stopped, its new version downloaded, and started again. This can take a few minutes.", "Update", onYes = { updating = null; act(c, "update") }, onNo = { updating = null }) }
         stopping?.let { c -> Confirm("Stop ${c.name}?", "Whatever it runs is offline until you start it again.", "Stop", danger = true, onYes = { stopping = null; act(c, "stop") }, onNo = { stopping = null }) }
+    }
+}
+
+
+/** Under a disk: when it is full at the pace of the last two weeks. */
+@Composable
+internal fun FillLine(f: com.bdlnaredi.goatstack.data.DiskFc) {
+    val g = LocalGoat.current
+    val t = when {
+        !f.enough -> "Fill-up forecast after two days of samples (one an hour)."
+        f.days == null -> if ((f.perDay ?: 0) < 0) "Getting freer: about ${Format.disk(-(f.perDay ?: 0))} a day." else "Not filling up."
+        else -> "Full in about ${if (f.days < 1) "a day" else "${Math.round(f.days)} days"}, about ${Format.disk(f.perDay ?: 0)} a day."
+    }
+    Text(t, style = MaterialTheme.typography.labelSmall, color = when { f.days == null -> g.muted; f.days <= 14 -> g.bad; f.days <= 45 -> g.warn; else -> g.muted },
+        modifier = Modifier.padding(top = 4.dp))
+}
+
+/** What uses the space: each library's size, the biggest titles, what came in lately and what each person asked for. */
+@Composable
+private fun StorageCard() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val data = rememberLoad { ctx.api.get<com.bdlnaredi.goatstack.data.Storage>("/api/storage") }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    val d = data.value ?: return
+    val soon = d.disks.filter { it.fc.days != null }.minByOrNull { it.fc.days!! }
+    GoatCard(Modifier.fillMaxWidth(), padding = 14.dp) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("What uses the space", style = MaterialTheme.typography.titleSmall, color = g.text)
+                Text("${Format.disk(d.total)} in the library" + (soon?.let { " · ${it.name} full in about ${Math.round(it.fc.days!!)} days" } ?: ""),
+                    style = MaterialTheme.typography.labelSmall, color = if ((soon?.fc?.days ?: 999.0) <= 14) g.bad else g.muted)
+            }
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Hide" else "Show", tint = g.muted)
+        }
+        if (!open) return@GoatCard
+        val line = @Composable { name: String, sub: String, bytes: Long, of: Long ->
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = g.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (sub.isNotEmpty()) Text("  $sub", style = MaterialTheme.typography.labelSmall, color = g.muted, maxLines = 1, modifier = Modifier.weight(1f))
+                else Spacer(Modifier.weight(1f))
+                Text(Format.disk(bytes), style = MaterialTheme.typography.labelMedium, color = g.text)
+            }
+            Spacer(Modifier.height(4.dp))
+            Bar(if (of > 0) (bytes.toFloat() / of).coerceIn(0.02f, 1f) else 0f, height = 5.dp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Libraries" + if (d.recent > 0) " · ${Format.disk(d.recent)} in the last 30 days" else "", style = MaterialTheme.typography.labelMedium, color = g.muted)
+        d.apps.forEach { a -> line(a.name, "${a.count} ${if (a.type == "sonarr") "shows" else "movies"}", a.bytes, d.total) }
+        if (d.top.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("The biggest", style = MaterialTheme.typography.labelMedium, color = g.muted)
+            val big = d.top.first().bytes
+            d.top.take(if (more) 25 else 8).forEach { t -> line(t.title, listOfNotNull(t.year.takeIf { it > 0 }?.toString(), if (t.tv) "${t.files} ep" else null).joinToString(" · "), t.bytes, big) }
+            if (d.top.size > 8) Text(if (more) "Show fewer" else "Show ${d.top.size - 8} more", color = g.primary, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(top = 8.dp).clickable { more = !more })
+        }
+        if (d.people.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("What each person asked for", style = MaterialTheme.typography.labelMedium, color = g.muted)
+            val top = d.people.first().bytes
+            d.people.forEach { p -> line(p.name, "${p.count} title${if (p.count == 1) "" else "s"}", p.bytes, top) }
+        }
     }
 }

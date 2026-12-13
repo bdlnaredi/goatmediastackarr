@@ -45,6 +45,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bdlnaredi.goatstack.data.MediaRequest
+import com.bdlnaredi.goatstack.data.Voting
+import androidx.compose.material.icons.rounded.HowToVote
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.bdlnaredi.goatstack.data.Upcoming
 import com.bdlnaredi.goatstack.ui.Badge
 import com.bdlnaredi.goatstack.ui.Bar
@@ -104,7 +113,13 @@ fun RequestsScreen() {
     val scope = rememberCoroutineScope()
     val toast = toaster()
     var show by rememberSaveable { mutableStateOf("all") }
-    val data = rememberLoad { ctx.api.get<List<MediaRequest>>("/api/requests") }
+    // Others' open requests come too, for family voting ("I want this too").
+    val data = rememberLoad { ctx.api.get<List<MediaRequest>>("/api/requests?others=1") }
+    val voting = rememberLoad { runCatching { ctx.api.get<Voting>("/api/requests/voting") }.getOrDefault(Voting(on = false)) }
+    val vt = voting.value ?: Voting(on = false)
+    fun setVoting(body: kotlinx.serialization.json.JsonObject) = scope.launch {
+        try { ctx.api.send("PUT", "/api/requests/voting", body); voting.reload(); data.reload() } catch (e: Exception) { toast(e.message ?: "That did not work") }
+    }
     Column(Modifier.fillMaxSize()) {
         BackTitle("Requests", if (ctx.user.admin) "Everyone's requests" else "What you asked for") {
             IconButton(onClick = { ctx.go("search") }) { Icon(Icons.Rounded.Add, "New request", tint = g.primary) }
@@ -112,47 +127,100 @@ fun RequestsScreen() {
         ChoiceRow(listOf("all" to "All", "pending" to "Waiting", "approved" to "Approved", "declined" to "Declined"), show, { show = it })
         Spacer(Modifier.height(6.dp))
         LoadView(data) { all ->
-            val list = all.filter { show == "all" || it.status == show }
-            if (list.isEmpty()) EmptyState(Icons.Rounded.Inbox, "No requests", "Ask for a show or movie from Search or Discover.") {
+            val open = { r: MediaRequest -> vt.on && (r.status == "pending" || r.status == "approved") && r.stage !in listOf("available", "declined") }
+            val byWant = compareByDescending<MediaRequest> { if (vt.on) it.wants else 0 }.thenByDescending { it.at }
+            val list = all.filter { (show == "all" || it.status == show) && !it.others }.sortedWith(byWant)
+            val others = all.filter { (show == "all" || it.status == show) && it.others }.sortedWith(byWant)
+            if (list.isEmpty() && others.isEmpty() && !ctx.user.admin) EmptyState(Icons.Rounded.Inbox, "No requests", "Ask for a show or movie from Search or Discover.") {
                 GhostButton("Search", onClick = { ctx.go("search") })
             }
             else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(list, key = { it.id }) { r ->
-                    val stage = r.stage.ifEmpty { r.status }
-                    GoatCard(Modifier.fillMaxWidth(), padding = 12.dp, onClick = if (r.mediaId > 0) ({ ctx.title(r.mediaType, r.mediaId) }) else null) {
-                        Row {
-                            Poster(r.poster, r.title, Modifier.width(64.dp), corner = 10.dp)
-                            Spacer(Modifier.width(12.dp))
+                if (ctx.user.admin) item("voting") {
+                    GoatCard(Modifier.fillMaxWidth(), padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(r.title, style = MaterialTheme.typography.titleSmall, color = g.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(listOf(if (r.mediaType == "tv") "Show" else "Movie", r.year, if (r.seasons.isNotEmpty()) "seasons ${r.seasons.joinToString(", ")}" else "").filter { it.isNotEmpty() }.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelMedium, color = g.muted)
-                                Text("${r.user} · ${Format.ago(r.at)}", style = MaterialTheme.typography.labelSmall, color = g.muted)
-                                Spacer(Modifier.height(8.dp))
-                                Badge(stageText(stage) + (if (stage == "downloading" && r.progress != null) " ${(r.progress * 100).toInt()}%" else "") + (if (stage == "available" && r.where.isNotEmpty()) " on ${r.where}" else ""), stageColor(stage))
-                                if (stage == "pending") Text("Waiting for an admin", style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.padding(top = 4.dp))
-                                if (stage == "downloading" && r.progress != null) {
-                                    Spacer(Modifier.height(8.dp))
-                                    Bar(r.progress.toFloat(), height = 4.dp)
-                                    if (r.eta.isNotEmpty()) Text("${r.eta} left" + if (r.paused) ", paused" else "", style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.padding(top = 4.dp))
-                                }
+                                Text("Family voting", style = MaterialTheme.typography.titleSmall, color = g.text)
+                                Text("Everyone sees what others asked for and can vote. Most wanted downloads first.", style = MaterialTheme.typography.labelSmall, color = g.muted)
                             }
+                            Switch(vt.on, { v -> setVoting(buildJsonObject { put("on", v) }) }, colors = SwitchDefaults.colors(checkedTrackColor = g.primary, checkedThumbColor = g.onPrimary))
                         }
-                        if (ctx.user.admin && r.status == "pending") {
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                listOf("approve" to "Approve", "decline" to "Decline").forEach { (a, label) ->
-                                    GhostButton(label, icon = if (a == "approve") Icons.Rounded.Check else Icons.Rounded.Close, color = if (a == "approve") g.good else g.bad,
-                                        modifier = Modifier.weight(1f), onClick = {
-                                            scope.launch {
-                                                try { ctx.api.send("POST", "/api/requests/${r.id}/$a"); toast(if (a == "approve") "Approved" else "Declined"); data.reload() }
-                                                catch (e: Exception) { toast(e.message ?: "That did not work") }
-                                            }
-                                        })
-                                }
-                            }
+                        if (vt.on) {
+                            Spacer(Modifier.height(8.dp))
+                            MenuChip(listOf(0, 2, 3, 4, 5, 6, 8, 10).map { it to if (it == 0) "Never approve by itself" else "Approve when $it people want it" }, vt.auto,
+                                { n -> setVoting(buildJsonObject { put("auto", n) }) }, Icons.Rounded.HowToVote, "Approve by votes")
                         }
                     }
+                }
+                if (list.isEmpty() && ctx.user.admin) item("none") { Text("No requests here.", style = MaterialTheme.typography.bodyMedium, color = g.muted) }
+                items(list, key = { it.id }) { r -> RequestCard(r, open(r), { data.reload() }, scope, toast) }
+                if (others.isNotEmpty()) {
+                    item("othersTitle") {
+                        Column(Modifier.padding(top = 8.dp)) {
+                            Text("Asked for by others", style = MaterialTheme.typography.titleMedium, color = g.text)
+                            Text("Want one of these too? Vote for it: what most people want is ${if (vt.auto > 0) "approved by itself at ${vt.auto} votes and " else ""}downloaded first.",
+                                style = MaterialTheme.typography.labelSmall, color = g.muted)
+                        }
+                    }
+                    items(others, key = { "o" + it.id }) { r -> RequestCard(r, open(r), { data.reload() }, scope, toast) }
+                }
+            }
+        }
+    }
+}
+
+/** One request: poster, what it is, where it is, the vote button (family voting) and, for admins, approve or decline. */
+@Composable
+private fun RequestCard(r: MediaRequest, canVote: Boolean, reload: () -> Unit, scope: kotlinx.coroutines.CoroutineScope, toast: (String) -> Unit) {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val stage = r.stage.ifEmpty { r.status }
+    GoatCard(Modifier.fillMaxWidth(), padding = 12.dp, onClick = if (r.mediaId > 0) ({ ctx.title(r.mediaType, r.mediaId) }) else null) {
+        Row {
+            Poster(r.poster, r.title, Modifier.width(64.dp), corner = 10.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(r.title, style = MaterialTheme.typography.titleSmall, color = g.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOf(if (r.mediaType == "tv") "Show" else "Movie", r.year, if (r.seasons.isNotEmpty()) "seasons ${r.seasons.joinToString(", ")}" else "").filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium, color = g.muted)
+                Text(listOfNotNull(if (r.others) "Someone else asked" else r.user, Format.ago(r.at), if (r.wants > 1) "${r.wants} people want it" else null, if (r.byVotes) "approved by votes" else null).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall, color = g.muted)
+                Spacer(Modifier.height(8.dp))
+                Badge(stageText(stage) + (if (stage == "downloading" && r.progress != null) " ${(r.progress * 100).toInt()}%" else "") + (if (stage == "available" && r.where.isNotEmpty()) " on ${r.where}" else ""), stageColor(stage))
+                if (stage == "pending") Text("Waiting for an admin", style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.padding(top = 4.dp))
+                if (stage == "downloading" && r.progress != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Bar(r.progress.toFloat(), height = 4.dp)
+                    if (r.eta.isNotEmpty()) Text("${r.eta} left" + if (r.paused) ", paused" else "", style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            if (canVote) {
+                Spacer(Modifier.width(8.dp))
+                // Your own request already counts as your vote; on someone else's, press to want it too (again to take it back).
+                val on = r.voted || r.mine
+                Column(Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) g.primary else g.surface)
+                    .clickable(enabled = !r.mine) {
+                        scope.launch {
+                            try { val x = ctx.api.post<MediaRequest>("/api/requests/${r.id}/vote", buildJsonObject { }); toast(if (x.voted) (if (x.byVotes) "Voted. Enough people want it, so it is approved." else "Voted") else "Vote taken back"); reload() }
+                            catch (e: Exception) { toast(e.message ?: "That did not work") }
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp).semantics { contentDescription = if (r.mine) "Your request: ${r.wants} people want it" else if (r.voted) "Take back your vote, ${r.wants} people want it" else "I want this too, ${r.wants} people want it" },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.ThumbUp, null, tint = if (on) g.onPrimary else g.muted, modifier = Modifier.size(18.dp))
+                    Text("${r.wants}", style = MaterialTheme.typography.labelLarge, color = if (on) g.onPrimary else g.text)
+                }
+            }
+        }
+        if (ctx.user.admin && r.status == "pending") {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("approve" to "Approve", "decline" to "Decline").forEach { (a, label) ->
+                    GhostButton(label, icon = if (a == "approve") Icons.Rounded.Check else Icons.Rounded.Close, color = if (a == "approve") g.good else g.bad,
+                        modifier = Modifier.weight(1f), onClick = {
+                            scope.launch {
+                                try { ctx.api.send("POST", "/api/requests/${r.id}/$a"); toast(if (a == "approve") "Approved" else "Declined"); reload() }
+                                catch (e: Exception) { toast(e.message ?: "That did not work") }
+                            }
+                        })
                 }
             }
         }

@@ -48,6 +48,9 @@ class FakeServer(private val server: MockWebServer) : Dispatcher() {
             p == "/api/live" -> MockResponse().setHeader("Content-Type", "text/event-stream").setBody("retry: 3000\n\ndata: ${live()}\n\n")
             p == "/api/upcoming" -> json(upcoming())
             p == "/api/requests" -> json(requests())
+            p == "/api/requests/voting" -> json("""{"on":true,"auto":3}""")
+            p.matches(Regex("/api/requests/\\w+/vote")) -> json("""{"id":"r1","title":"Vote","status":"pending","wants":3,"voted":true,"others":true}""")
+            p == "/api/storage" -> json("""{"total":1840000000000,"recent":96000000000,"perDay":3200000000,"apps":[{"sid":"r1","name":"Radarr","type":"radarr","bytes":1100000000000,"count":412,"recent":60000000000},{"sid":"s1","name":"Sonarr","type":"sonarr","bytes":740000000000,"count":88,"recent":36000000000}],"top":[{"sid":"s1","id":1,"title":"Harbor Lights","year":2019,"tv":true,"bytes":120000000000,"files":60},{"sid":"r1","id":2,"title":"Glass Meridian","year":2024,"tv":false,"bytes":42000000000,"files":1}],"people":[{"id":"u2","name":"Mira","bytes":310000000000,"count":40}],"disks":[{"name":"Media","path":"/media","total":8000000000000,"free":1800000000000,"fc":{"enough":true,"days":96.5,"perDay":18600000000}}]}""")
             p == "/api/goat/status" -> json(STATUS)
             p == "/api/discover" -> json(discover())
             p == "/api/library" -> json(library(request.requestUrl?.queryParameter("sid") == "r1"))
@@ -149,7 +152,7 @@ class FakeServer(private val server: MockWebServer) : Dispatcher() {
         val st = listOf("pending", "pending", "approved", "available", "declined", "approved")
         val stage = listOf("pending", "pending", "downloading", "available", "declined", "importing")
         val who = listOf("Ravi", "Mira", "Ann", "Ravi", "Leo", "Mira")
-        return "[" + st.indices.joinToString(",") { i -> """{"id":"r$i","sid":"e1","uid":"u$i","user":"${who[i]}","mediaType":"${if (i % 2 == 0) "movie" else "tv"}","mediaId":${200 + i},"title":"${titles[(i + 5) % 12]}","year":"${2019 + i}","poster":"${img(i + 6)}","status":"${st[i]}","stage":"${stage[i]}","progress":${if (i == 2) 0.64 else null},"eta":"${if (i == 2) "00:12:40" else ""}","where":"${if (i == 3) "Plex" else ""}","at":${System.currentTimeMillis() - (i + 1) * 3_600_000L * (i + 1)}}""" } + "]"
+        return "[" + st.indices.joinToString(",") { i -> """{"id":"r$i","sid":"e1","uid":"u$i","user":"${who[i]}","mediaType":"${if (i % 2 == 0) "movie" else "tv"}","mediaId":${200 + i},"title":"${titles[(i + 5) % 12]}","year":"${2019 + i}","poster":"${img(i + 6)}","status":"${st[i]}","stage":"${stage[i]}","progress":${if (i == 2) 0.64 else null},"wants":${listOf(3, 2, 2, 1, 1, 1)[i]},"eta":"${if (i == 2) "00:12:40" else ""}","where":"${if (i == 3) "Plex" else ""}","at":${System.currentTimeMillis() - (i + 1) * 3_600_000L * (i + 1)}}""" } + "]"
     }
 
     private fun discover() = "[" + (0..11).joinToString(",") { i -> """{"mediaType":"movie","title":"${titles[(i + 4) % 12]}","year":"${2020 + i % 6}","overview":"","poster":"${img(i + 5)}","rating":${7.0 + (i % 5) * 0.4},"tmdb":${300 + i}}""" } + "]"

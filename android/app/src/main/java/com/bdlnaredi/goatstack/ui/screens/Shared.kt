@@ -74,6 +74,7 @@ suspend fun sendRequest(ctx: Ctx, seerr: Service, a: Ask, seasons: List<Int>, op
         if (seasons.isNotEmpty()) put("seasons", JsonArray(seasons.map { JsonPrimitive(it) }))
         if (opts != null) put("opts", opts)
     })
+    if (r.joined) return "Someone already asked for it, so your vote was added: ${r.wants} people want it now."
     return if (r.status == "approved") "Requested. It is on its way." else "Requested. An admin will look at it."
 }
 

@@ -18,7 +18,17 @@ data class AppHealth(
     val issues: List<Issue> = emptyList(), val disks: List<Disk> = emptyList(), val queue: List<QueueProblem> = emptyList(), val missing: Int? = null,
 )
 @Serializable data class Issue(val level: String = "warn", val text: String = "")
-@Serializable data class Disk(val path: String = "", val label: String = "", val free: Long = 0, val total: Long = 0)
+@Serializable data class Disk(val path: String = "", val label: String = "", val free: Long = 0, val total: Long = 0, val fc: DiskFc? = null)
+/** How soon a disk fills up at the pace of the last two weeks (days null: it is not filling up). */
+@Serializable data class DiskFc(val enough: Boolean = false, val days: Double? = null, val perDay: Long? = null, val full: Long? = null, val daily: List<Long> = emptyList())
+
+// ---------- What uses the space (Health, admins) ----------
+@Serializable data class Storage(val total: Long = 0, val recent: Long = 0, val perDay: Long = 0, val apps: List<StorageApp> = emptyList(),
+    val top: List<StorageTitle> = emptyList(), val people: List<StoragePerson> = emptyList(), val disks: List<StorageDisk> = emptyList())
+@Serializable data class StorageApp(val sid: String = "", val name: String = "", val type: String = "", val bytes: Long = 0, val count: Int = 0, val recent: Long = 0)
+@Serializable data class StorageTitle(val sid: String = "", val id: Int = 0, val title: String = "", val year: Int = 0, val tv: Boolean = false, val bytes: Long = 0, val files: Int = 0)
+@Serializable data class StoragePerson(val id: String = "", val name: String = "", val bytes: Long = 0, val count: Int = 0)
+@Serializable data class StorageDisk(val name: String = "", val path: String = "", val total: Long = 0, val free: Long = 0, val fc: DiskFc = DiskFc())
 @Serializable data class QueueProblem(val title: String = "", val message: String = "")
 
 // ---------- Stats (Tautulli) ----------

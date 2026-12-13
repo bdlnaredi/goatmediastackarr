@@ -94,6 +94,18 @@ if (DEMO) {
   db.settings.plexLogin = { on: true, sid: db.services.find(x => x.type === 'plex').id, auto: true };
   db.settings.lists = { trakt: { id: 'demo' }, tmdb: { key: 'demo' }, tvdb: { key: 'demo' } };
   db.requests.push({ id: 'r1', sid: db.services.find(x => x.type === 'seerr').id, uid: db.users[1].id, user: 'guest', mediaType: 'movie', mediaId: 801, title: 'Hidden Harbor', year: '2024', poster: '', status: 'pending', at: Date.now() - 3600e3 * 5 });
+  // Family voting and the storage page have something to show: two more people, their requests, and two weeks of disk samples.
+  db.users.push(mkU('asha', 'asha-mediahub', 'user'), mkU('ravi', 'ravi-mediahub', 'user'));
+  const sk = db.services.find(x => x.type === 'seerr').id, [, gu, as, rv] = db.users;
+  db.requests.push({ id: 'r2', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 802, title: 'Paper Lanterns', year: '2025', poster: '', status: 'pending', at: Date.now() - 3600e3 * 30, votes: [rv.id] },
+    { id: 'r3', sid: sk, uid: rv.id, user: 'ravi', mediaType: 'tv', mediaId: 803, title: 'The Long Orbit', year: '2026', poster: '', status: 'approved', stage: 'downloading', progress: 0.42, at: Date.now() - 3600e3 * 50, votes: [as.id, gu.id] },
+    { id: 'r4', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 804, title: 'Saltwater Kids', year: '2024', poster: '', status: 'pending', at: Date.now() - 3600e3 * 4 },
+    { id: 'r5', sid: sk, uid: rv.id, user: 'ravi', mediaType: 'movie', mediaId: 5001, title: 'Glass Meridian', year: '2024', poster: '', status: 'approved', stage: 'available', toldReady: 1, at: Date.now() - 864e5 * 20 },
+    { id: 'r6', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 5002, title: 'Salt & Ember', year: '2023', poster: '', status: 'approved', stage: 'available', toldReady: 1, at: Date.now() - 864e5 * 12 },
+    { id: 'r7', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 5005, title: 'Orbit Breakers', year: '2021', poster: '', status: 'approved', stage: 'available', toldReady: 1, at: Date.now() - 864e5 * 9 });
+  const T = 8e12, now0 = Date.now();
+  db.diskHist = { [`/media|${T}`]: { path: '/media', total: T, name: 'Media', pts: Array.from({ length: 15 * 24 }, (_, h) => [now0 - (15 * 24 - h) * 3600e3, Math.round(1.9e12 - h * 2.6e8 + Math.sin(h / 5) * 4e9)]) },
+    [`/downloads|${2e12}`]: { path: '/downloads', total: 2e12, name: 'Downloads', pts: Array.from({ length: 15 * 24 }, (_, h) => [now0 - (15 * 24 - h) * 3600e3, Math.round(1.2e12 + Math.sin(h / 9) * 6e10)]) } };
 }
 if (db.users.length) save();
 const uid = () => crypto.randomBytes(6).toString('hex');
@@ -594,7 +606,7 @@ async function appNewsCheck(force) {
   save(); return c;
 }
 // ---------- Disk space forecast: free space of each disk Sonarr and Radarr see, once an hour, kept for three weeks.
-const DFC = require('./lib/diskfc');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -2424,7 +2436,8 @@ async function stageOf(x, cache) {
   if (recs.some(imp)) return { stage: 'importing' };
   if (dl.length) {
     const size = dl.reduce((a, r) => a + (+r.size || 0), 0), left = dl.reduce((a, r) => a + (+r.sizeleft || 0), 0);
-    return { stage: 'downloading', progress: size > 0 ? Math.max(0, Math.min(1, 1 - left / size)) : 0, eta: cut(dl.map(r => r.timeleft).filter(Boolean).sort().pop() || '', 20), paused: dl.every(r => r.status === 'paused') };
+    return { stage: 'downloading', progress: size > 0 ? Math.max(0, Math.min(1, 1 - left / size)) : 0, eta: cut(dl.map(r => r.timeleft).filter(Boolean).sort().pop() || '', 20), paused: dl.every(r => r.status === 'paused'),
+      hashes: [...new Set(dl.map(r => String(r.downloadId || '').toLowerCase()).filter(h => /^[a-f0-9]{40}$/.test(h)))] };
   }
   if (recs.length && recs.every(bad)) return { stage: 'failed' };
   if (have > 0) return { stage: (await onMediaServer(x)) ? 'partial' : 'library' };
@@ -2624,6 +2637,24 @@ async function episodeAdd(sv, x) {
   await ext(sv, '/api/v3/episode/monitor', { method: 'PUT', body: JSON.stringify({ episodeIds: [x.episode.id], monitored: true }) });
   await ext(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'EpisodeSearch', episodeIds: [x.episode.id] }) }).catch(() => {});
 }
+// Approving a waiting request (by an admin, or by itself when enough people want it).
+// add: the request handler's Seerr call (it signs in as the person asking).
+async function approveReq(x, add) {
+  const s = db.services.find(y => y.id === x.sid); if (!s) throw new Error(x.episode ? 'That Sonarr was removed' : 'That Seerr service was removed');
+  if (x.episode) await episodeAdd(s, x); else { const sr = await add(s, x); x.seerrId = sr && sr.id; }
+  x.status = 'approved'; x.stage = 'approved'; mon.reqT = 0;
+}
+const VOTES = require('./lib/votes');
+const votingOf = () => ({ on: ((db.settings || {}).voting || {}).on !== false, auto: Math.min(20, Math.max(0, +((db.settings || {}).voting || {}).auto || 0)) });
+// Enough votes: approved by itself, and everyone who wants it hears.
+async function voteApprove(x, add) {
+  const v = votingOf(); if (!v.on || !VOTES.autoApproves(x, v.auto)) return false;
+  try { await approveReq(x, add); } catch { return false; }
+  x.byVotes = true; save(); audit('GoatMediaStackarr', 'Approved a request by votes', `${x.title} (${VOTES.wantsOf(x)} people want it)`);
+  for (const u of [x.uid, ...(x.votes || [])]) notifyUser(userOf(u), 'Request approved', `${x.title} will be downloaded: ${VOTES.wantsOf(x)} people want it.`, 'reqstatus', `title:${x.mediaType}:${x.mediaId}`).catch(() => {});
+  feed('@admins', 'request', 'Approved by votes', `${x.title}: ${VOTES.wantsOf(x)} people want it`, 'requests', x.id);
+  return true;
+}
 async function refreshRequests() {
   const open = db.requests.filter(x => x.status === 'approved' && x.stage !== 'available' && x.stage !== 'declined').slice(-40); let changed = false;
   const cache = {};
@@ -2648,7 +2679,15 @@ async function refreshRequests() {
     if (st.stage === 'failed' && x.stage !== 'failed') notifyUser(userOf(x.uid), 'Download failed', `${x.title} could not be downloaded. It is being looked for again.`, 'reqstatus', 'requests').catch(() => {});
     x.stage = st.stage; x.progress = st.progress; x.eta = st.eta || undefined; x.where = st.where || undefined; x.paused = st.paused || undefined; x.checked = Date.now();
     if (JSON.stringify([x.stage, x.progress, x.eta, x.where]) !== before) changed = true;
-    if (st.stage === 'available' && !x.toldReady) { x.toldReady = Date.now(); await notifyUser(userOf(x.uid), 'Ready to watch', `${x.title} is now available${st.where ? ' on ' + st.where : ''}.`, 'ready', `title:${x.mediaType}:${x.mediaId}`).catch(() => {}); notify('available', 'Ready to watch', `${x.title} (asked for by ${x.user}) is now available${st.where ? ' on ' + st.where : ''}.`).catch(() => {}); }
+    // Wanted by two or more people: its download goes to the front of qBittorrent's queue (once for each download).
+    if (st.stage === 'downloading' && VOTES.wantsOf(x) >= 2 && (st.hashes || []).some(h => !(x.bumped || []).includes(h))) {
+      const fresh = st.hashes.filter(h => !(x.bumped || []).includes(h));
+      for (const q of db.services.filter(y => y.type === 'qbittorrent')) await qb(q, '/api/v2/torrents/topPrio', { hashes: fresh.join('|') }).catch(() => {});
+      x.bumped = [...(x.bumped || []), ...fresh].slice(-10); changed = true;
+    }
+    if (st.stage === 'available' && !x.toldReady) { x.toldReady = Date.now();
+      for (const v of x.votes || []) notifyUser(userOf(v), 'Ready to watch', `${x.title}, which you voted for, is now available${st.where ? ' on ' + st.where : ''}.`, 'ready', `title:${x.mediaType}:${x.mediaId}`).catch(() => {});
+      await notifyUser(userOf(x.uid), 'Ready to watch', `${x.title} is now available${st.where ? ' on ' + st.where : ''}.`, 'ready', `title:${x.mediaType}:${x.mediaId}`).catch(() => {}); notify('available', 'Ready to watch', `${x.title} (asked for by ${x.user}) is now available${st.where ? ' on ' + st.where : ''}.`).catch(() => {}); }
   } catch {} }));
   if (changed) save();
 }
@@ -5023,6 +5062,16 @@ const goatServer = http.createServer(async (req, res) => {
     const makeRequest = async b => {
       const s = svcOf(b.sid, 'seerr') || (b.sid ? null : db.services.filter(allowed).find(x => x.type === 'seerr'));
       if (!s || !+b.mediaId || !['movie', 'tv'].includes(b.mediaType)) return [400, { error: 'Bad request' }];
+      // Already asked for by someone and still open: this counts as a vote for it (and the asker is not charged).
+      if (votingOf().on) {
+        const had = db.requests.find(r => VOTES.isOpen(r) && r.mediaType === b.mediaType && +r.mediaId === +b.mediaId), before = had ? VOTES.wantsOf(had) : 0;
+        const j = VOTES.joinOpen(db.requests, b, me.id);
+        if (j) {
+          if (VOTES.wantsOf(j) > before) { audit(me.name, 'Voted for a request', j.title); if (j.status === 'pending') feed('@admins', 'request', 'Another vote', `${me.name} wants ${j.title} too (${VOTES.wantsOf(j)} people)`, 'requests', j.id); }
+          await voteApprove(j, seerrAdd); save();
+          return [200, { ...VOTES.view(j, me, me.role === 'admin'), joined: true }];
+        }
+      }
       const lim = me.reqLimit;
       if (me.role !== 'admin' && lim && lim.n > 0) {
         const used = db.requests.filter(r => r.uid === me.id && r.status !== 'declined' && r.at > Date.now() - lim.days * DAY).length;
@@ -5411,7 +5460,42 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/reports' && m === 'GET') return send(res, 200, db.reports.filter(x => me.role === 'admin' || x.uid === me.id).slice(-100).reverse());
     if (p === '/api/requests' && m === 'GET') {
       if (Date.now() - mon.reqT > REQ_MS) { mon.reqT = Date.now(); await refreshRequests().catch(() => {}); }
-      return send(res, 200, db.requests.filter(x => me.role === 'admin' || x.uid === me.id).slice(-100).reverse().map(x => ({ ...x, stage: x.stage || x.status })));
+      // Others' open requests come only when asked for (?others=1: the Requests page), so lists of "your requests" stay yours.
+      const vo = votingOf().on && can('request') && new URL(req.url, 'http://x').searchParams.get('others') === '1', admin = me.role === 'admin';
+      return send(res, 200, db.requests.filter(x => admin || x.uid === me.id || (vo && VOTES.isOpen(x))).slice(-150).reverse()
+        .map(x => votingOf().on || admin ? VOTES.view(x, me, admin) : { ...x, stage: x.stage || x.status }));
+    }
+    // Family voting: "I want this too" on someone else's request (pressed again, the vote is taken back).
+    if ((r = p.match(/^\/api\/requests\/(\w+)\/vote$/)) && m === 'POST') {
+      if (deny('request', 'make requests')) return;
+      if (!votingOf().on) return send(res, 400, { error: 'Voting is turned off' });
+      const x = db.requests.find(y => y.id === r[1]);
+      if (!x || !VOTES.isOpen(x)) return send(res, 404, { error: 'That request is no longer open' });
+      if (x.uid === me.id) return send(res, 400, { error: 'You asked for it, so your vote is already counted' });
+      const on = VOTES.toggle(x, me.id); save(); audit(me.name, on ? 'Voted for a request' : 'Took back a vote', x.title);
+      if (on && x.status === 'pending') feed('@admins', 'request', 'Another vote', `${me.name} wants ${x.title} too (${VOTES.wantsOf(x)} people)`, 'requests', x.id);
+      if (on) await voteApprove(x, seerrAdd);
+      return send(res, 200, VOTES.view(x, me, me.role === 'admin'));
+    }
+    // "What uses the space": each library's size, the biggest titles, what came in lately, and who asked for what.
+    if (p === '/api/storage' && m === 'GET') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+      const arrs = db.services.filter(x => ['sonarr', 'radarr'].includes(x.type) && x.url && x.apiKey);
+      const libs = await swr('storage', 10 * 60000, 24 * 3600e3, () => Promise.all(arrs.map(async a => ({ sid: a.id, name: a.name, type: a.type,
+        items: await arrGet(a, a.type === 'sonarr' ? '/api/v3/series' : '/api/v3/movie').catch(() => []) }))));
+      const sum = STOR.summarize(libs, db.requests, db.users);
+      const disks = Object.values(db.diskHist || {}).filter(e => e.pts.length).map(e => ({ name: e.name || e.path, path: e.path, total: e.total, free: e.pts[e.pts.length - 1][1],
+        fc: { ...DFC.forecast(e.pts), daily: DFC.daily(e.pts).map(x => x[1]) } })).sort((a, b) => (a.fc.days ?? 1e9) - (b.fc.days ?? 1e9));
+      return send(res, 200, { ...sum, disks });
+    }
+    if (p === '/api/requests/voting' && m === 'GET') return send(res, 200, votingOf());
+    if (p === '/api/requests/voting' && m === 'PUT') {
+      if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+      const b = await readBody(req), v = votingOf();
+      db.settings.voting = { on: 'on' in b ? !!b.on : v.on, auto: 'auto' in b ? Math.min(20, Math.max(0, Math.round(+b.auto) || 0)) : v.auto };
+      save(); audit(me.name, 'Changed family voting', db.settings.voting.on ? (db.settings.voting.auto ? `approve by itself at ${db.settings.voting.auto} people` : 'on') : 'off');
+      if (db.settings.voting.on && db.settings.voting.auto) for (const x of db.requests.filter(y => y.status === 'pending')) await voteApprove(x, seerrAdd);
+      return send(res, 200, votingOf());
     }
     if (p === '/api/library' && m === 'GET') {
       const s = arr(db.services.find(x => x.id === new URL(req.url, 'http://x').searchParams.get('sid')));
@@ -6568,12 +6652,10 @@ const goatServer = http.createServer(async (req, res) => {
     if ((r = p.match(/^\/api\/requests\/(\w+)\/(approve|decline)$/)) && m === 'POST') {
       const x = db.requests.find(y => y.id === r[1]);
       if (!x || x.status !== 'pending') return send(res, 404, { error: 'Request not found' });
-      if (r[2] === 'approve') {
-        const s = db.services.find(y => y.id === x.sid); if (!s) return send(res, 400, { error: x.episode ? 'That Sonarr was removed' : 'That Seerr service was removed' });
-        if (x.episode) await episodeAdd(s, x); else { const sr = await seerrAdd(s, x); x.seerrId = sr && sr.id; } x.status = 'approved'; x.stage = 'approved';
-      } else { x.status = 'declined'; x.stage = 'declined'; }
+      if (r[2] === 'approve') { try { await approveReq(x, seerrAdd); } catch (e) { return send(res, 400, { error: e.message }); } }
+      else { x.status = 'declined'; x.stage = 'declined'; }
       save(); audit(me.name, r[2] === 'approve' ? 'Approved a request' : 'Declined a request', x.title + ' (' + x.user + ')');
-      notifyUser(userOf(x.uid), r[2] === 'approve' ? 'Request approved' : 'Request declined', r[2] === 'approve' ? `${x.title} will be downloaded.` : `${x.title} was declined.`, 'reqstatus', `title:${x.mediaType}:${x.mediaId}`).catch(() => {});
+      for (const u of [x.uid, ...(x.votes || [])]) notifyUser(userOf(u), r[2] === 'approve' ? 'Request approved' : 'Request declined', r[2] === 'approve' ? `${x.title} will be downloaded.` : `${x.title} was declined.`, 'reqstatus', `title:${x.mediaType}:${x.mediaId}`).catch(() => {});
       mon.reqT = 0;
       return send(res, 200, x);
     }

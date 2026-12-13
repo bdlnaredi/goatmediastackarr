@@ -531,3 +531,12 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 .sff{display:block;width:100%;height:calc(100vh - 170px);min-height:420px;border:0;background:#fff}
 .ov.inpage.sfp .sff{height:calc(100vh - 190px)}
 @media(max-width:600px){.sfb button span{display:none}.sff,.ov.inpage.sfp .sff{height:calc(100vh - 200px)}}
+
+/* Family voting on Requests: a small "I want this too" button at the start of a row, and the admin's settings line. */
+.rqv{min-width:44px;padding:5px 4px;border-radius:10px;font-size:12px}.rqv b{font-size:14px}.rqv:disabled{opacity:.75;cursor:default}
+.rqvs{gap:6px 10px;margin:0 0 8px;flex-wrap:wrap}.rqvs select{width:auto}
+/* What uses the space (Health) */
+.stb{height:6px;border-radius:4px;background:var(--s2);overflow:hidden;margin:4px 0 8px}.stb i{display:block;height:100%;background:var(--accent);border-radius:inherit}
+.stb i.warn{background:var(--warn,#e0a23a)}.stb i.bad{background:var(--bad,#e05252)}
+.str{display:flex;gap:10px;align-items:baseline;font-size:13.5px}.str>span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.sts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px}
