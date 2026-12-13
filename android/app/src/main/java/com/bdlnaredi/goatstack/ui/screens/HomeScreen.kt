@@ -169,8 +169,6 @@ fun HomeScreen() {
         }
         // Something from the library you have not watched (Sonarr or Radarr needed).
         if (svcs.any { it.type == "radarr" || it.type == "sonarr" }) item { SurpriseButton(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) }
-        // Titles the space rules will remove soon, with Keep it.
-        if (svcs.any { it.type == "radarr" || it.type == "sonarr" }) item("leaving") { LeavingRow() }
 
         if (playing.isNotEmpty()) {
             item { SectionTitle("Playing now") }
@@ -256,6 +254,8 @@ fun HomeScreen() {
 
         val tops = l?.qb?.values?.flatMap { it.top }.orEmpty().take(5)
         val jobs = l?.sab?.values?.flatMap { it.jobs }.orEmpty().take(3)
+        // Titles the space rules will remove soon, with Keep it.
+        if (svcs.any { it.type == "radarr" || it.type == "sonarr" }) item("leaving") { LeavingRow() }
         if (tops.isNotEmpty() || jobs.isNotEmpty()) {
             item { SectionTitle("Downloading", trailing = { Text(com.bdlnaredi.goatstack.data.tr("See all"), color = g.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { ctx.go("downloads") }) }) }
             item {
