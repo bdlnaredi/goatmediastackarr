@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Much smaller updates.** Until now nearly every layer of the image was made again for each new version, so even a small update downloaded about 1 GB. Now each app is its own layer, made again only when that app has a new release (Ubuntu's and the apps' Python and Node security fixes: once a month). A GoatMediaStackarr update downloads only GoatMediaStackarr itself (a few MB) plus the apps that changed. The first update after this one is still a full download, once.
+
 ## v1.0.43.7 — 2026-12-13
 
 - **Refract** (getrefract.app, a free tracker for what you watch): each person can connect their own Refract with a personal key (Settings → Account, or their profile in the app). Their Refract history comes in and counts as watched (Surprise me, For you), and what they finish in Plex (through Tautulli), Jellyfin, Emby and the app's player goes to their Refract history: once a day, and straight away from the app's player. The same play is never sent twice. **Bring in my Refract history** is also under Watched elsewhere.

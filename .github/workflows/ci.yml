@@ -61,7 +61,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          if ! docker buildx build --load --progress=plain -t goat:ci --build-arg VERSION=ci \
+          # The apps' exact versions, as the publishing workflow passes them (so pinned versions are tested too).
+          bash scripts/app-versions.sh > apps.txt; sed 's/^/::notice::App version /' apps.txt
+          args=(); while IFS= read -r l; do args+=(--build-arg "$l"); done < apps.txt
+          if ! docker buildx build --load --progress=plain -t goat:ci --build-arg VERSION=ci "${args[@]}" \
                  --secret id=GITHUB_TOKEN,env=GITHUB_TOKEN . 2>&1 | tee build.log; then
             # Turn the important lines into annotations so the reason shows on the run's page.
             grep -E 'fetch-release|ERROR|E: |error:|Error:|No matching|not found' build.log | tail -10 | sed 's/^/::error::/'

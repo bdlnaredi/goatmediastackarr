@@ -1,5 +1,10 @@
 # GoatMediaStackarr: one container that runs a whole media stack.
 # Engines are the official open-source releases, fetched at build time and run side by side under s6-overlay.
+#
+# Small updates: each app is built in its own stage and copied in as its own layer, and the version numbers of the
+# apps (looked up by the publishing workflow, scripts/app-versions.sh) are what decide whether a layer is made again.
+# So an update downloads only the apps that changed and GoatMediaStackarr itself (a few MB), not the whole image.
+# REFRESH (the month) brings Ubuntu's and the Python and Node packages' security fixes once a month.
 
 ARG NODE_VERSION=22
 
@@ -7,8 +12,9 @@ ARG NODE_VERSION=22
 FROM node:${NODE_VERSION}-bookworm AS seerr
 # "latest" takes the newest Seerr release each time the image is built (the weekly rebuild too); a tag pins one.
 ARG SEERR_VERSION=latest
-# VERSION changes on every build, so this stage is built again instead of reused from the cache (else "latest" would stick).
-ARG VERSION=dev
+# The publishing workflow passes the newest tag, so this stage is built again only when Seerr has a new release (or
+# once a month for the security fixes below).
+ARG REFRESH=
 ENV CYPRESS_INSTALL_BINARY=0 CI=true
 WORKDIR /app
 # COMMIT_TAG has to be set while building: Seerr bakes it into its page and compares it with committag.json (the
@@ -32,41 +38,62 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     # Stop the build if the page and the server would disagree about the version.
     grep -rqsF "$tag" .next/static .next/required-server-files.json || { echo "Seerr version tag missing from its page build"; exit 1; }
 
-# ---------- Bazarr and SABnzbd with their Python packages, built with compilers the final image never carries ----------
-FROM ubuntu:24.04 AS python
+# ---------- Python apps (Bazarr, SABnzbd, Deluge, Kometa), each in its own stage, built with compilers the final image never carries ----------
+FROM ubuntu:24.04 AS pybase
 ARG TARGETARCH
-ARG BAZARR_VERSION=latest
-ARG SABNZBD_VERSION=latest
-# Changes on every build, so Bazarr and SABnzbd are fetched again instead of reused from the cache.
-ARG VERSION=dev
 ENV DEBIAN_FRONTEND=noninteractive
 COPY goat/fetch-release.sh /usr/local/bin/fetch-release
+COPY goat/py-fixes.sh /usr/local/bin/py-fixes
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
-RUN chmod +x /usr/local/bin/fetch-release && apt-get update && \
+ARG REFRESH=
+RUN chmod +x /usr/local/bin/fetch-release /usr/local/bin/py-fixes && apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl jq unzip git python3 python3-venv python3-dev build-essential libxml2-dev libxslt1-dev
+# Security fixes for the Python packages the apps bring along (goat/py-fixes.sh). Each app's stage below names REFRESH
+# too, so these are brought up to date once a month even when the app itself has no new release.
+ENV PY_FIXES="certifi pyjwt urllib3 pyasn1 soupsieve dnspython msgpack semver oauthlib setuptools pip"
+
+FROM pybase AS bazarr
+ARG BAZARR_VERSION=latest
+ARG REFRESH=
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     fetch-release morpheus65535/bazarr "${BAZARR_VERSION}" '^bazarr\.zip$' /tmp/bazarr.zip /tmp/v-bazarr && \
     mkdir -p /opt/bazarr && unzip -q /tmp/bazarr.zip -d /opt/bazarr && rm /tmp/bazarr.zip && mv /tmp/v-bazarr /opt/bazarr/.goat-version && \
     python3 -m venv /opt/bazarr/venv && \
-    /opt/bazarr/venv/bin/pip install --no-cache-dir -r /opt/bazarr/requirements.txt
+    /opt/bazarr/venv/bin/pip install --no-cache-dir -r /opt/bazarr/requirements.txt && \
+    py-fixes /opt/bazarr/venv/bin/python "" /opt/bazarr/libs && \
+    find /opt/bazarr -name __pycache__ -prune -exec rm -rf {} +
+
+FROM pybase AS sabnzbd
+ARG SABNZBD_VERSION=latest
+ARG REFRESH=
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     fetch-release sabnzbd/sabnzbd "${SABNZBD_VERSION}" '^SABnzbd-.*-(src|source)\.tar\.gz$' /tmp/sab.tar.gz /tmp/v-sab && \
     mkdir -p /opt/sabnzbd && tar -xzf /tmp/sab.tar.gz -C /opt/sabnzbd --strip-components=1 && rm /tmp/sab.tar.gz && mv /tmp/v-sab /opt/sabnzbd/.goat-version && \
     python3 -m venv /opt/sabnzbd/venv && \
     /opt/sabnzbd/venv/bin/pip install --no-cache-dir -r /opt/sabnzbd/requirements.txt && \
-    (cd /opt/sabnzbd && /opt/sabnzbd/venv/bin/python tools/make_mo.py >/dev/null 2>&1 || true)
+    (cd /opt/sabnzbd && /opt/sabnzbd/venv/bin/python tools/make_mo.py >/dev/null 2>&1 || true) && \
+    py-fixes /opt/sabnzbd/venv/bin/python && \
+    find /opt/sabnzbd -name __pycache__ -prune -exec rm -rf {} +
+
 # Deluge, the official release from PyPI (published by the Deluge team). It uses Ubuntu's libtorrent bindings
 # (python3-libtorrent, installed in the final image), so its environment can see the system's Python packages.
+FROM pybase AS deluge
 ARG DELUGE_VERSION=latest
+ARG REFRESH=
 RUN python3 -m venv --system-site-packages /opt/deluge && \
     # Deluge still imports pkg_resources, which Python 3.12 environments no longer include; setuptools 81 drops it.
     # pyOpenSSL 24.3 removed X509Req, which Deluge 2.2 uses to make its certificate ("Unable to start deluged").
     /opt/deluge/bin/pip install --no-cache-dir "setuptools<81" "pyopenssl<24.3" "deluge$([ "$DELUGE_VERSION" = latest ] || echo "==${DELUGE_VERSION#deluge-}")" && \
+    printf 'setuptools<81\npyopenssl<24.3\n' > /tmp/deluge-keep.txt && py-fixes /opt/deluge/bin/python /tmp/deluge-keep.txt && \
     /opt/deluge/bin/python -W ignore -c 'import pkg_resources, deluge.pluginmanagerbase; from OpenSSL.crypto import X509Req' && \
-    /opt/deluge/bin/pip show deluge | sed -n 's/^Version: //p' > /opt/deluge/.goat-version && cat /opt/deluge/.goat-version
+    /opt/deluge/bin/pip show deluge | sed -n 's/^Version: //p' > /opt/deluge/.goat-version && cat /opt/deluge/.goat-version && \
+    find /opt/deluge -name __pycache__ -prune -exec rm -rf {} +
+
 # Kometa (Plex collections and overlays), from its own release, with its packages in its own environment.
+FROM pybase AS kometa
 ARG KOMETA_VERSION=latest
+ARG REFRESH=
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     set -e; tag="${KOMETA_VERSION}"; \
     [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/Kometa-Team/Kometa/releases/latest | jq -r .tag_name); \
@@ -74,31 +101,13 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     curl -fsSL --retry 4 "https://github.com/Kometa-Team/Kometa/archive/refs/tags/${tag}.tar.gz" | tar -xz -C /opt/kometa --strip-components=1; \
     rm -rf /opt/kometa/.github /opt/kometa/docs /opt/kometa/tests; \
     python3 -m venv /opt/kometa/venv && /opt/kometa/venv/bin/pip install --no-cache-dir -r /opt/kometa/requirements.txt; \
+    py-fixes /opt/kometa/venv/bin/python; \
+    find /opt/kometa -name __pycache__ -prune -exec rm -rf {} +; \
     echo "${tag#v}" > /opt/kometa/.goat-version
-# Security fixes for Python packages the apps bring along, when their own release has an older one: each package in
-# this list that an app's environment (or the copy Bazarr carries in its libs folder) already has is moved to its newest
-# version. Deluge keeps the setuptools and pyOpenSSL it needs (see above), so its cryptography stays where it is.
-ARG PY_FIXES="certifi pyjwt urllib3 pyasn1 soupsieve dnspython msgpack semver oauthlib setuptools pip"
-RUN set -e; printf 'setuptools<81\npyopenssl<24.3\n' > /tmp/deluge-keep.txt; \
-    for py in /opt/bazarr/venv/bin/python /opt/sabnzbd/venv/bin/python /opt/deluge/bin/python /opt/kometa/venv/bin/python; do \
-      keep=; extra="cryptography pyopenssl"; [ "$py" = /opt/deluge/bin/python ] && keep="-c /tmp/deluge-keep.txt" && extra=; \
-      want=$(for p in $PY_FIXES $extra; do "$py" -m pip show -q "$p" >/dev/null 2>&1 && echo "$p"; done || true); \
-      echo "$py: $(echo $want)"; [ -z "$want" ] || "$py" -m pip install --no-cache-dir -q --upgrade $keep $want; \
-    done; \
-    libs=; for p in $PY_FIXES; do \
-      d=$(find /opt/bazarr/libs -maxdepth 1 -iname "$(echo "$p" | tr - _)-*.dist-info"); \
-      [ -n "$d" ] && rm -rf $d && libs="$libs $p"; \
-    done; \
-    echo "Bazarr libs:$libs"; [ -z "$libs" ] || /opt/bazarr/venv/bin/pip install --no-cache-dir -q --no-deps --upgrade --target /opt/bazarr/libs $libs; \
-    /opt/deluge/bin/python -W ignore -c 'import pkg_resources, deluge.pluginmanagerbase; from OpenSSL.crypto import X509Req'
-# Compiled caches are rebuilt when needed.
-RUN find /opt/bazarr /opt/sabnzbd /opt/deluge /opt/kometa -name __pycache__ -prune -exec rm -rf {} +
 
 # ---------- rTorrent (the downloader behind ruTorrent), built from its own source: github.com/rakshasa ----------
 FROM ubuntu:24.04 AS rtorrent
 ARG RTORRENT_VERSION=latest
-# Changes on every build, so "latest" is looked up again instead of reused from the cache.
-ARG VERSION=dev
 ENV DEBIAN_FRONTEND=noninteractive
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
@@ -125,6 +134,7 @@ FROM node:${NODE_VERSION}-bookworm-slim AS node
 # ---------- cross-seed (a Node program) with its own packages ----------
 FROM node:${NODE_VERSION}-bookworm-slim AS crossseed
 ARG CROSSSEED_VERSION=6
+ARG REFRESH=
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && \
@@ -136,7 +146,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 # ---------- Audiobookshelf (audiobooks and podcasts), built from its own release: its page, then its server ----------
 FROM node:${NODE_VERSION}-bookworm AS audiobookshelf
 ARG AUDIOBOOKSHELF_VERSION=latest
-ARG VERSION=dev
+ARG REFRESH=
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     set -e; tag="${AUDIOBOOKSHELF_VERSION}"; \
     [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/advplyr/audiobookshelf/releases/latest | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).tag_name'); \
@@ -156,7 +166,7 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
 # ---------- Wizarr (invite links for Plex, Jellyfin and Emby), with its own Python (uv) and its page's styles ----------
 FROM node:${NODE_VERSION}-bookworm AS wizarr
 ARG WIZARR_VERSION=latest
-ARG VERSION=dev
+ARG REFRESH=
 ENV UV_PYTHON_INSTALL_DIR=/opt/wizarr/.python UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     set -e; tag="${WIZARR_VERSION}"; \
@@ -174,26 +184,131 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     rm -rf database .cache .git && ln -s /config/wizarr database && ln -s /config/wizarr/cache .cache; \
     echo "${tag#v}" > /opt/wizarr/.goat-version
 
+# ---------- Downloaded programs, each in its own stage (copied into the final image as one layer each) ----------
+FROM ubuntu:24.04 AS fetch
+ARG TARGETARCH
+ENV DEBIAN_FRONTEND=noninteractive
+COPY goat/fetch-release.sh /usr/local/bin/fetch-release
+COPY goat/dedupe.py /usr/local/bin/dedupe
+RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries && \
+    chmod +x /usr/local/bin/fetch-release && apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates curl jq xz-utils unzip python3 && mkdir -p /out/opt/goat/versions
+
+# s6-overlay (process supervisor that keeps every engine running and restarts the one that stops).
+FROM fetch AS s6
+ARG S6_OVERLAY_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    fetch-release just-containers/s6-overlay "${S6_OVERLAY_VERSION}" '^s6-overlay-noarch\.tar\.xz$' /tmp/s6-noarch.tar.xz && \
+    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && \
+    fetch-release just-containers/s6-overlay "${S6_OVERLAY_VERSION}" "^s6-overlay-${a}\.tar\.xz$" /tmp/s6-arch.tar.xz && \
+    tar -C /out -Jxpf /tmp/s6-noarch.tar.xz && tar -C /out -Jxpf /tmp/s6-arch.tar.xz && rm /tmp/s6-*.tar.xz
+
+# Sonarr, Radarr, Lidarr, Prowlarr: official self-contained .NET builds for glibc. Each carries its own copy of
+# the .NET runtime; identical files are hardlinked in the same step, so the image stores them only once.
+FROM fetch AS arrs
+ARG SONARR_VERSION=latest
+ARG RADARR_VERSION=latest
+ARG LIDARR_VERSION=latest
+ARG PROWLARR_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    set -e; a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64); \
+    for app in "Sonarr ${SONARR_VERSION}" "Radarr ${RADARR_VERSION}" "Lidarr ${LIDARR_VERSION}" "Prowlarr ${PROWLARR_VERSION}"; do \
+      set -- $app; name=$1; tag=$2; low=$(echo "$name" | tr 'A-Z' 'a-z'); \
+      fetch-release "$name/$name" "$tag" "^${name}\..*linux(-core)?-${a}\.tar\.gz$" "/tmp/$low.tar.gz" "/out/opt/goat/versions/$low"; \
+      mkdir -p "/out/opt/$low" && tar -xzf "/tmp/$low.tar.gz" -C "/out/opt/$low" --strip-components=1 && rm "/tmp/$low.tar.gz"; \
+      rm -rf "/out/opt/$low/${name}.Update"; \
+      test -x "/out/opt/$low/$name"; \
+    done; \
+    python3 /usr/local/bin/dedupe /out/opt/sonarr /out/opt/radarr /out/opt/lidarr /out/opt/prowlarr
+
+# qBittorrent (static qbittorrent-nox build, no GUI).
+FROM fetch AS qbittorrent
+ARG QBITTORRENT_TAG=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && mkdir -p /out/usr/local/bin && \
+    fetch-release userdocs/qbittorrent-nox-static "${QBITTORRENT_TAG}" "^${a}-qbittorrent-nox$" /out/usr/local/bin/qbittorrent-nox /out/opt/goat/versions/qbittorrent && \
+    chmod +x /out/usr/local/bin/qbittorrent-nox
+
+# File Browser: the media and downloads folders in the browser (one small program).
+FROM fetch AS filebrowser
+ARG FILEBROWSER_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo amd64) && \
+    fetch-release filebrowser/filebrowser "${FILEBROWSER_VERSION}" "^linux-${a}-filebrowser\.tar\.gz$" /tmp/fb.tar.gz /out/opt/goat/versions/filebrowser && \
+    mkdir -p /out/opt/filebrowser && tar -xzf /tmp/fb.tar.gz -C /out/opt/filebrowser filebrowser && rm /tmp/fb.tar.gz && chmod +x /out/opt/filebrowser/filebrowser
+
+# rclone: copies backups to Google Drive, OneDrive or iCloud Drive (Settings → Backup; one program).
+FROM fetch AS rclone
+ARG RCLONE_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo amd64) && mkdir -p /out/usr/local/bin && \
+    fetch-release rclone/rclone "${RCLONE_VERSION}" "^rclone-v[0-9.]+-linux-${a}\.zip$" /tmp/rclone.zip /out/opt/goat/versions/rclone && \
+    unzip -q -j /tmp/rclone.zip '*/rclone' -d /out/usr/local/bin && rm /tmp/rclone.zip && chmod +x /out/usr/local/bin/rclone && /out/usr/local/bin/rclone version | head -1
+
+# Unpackerr: unpacks .rar/.zip/.7z downloads for Sonarr, Radarr and Lidarr (one small program; runs when in GOAT_ENGINES).
+FROM fetch AS unpackerr
+ARG UNPACKERR_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo amd64) && mkdir -p /out/usr/local/bin && \
+    fetch-release Unpackerr/unpackerr "${UNPACKERR_VERSION}" "^unpackerr[._-]([^/]*[._-])?(${a}[._-]linux|linux[._-]${a})(\.tar)?\.gz$" /tmp/unpackerr.gz /out/opt/goat/versions/unpackerr && \
+    mkdir -p /tmp/up && if tar -tzf /tmp/unpackerr.gz >/dev/null 2>&1; then tar -xzf /tmp/unpackerr.gz -C /tmp/up && f=$(find /tmp/up -type f -name 'unpackerr*' ! -name '*.*' | head -n1) && mv "$f" /out/usr/local/bin/unpackerr; \
+    else gunzip -c /tmp/unpackerr.gz > /out/usr/local/bin/unpackerr; fi && rm -rf /tmp/up /tmp/unpackerr.gz && chmod +x /out/usr/local/bin/unpackerr && /out/usr/local/bin/unpackerr --version
+
+# autobrr: grabs releases from tracker IRC announce channels (one small program; runs when in GOAT_ENGINES).
+FROM fetch AS autobrr
+ARG AUTOBRR_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x86_64) && mkdir -p /out/usr/local/bin && \
+    fetch-release autobrr/autobrr "${AUTOBRR_VERSION}" "^autobrr_[^/]*_linux_${a}\.tar\.gz$" /tmp/autobrr.tgz /out/opt/goat/versions/autobrr && \
+    mkdir -p /tmp/ab && tar -xzf /tmp/autobrr.tgz -C /tmp/ab && mv /tmp/ab/autobrr /out/usr/local/bin/autobrr && ([ -f /tmp/ab/autobrrctl ] && mv /tmp/ab/autobrrctl /out/usr/local/bin/ || true) && \
+    rm -rf /tmp/ab /tmp/autobrr.tgz && chmod +x /out/usr/local/bin/autobrr && /out/usr/local/bin/autobrr version
+
+# NZBGet (optional usenet app): its official Linux installer, which carries its own unrar and 7-Zip.
+FROM fetch AS nzbget
+ARG NZBGET_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    fetch-release nzbgetcom/nzbget "${NZBGET_VERSION}" '^nzbget-[0-9.]+-bin-linux\.run$' /tmp/nzbget.run /out/opt/goat/versions/nzbget && \
+    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && \
+    sh /tmp/nzbget.run --destdir /out/opt/nzbget --arch "$a" && rm /tmp/nzbget.run && test -x /out/opt/nzbget/nzbget && test -f /out/opt/nzbget/nzbget.conf && /out/opt/nzbget/nzbget -v | head -n1
+
+# Tautulli (Plex statistics) ships its own libraries.
+FROM fetch AS tautulli
+ARG TAUTULLI_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    mkdir -p /out/opt/tautulli && \
+    tag="${TAUTULLI_VERSION}"; [ "$tag" = latest ] && tag=$(curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/Tautulli/Tautulli/releases/latest | jq -r .tag_name); \
+    echo "Tautulli $tag" && echo "$tag" > /out/opt/goat/versions/tautulli && \
+    curl -fsSL "https://github.com/Tautulli/Tautulli/archive/refs/tags/${tag}.tar.gz" | tar -xz -C /out/opt/tautulli --strip-components=1
+
+# ruTorrent (optional, port 8090): its own release from github.com/Novik/ruTorrent, served by PHP's web server.
+FROM fetch AS rutorrent
+ARG RUTORRENT_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    set -e; tag="${RUTORRENT_VERSION}"; \
+    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/Novik/ruTorrent/releases/latest | jq -r .tag_name); \
+    echo "ruTorrent $tag"; mkdir -p /out/opt/rutorrent; \
+    curl -fsSL --retry 4 "https://github.com/Novik/ruTorrent/archive/refs/tags/${tag}.tar.gz" | tar -xz -C /out/opt/rutorrent --strip-components=1; \
+    rm -rf /out/opt/rutorrent/tests /out/opt/rutorrent/.github; test -f /out/opt/rutorrent/plugins/httprpc/action.php; \
+    # Plugins that need programs this image does not carry (Cloudflare bypass in Python, dumptorrent, sox) are
+    # turned off, so ruTorrent does not warn about them at every start.
+    printf '\n[_cloudflare]\nenabled = no\n\n[dump]\nenabled = no\n\n[spectrogram]\nenabled = no\n' >> /out/opt/rutorrent/conf/plugins.ini; \
+    # Wait up to 30 seconds (not 10) for rTorrent before saying it timed out: it is slow right after a start.
+    sed -i -E 's/("webui\.reqtimeout":[[:space:]]*)10000/\130000/' /out/opt/rutorrent/js/webui.js; grep -q '"webui.reqtimeout":[[:space:]]*30000' /out/opt/rutorrent/js/webui.js; \
+    echo "${tag#v}" > /out/opt/goat/versions/rutorrent
+
 # ---------- Final image ----------
 FROM ubuntu:24.04
 
 # amd64 (Intel/AMD) or arm64 (Raspberry Pi 4/5, Apple-silicon hosts, ARM servers); set by docker buildx.
 ARG TARGETARCH
-ARG VERSION=dev
-# Each engine version can be pinned at build time (--build-arg SONARR_VERSION=v4.0.0.1); "latest" takes the newest stable release.
-ARG S6_OVERLAY_VERSION=latest
-ARG SONARR_VERSION=latest
-ARG RADARR_VERSION=latest
-ARG LIDARR_VERSION=latest
-ARG PROWLARR_VERSION=latest
-ARG TAUTULLI_VERSION=latest
-ARG QBITTORRENT_TAG=latest
+# Each engine version can be pinned at build time (--build-arg SONARR_VERSION=v4.0.0.1); "latest" takes the newest
+# stable release. The version of GoatMediaStackarr itself (VERSION) is set at the very end, so a new version does not
+# make every layer new.
 
 LABEL org.opencontainers.image.title="GoatMediaStackarr" \
       org.opencontainers.image.description="A whole self-hosted media stack in one container: Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and Tautulli behind one interface, with a built-in VPN" \
       org.opencontainers.image.source="https://github.com/bdlnaredi/goatmediastackarr" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
-      org.opencontainers.image.version="${VERSION}" \
       net.unraid.docker.icon="https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/ui/public/icon-192.png" \
       net.unraid.docker.webui="http://[IP]:[PORT:2806]/"
 
@@ -216,16 +331,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
     VPN_TYPE=wireguard \
     VPN_APPS=qbittorrent,sabnzbd,prowlarr \
     LAN_NETWORK= \
-    VPN_PORT_FORWARD=off \
-    GOAT_VERSION=${VERSION}
+    VPN_PORT_FORWARD=off
 
-COPY goat/fetch-release.sh /usr/local/bin/fetch-release
 
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
 # System packages: networking/VPN tools, Python for Bazarr/SABnzbd/Tautulli, .NET runtime needs, unpackers for SABnzbd.
-RUN chmod +x /usr/local/bin/fetch-release && \
-    apt-get update && \
+# REFRESH (the month) makes this layer again once a month, for Ubuntu's security fixes.
+ARG REFRESH=
+RUN apt-get update && \
     # Ubuntu's security fixes released since its base image was made (the C library among them).
     apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
@@ -235,6 +349,10 @@ RUN chmod +x /usr/local/bin/fetch-release && \
       python3 python3-venv libxml2 libxslt1.1 \
       par2 7zip unrar \
       php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-sqlite3 php8.3-zip unzip python3-libtorrent libncursesw6 transmission-daemon && \
+    find /usr/share/doc -type f ! -name copyright -delete && rm -rf /var/lib/apt/lists/* /var/cache/apt /usr/share/man/*
+# Jellyfin (from its own package repository) and its ffmpeg, made again when Jellyfin has a new release.
+ARG JELLYFIN_VERSION=latest
+RUN echo "Jellyfin ${JELLYFIN_VERSION}" && apt-get update && apt-get install -y --no-install-recommends gnupg && \
     install -d /etc/apt/keyrings && \
     curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg && \
     echo "deb [signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list && \
@@ -250,109 +368,29 @@ RUN chmod +x /usr/local/bin/fetch-release && \
     apt-get purge -y gnupg && apt-get autoremove -y && \
     find /usr/share/doc -type f ! -name copyright -delete && rm -rf /var/lib/apt/lists/* /var/cache/apt /usr/share/man/*
 
-# s6-overlay (process supervisor that keeps every engine running and restarts the one that stops).
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    fetch-release just-containers/s6-overlay "${S6_OVERLAY_VERSION}" '^s6-overlay-noarch\.tar\.xz$' /tmp/s6-noarch.tar.xz && \
-    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && \
-    fetch-release just-containers/s6-overlay "${S6_OVERLAY_VERSION}" "^s6-overlay-${a}\.tar\.xz$" /tmp/s6-arch.tar.xz && \
-    tar -C / -Jxpf /tmp/s6-noarch.tar.xz && tar -C / -Jxpf /tmp/s6-arch.tar.xz && rm /tmp/s6-*.tar.xz
-
-# Sonarr, Radarr, Lidarr, Prowlarr: official self-contained .NET builds for glibc. Each carries its own copy of
-# the .NET runtime; identical files are hardlinked in the same step, so the image stores them only once.
-COPY goat/dedupe.py /usr/local/bin/dedupe
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    set -e; a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64); \
-    for app in "Sonarr ${SONARR_VERSION}" "Radarr ${RADARR_VERSION}" "Lidarr ${LIDARR_VERSION}" "Prowlarr ${PROWLARR_VERSION}"; do \
-      set -- $app; name=$1; tag=$2; low=$(echo "$name" | tr 'A-Z' 'a-z'); \
-      fetch-release "$name/$name" "$tag" "^${name}\..*linux(-core)?-${a}\.tar\.gz$" "/tmp/$low.tar.gz" "/opt/goat/versions/$low"; \
-      mkdir -p "/opt/$low" && tar -xzf "/tmp/$low.tar.gz" -C "/opt/$low" --strip-components=1 && rm "/tmp/$low.tar.gz"; \
-      rm -rf "/opt/$low/${name}.Update"; \
-      test -x "/opt/$low/$name"; \
-    done; \
-    python3 /usr/local/bin/dedupe /opt/sonarr /opt/radarr /opt/lidarr /opt/prowlarr
-
-# qBittorrent (static qbittorrent-nox build, no GUI).
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && \
-    fetch-release userdocs/qbittorrent-nox-static "${QBITTORRENT_TAG}" "^${a}-qbittorrent-nox$" /usr/local/bin/qbittorrent-nox /opt/goat/versions/qbittorrent && \
-    chmod +x /usr/local/bin/qbittorrent-nox
-
-# File Browser: the media and downloads folders in the browser (one small program).
-ARG FILEBROWSER_VERSION=latest
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo amd64) && \
-    fetch-release filebrowser/filebrowser "${FILEBROWSER_VERSION}" "^linux-${a}-filebrowser\.tar\.gz$" /tmp/fb.tar.gz /opt/goat/versions/filebrowser && \
-    mkdir -p /opt/filebrowser && tar -xzf /tmp/fb.tar.gz -C /opt/filebrowser filebrowser && rm /tmp/fb.tar.gz && chmod +x /opt/filebrowser/filebrowser
-
-# rclone: copies backups to Google Drive, OneDrive or iCloud Drive (Settings → Backup; one program).
-ARG RCLONE_VERSION=latest
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo amd64) && \
-    fetch-release rclone/rclone "${RCLONE_VERSION}" "^rclone-v[0-9.]+-linux-${a}\.zip$" /tmp/rclone.zip /opt/goat/versions/rclone && \
-    unzip -q -j /tmp/rclone.zip '*/rclone' -d /usr/local/bin && rm /tmp/rclone.zip && chmod +x /usr/local/bin/rclone && rclone version | head -1
-
-# Unpackerr: unpacks .rar/.zip/.7z downloads for Sonarr, Radarr and Lidarr (one small program; runs when in GOAT_ENGINES).
-ARG UNPACKERR_VERSION=latest
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo amd64) && \
-    fetch-release Unpackerr/unpackerr "${UNPACKERR_VERSION}" "^unpackerr[._-]([^/]*[._-])?(${a}[._-]linux|linux[._-]${a})(\.tar)?\.gz$" /tmp/unpackerr.gz /opt/goat/versions/unpackerr && \
-    mkdir -p /tmp/up && if tar -tzf /tmp/unpackerr.gz >/dev/null 2>&1; then tar -xzf /tmp/unpackerr.gz -C /tmp/up && f=$(find /tmp/up -type f -name 'unpackerr*' ! -name '*.*' | head -n1) && mv "$f" /usr/local/bin/unpackerr; \
-    else gunzip -c /tmp/unpackerr.gz > /usr/local/bin/unpackerr; fi && rm -rf /tmp/up /tmp/unpackerr.gz && chmod +x /usr/local/bin/unpackerr && /usr/local/bin/unpackerr --version
-
-# autobrr: grabs releases from tracker IRC announce channels (one small program; runs when in GOAT_ENGINES).
-ARG AUTOBRR_VERSION=latest
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x86_64) && \
-    fetch-release autobrr/autobrr "${AUTOBRR_VERSION}" "^autobrr_[^/]*_linux_${a}\.tar\.gz$" /tmp/autobrr.tgz /opt/goat/versions/autobrr && \
-    mkdir -p /tmp/ab && tar -xzf /tmp/autobrr.tgz -C /tmp/ab && mv /tmp/ab/autobrr /usr/local/bin/autobrr && ([ -f /tmp/ab/autobrrctl ] && mv /tmp/ab/autobrrctl /usr/local/bin/ || true) && \
-    rm -rf /tmp/ab /tmp/autobrr.tgz && chmod +x /usr/local/bin/autobrr && /usr/local/bin/autobrr version
-
-# NZBGet (optional usenet app): its official Linux installer, which carries its own unrar and 7-Zip.
-ARG NZBGET_VERSION=latest
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    fetch-release nzbgetcom/nzbget "${NZBGET_VERSION}" '^nzbget-[0-9.]+-bin-linux\.run$' /tmp/nzbget.run /opt/goat/versions/nzbget && \
-    a=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) && \
-    sh /tmp/nzbget.run --destdir /opt/nzbget --arch "$a" && rm /tmp/nzbget.run && test -x /opt/nzbget/nzbget && test -f /opt/nzbget/nzbget.conf && /opt/nzbget/nzbget -v | head -n1
-
-# Bazarr and SABnzbd, built in the python stage above.
-COPY --from=python /opt/bazarr /opt/bazarr
-COPY --from=python /opt/sabnzbd /opt/sabnzbd
-
-# Tautulli (Plex statistics) ships its own libraries.
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    mkdir -p /opt/tautulli && \
-    tag="${TAUTULLI_VERSION}"; [ "$tag" = latest ] && tag=$(curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/Tautulli/Tautulli/releases/latest | jq -r .tag_name); \
-    echo "Tautulli $tag" && mkdir -p /opt/goat/versions && echo "$tag" > /opt/goat/versions/tautulli && \
-    curl -fsSL "https://github.com/Tautulli/Tautulli/archive/refs/tags/${tag}.tar.gz" | tar -xz -C /opt/tautulli --strip-components=1
-
-# ruTorrent (optional, port 8090): its own release from github.com/Novik/ruTorrent, served by PHP's web server.
-# rTorrent and Deluge (optional, port 8112) come from the build stages above.
-ARG RUTORRENT_VERSION=latest
+# The downloaded programs (one layer each: an update downloads only the ones that changed).
+COPY --from=s6 /out/ /
+COPY --from=tautulli /out/ /
+COPY --from=filebrowser /out/ /
+COPY --from=rclone /out/ /
+COPY --from=unpackerr /out/ /
+COPY --from=autobrr /out/ /
+COPY --from=nzbget /out/ /
+COPY --from=rutorrent /out/ /
+COPY --from=qbittorrent /out/ /
+COPY --from=arrs /out/ /
 COPY --from=rtorrent /opt/rtorrent /opt/rtorrent
-COPY --from=python /opt/deluge /opt/deluge
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    set -e; tag="${RUTORRENT_VERSION}"; \
-    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/Novik/ruTorrent/releases/latest | jq -r .tag_name); \
-    echo "ruTorrent $tag"; mkdir -p /opt/rutorrent /opt/goat/versions; \
-    curl -fsSL --retry 4 "https://github.com/Novik/ruTorrent/archive/refs/tags/${tag}.tar.gz" | tar -xz -C /opt/rutorrent --strip-components=1; \
-    rm -rf /opt/rutorrent/tests /opt/rutorrent/.github; test -f /opt/rutorrent/plugins/httprpc/action.php; \
-    # Plugins that need programs this image does not carry (Cloudflare bypass in Python, dumptorrent, sox) are
-    # turned off, so ruTorrent does not warn about them at every start.
-    printf '\n[_cloudflare]\nenabled = no\n\n[dump]\nenabled = no\n\n[spectrogram]\nenabled = no\n' >> /opt/rutorrent/conf/plugins.ini; \
-    # Wait up to 30 seconds (not 10) for rTorrent before saying it timed out: it is slow right after a start.
-    sed -i -E 's/("webui\.reqtimeout":[[:space:]]*)10000/\130000/' /opt/rutorrent/js/webui.js; grep -q '"webui.reqtimeout":[[:space:]]*30000' /opt/rutorrent/js/webui.js; \
-    echo "${tag#v}" > /opt/goat/versions/rutorrent; \
-    test -x /opt/rtorrent/bin/rtorrent && /opt/rtorrent/bin/rtorrent -h | head -n 1; \
-    test -x /opt/deluge/bin/deluged && /opt/deluge/bin/python -c 'import libtorrent, deluge; print("Deluge with libtorrent", libtorrent.__version__)'
+COPY --from=deluge /opt/deluge /opt/deluge
+COPY --from=bazarr /opt/bazarr /opt/bazarr
+COPY --from=sabnzbd /opt/sabnzbd /opt/sabnzbd
+COPY --from=kometa /opt/kometa /opt/kometa
 
 # Node.js for the UI, the wiring script and Seerr.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=seerr /app /opt/seerr
 COPY --from=crossseed /opt/cross-seed /opt/cross-seed
-COPY --from=python /opt/kometa /opt/kometa
 COPY --from=audiobookshelf /opt/audiobookshelf /opt/audiobookshelf
 COPY --from=wizarr /opt/wizarr /opt/wizarr
-RUN cp /opt/cross-seed/.goat-version /opt/goat/versions/cross-seed 2>/dev/null || true
+COPY --from=seerr /app /opt/seerr
 
 # GoatMediaStackarr itself: the UI (built from MediaHub), the setup scripts and the service definitions.
 COPY ui /opt/goat/ui
@@ -365,7 +403,14 @@ COPY rootfs /
 # PIA's list of regions, built in so the VPN page shows them at once without asking PIA's site.
 RUN curl -fsSL --retry 4 --retry-all-errors https://serverlist.piaservers.net/vpninfo/servers/v6 | head -n 1 > /opt/goat/bin/pia-regions.json && \
     jq -e '.regions | length > 20' /opt/goat/bin/pia-regions.json >/dev/null || { echo 'PIA region list not fetched; the VPN page will ask PIA instead'; rm -f /opt/goat/bin/pia-regions.json; }
+# The version of GoatMediaStackarr: only the layers from here on change with it.
+ARG VERSION=dev
+ENV GOAT_VERSION=${VERSION}
+LABEL org.opencontainers.image.version="${VERSION}"
 RUN chmod +x /opt/goat/bin/*.sh /opt/goat/bin/*.js && \
+    test -x /opt/rtorrent/bin/rtorrent && /opt/rtorrent/bin/rtorrent -h | head -n 1 && \
+    test -x /opt/deluge/bin/deluged && /opt/deluge/bin/python -c 'import libtorrent, deluge; print("Deluge with libtorrent", libtorrent.__version__)' && \
+    mkdir -p /opt/goat/versions && cp /opt/cross-seed/.goat-version /opt/goat/versions/cross-seed 2>/dev/null; \
     find /etc/s6-overlay/s6-rc.d \( -name run -o -name finish \) -exec chmod +x {} + && \
     echo "${VERSION}" > /opt/goat/VERSION && \
     # Which version of each app this image carries. GoatMediaStackarr compares it with the last one it ran, to say
