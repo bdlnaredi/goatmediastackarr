@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.43.7 — 2026-12-13
+
 - **Refract** (getrefract.app, a free tracker for what you watch): each person can connect their own Refract with a personal key (Settings → Account, or their profile in the app). Their Refract history comes in and counts as watched (Surprise me, For you), and what they finish in Plex (through Tautulli), Jellyfin, Emby and the app's player goes to their Refract history: once a day, and straight away from the app's player. The same play is never sent twice. **Bring in my Refract history** is also under Watched elsewhere.
 
 - **Bedtime** for a profile (kids, usually): hours when nothing plays, every night or school nights only (Sunday to Thursday). Plex and Jellyfin streams stop with a message, the app's player waits, and the web page and app say it is bedtime. Set it under Settings → Users, or on the profile's page in the app.
