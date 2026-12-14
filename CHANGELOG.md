@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.2 — 2026-12-14
+
 - **What's new** now shows the changes of the version you are on under that version, instead of under "Coming next" (it did not understand four-part version numbers like 1.0.44.1).
 
 ## v1.0.44.1 — 2026-12-13
