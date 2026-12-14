@@ -76,6 +76,9 @@ jobs:
   merge:
     needs: build
     runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -98,6 +101,7 @@ jobs:
             for f in "$dir"/*; do SCAN_PLATFORM="linux/$arch" bash scripts/scan-image.sh "$IMAGE@sha256:$(basename "$f")" block; done
           done
       - name: Join both architectures under the release names
+        id: publish
         env:
           VERSION: ${{ needs.build.outputs.version }}
           WEEKLY: ${{ inputs.weekly }}
@@ -109,3 +113,36 @@ jobs:
           docker buildx imagetools create "${tags[@]}" $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$IMAGE:latest"
           echo "::notice::Published ${tags[*]//-t /} for amd64 and arm64"
+          echo "tags=$(printf '%s\n' "${tags[@]}" | grep -vx -- '-t' | paste -sd' ')" >> "$GITHUB_OUTPUT"
+
+      # ---- Docker Hub: runs only once the DOCKERHUB_TOKEN secret has been added to this repository ----
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_TOKEN != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+      - name: Copy the image to Docker Hub
+        if: env.DOCKERHUB_TOKEN != ''
+        env:
+          SRC_TAGS: "${{ steps.publish.outputs.tags }}"
+        run: |
+          for src in $SRC_TAGS; do
+            tag="${src##*:}"
+            # commit-hash tags stay on ghcr.io only, so the Docker Hub tag list stays short
+            if [[ "$tag" =~ ^(sha-)?[0-9a-f]{7,40}$ ]]; then continue; fi
+            dst="docker.io/${DOCKERHUB_USERNAME}/goatmediastackarr:${tag}"
+            echo "Copying $src -> $dst"
+            docker buildx imagetools create -t "$dst" "$src"
+          done
+      - name: Update the Docker Hub page
+        if: env.DOCKERHUB_TOKEN != ''
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+          repository: ${{ env.DOCKERHUB_USERNAME }}/goatmediastackarr
+          short-description: "Your whole media server in one container: Sonarr, Radarr, Prowlarr, qBittorrent, Jellyfin, Seerr..."
+          readme-filepath: ./DOCKERHUB.md
+          enable-url-completion: true
