@@ -3051,6 +3051,26 @@ async function arrQueueRemove(hashes, { block = false, search = false } = {}) {
 const seedCfg = () => ({ on: false, cats: ['tv', 'movies'], files: true, rules: [], other: null, done: false, act: 'remove', ...(db.settings.seedGoals || {}) });
 const SEED = require('./lib/seedbonus'), SEED_PRESETS = SEED.PRESETS, SEEDING_STATE = SEED.SEEDING_STATE;
 const bonusPick = (rows, cfg) => SEED.pick(rows, h => ruleFor(cfg, h));
+// Staying active: some trackers delete an account that has not downloaded anything for a while (AvistaZ: 90 days).
+// The last download from each tracker is remembered; ten days before, the admins hear (then once a week).
+function activityCheck(rows, cfg) {
+  const last = db.settings.trkLastDl || (db.settings.trkLastDl = {}), now = Date.now(); let changed = false;
+  for (const x of rows) if (x.host && x.added > (last[x.host] || 0)) { last[x.host] = x.added; changed = true; }
+  const warned = db.settings.trkActWarn || (db.settings.trkActWarn = {}), out = [];
+  for (const r of cfg.rules.filter(r => r.activeDays > 0)) {
+    const host = Object.keys(last).find(h => h.includes(r.tracker)), at = host ? last[host] : 0;
+    if (!at) continue;
+    const left = Math.ceil((at + r.activeDays * 864e5 - now) / 864e5);
+    out.push({ tracker: r.tracker, last: at, left });
+    if (left <= 10 && now - (warned[r.tracker] || 0) > 7 * 864e5) {
+      warned[r.tracker] = now; changed = true;
+      feed('@admins', 'warn', `Download something from ${r.tracker}`, left > 0 ? `Nothing downloaded from it for ${Math.floor((now - at) / 864e5)} days. It deletes accounts with no download in ${r.activeDays} days: ${left} day${left === 1 ? '' : 's'} left.` : `Nothing downloaded from it for ${Math.floor((now - at) / 864e5)} days; it deletes accounts after ${r.activeDays}.`, 'downloads');
+    }
+  }
+  if (changed) save();
+  return out;
+}
+
 const trackerHost = u => { try { return new URL(String(u)).hostname.toLowerCase().replace(/^(tracker|announce|t|tr)\d*\./, ''); } catch { return ''; } };
 const trkCache = new Map();   // hash -> tracker host (a torrent's tracker does not change)
 // The Downloads list: each torrent's tracker (its site, "tracker.example.org" → "example.org"), for filtering by tracker.
@@ -3129,7 +3149,8 @@ async function seedItems(cfg) {
       if (!host) { try { host = trackerHost(((await qb(s, '/api/v2/torrents/trackers?hash=' + x.hash)) || []).map(t => t.url).find(u => /^(https?|udp):/.test(u))); } catch {} }
       if (host) trkCache.set(x.hash, host);
       const fin = x.completion_on > 0 ? x.completion_on * 1000 : 0;
-      out.push({ sid: s.id, app: s.name, kind: 'qb', hash: x.hash, name: x.name, cat: x.category, host, state: String(x.state || ''), ratio: +x.ratio || 0, seedSecs: +x.seeding_time || (fin ? (Date.now() - fin) / 1000 : 0), size: +x.size || 0 });
+      out.push({ sid: s.id, app: s.name, kind: 'qb', hash: x.hash, name: x.name, cat: x.category, host, state: String(x.state || ''), ratio: +x.ratio || 0, seedSecs: +x.seeding_time || (fin ? (Date.now() - fin) / 1000 : 0), size: +x.size || 0,
+        added: (+x.added_on || 0) * 1000, seeds: x.num_complete >= 0 ? +x.num_complete : null, leeches: x.num_incomplete >= 0 ? +x.num_incomplete : null });
     }
   } catch {} }
   for (const s of db.services.filter(x => tclients.TYPES.includes(x.type))) { try {
@@ -3140,7 +3161,8 @@ async function seedItems(cfg) {
       if (!host || s.type === 'deluge') { try { const i = await c.info(x.hash); host = host || trackerHost(((i.trackers || [])[0] || {}).url); seed = +(i.props || {}).seedTime || 0; } catch {} }
       if (host) trkCache.set(x.hash, host);
       const h = db.history.find(y => y.hash === x.hash);
-      out.push({ sid: s.id, app: s.name, kind: 'tc', hash: x.hash, name: x.name, cat: x.category, host: host || '', state: String(x.state || ''), ratio: +x.ratio || 0, seedSecs: seed || (h ? (Date.now() - h.at) / 1000 : 0), size: +x.size || 0 });
+      out.push({ sid: s.id, app: s.name, kind: 'tc', hash: x.hash, name: x.name, cat: x.category, host: host || '', state: String(x.state || ''), ratio: +x.ratio || 0, seedSecs: seed || (h ? (Date.now() - h.at) / 1000 : 0), size: +x.size || 0,
+        added: (+x.added || 0) * 1000, seeds: x.seeds >= 0 ? +x.seeds : null, leeches: x.peers >= 0 ? +x.peers : null });
     }
   } catch {} }
   return out;
@@ -3766,10 +3788,10 @@ async function seedCheck(dry) {
   const removed = [];
   // Ratio keeper: a tracker that needs upload keeps its torrents seeding, even past their goal.
   const rk = rkCfg(); if (rk.on && rk.keep) for (const x of rows) { const st = x.met && rkStatus(x.host); if (st && st.status !== 'good') { x.met = false; x.keepFor = st.name + ' needs upload (ratio ' + (st.ratio != null ? st.ratio.toFixed(2) : '?') + ')'; } }
-  const bonus = bonusPick(rows, cfg);
-  if (!dry && cfg.on) for (const x of rows.filter(r => r.bonus && !SEEDING_STATE.test(r.state))) {
+  const bonus = bonusPick(rows, cfg), active = activityCheck(rows, cfg);
+  if (!dry && cfg.on) for (const x of rows.filter(r => (r.bonus || r.rare) && !SEEDING_STATE.test(r.state))) {
     const s = db.services.find(y => y.id === x.sid); if (!s) continue;
-    try { await torrentsDo(s, 'resume', [x.hash]); audit('system', 'Seeding again for bonus points', `${x.name} (${x.host})`); } catch {}
+    try { await torrentsDo(s, 'resume', [x.hash]); audit('system', x.bonus ? 'Seeding again for bonus points' : 'Seeding again: few other seeders', `${x.name} (${x.host})`); } catch {}
   }
   // Stop instead of remove: the torrent stays (and can be started again for bonus points); one already stopped is left.
   if (!dry && cfg.on && cfg.act === 'stop') for (const x of rows.filter(r => r.met && !r.importing && SEEDING_STATE.test(r.state))) {
@@ -3792,7 +3814,7 @@ async function seedCheck(dry) {
     const verb = cfg.act === 'stop' ? 'stopped' : 'removed';
     feed('@admins', 'info', 'Seeding goals met', removed.length === 1 ? `${removed[0].name} was ${verb} (${removed[0].host}: ${removed[0].why})` : `${removed.length} torrents were ${verb} after meeting their trackers' seeding goals`, 'downloads');
   }
-  return { rows, removed, bonus };
+  return { rows, removed, bonus, active };
 }
 
 async function monitor() {
@@ -7771,7 +7793,7 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/seedgoals' && m === 'GET') return send(res, 200, { cfg: seedCfg(), log: (db.seedLog || []).slice(0, 50), presets: SEED_PRESETS });
     if (p === '/api/seedgoals' && m === 'PUT') {
       const b = await readBody(req), num = (v, mx) => Math.min(mx, Math.max(0, Math.round((+v || 0) * 100) / 100));
-      const rule = x => ({ tracker: cut(String(x.tracker || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, ''), 100), ratio: num(x.ratio, 100), days: num(x.days, 3650), how: x.how === 'both' ? 'both' : 'either', bonus: Math.round(num(x.bonus, 1000)), pts: num(x.pts, 100) });
+      const rule = x => ({ tracker: cut(String(x.tracker || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, ''), 100), ratio: num(x.ratio, 100), days: num(x.days, 3650), how: x.how === 'both' ? 'both' : 'either', bonus: Math.round(num(x.bonus, 1000)), pts: num(x.pts, 100), model: SEED.MODELS[x.model] ? x.model : 'each', minSeeds: Math.round(num(x.minSeeds, 100)), activeDays: Math.round(num(x.activeDays, 3650)) });
       const rules = (Array.isArray(b.rules) ? b.rules : []).map(rule).filter(r => r.tracker && (r.ratio > 0 || r.days > 0)).slice(0, 100);
       const cats = [...new Set((Array.isArray(b.cats) ? b.cats : []).map(c => cut(String(c).trim(), 100)).filter(Boolean))].slice(0, 30);
       if (b.on && !cats.length) return send(res, 400, { error: 'Choose at least one category' });
@@ -7781,9 +7803,9 @@ const goatServer = http.createServer(async (req, res) => {
     }
     // What the rules would do right now, and every tracker seen, without removing anything.
     if (p === '/api/seedgoals/check' && m === 'GET') {
-      const { rows, bonus } = await seedCheck(true);
+      const { rows, bonus, active } = await seedCheck(true);
       const hosts = [...new Set(rows.map(r => r.host).filter(Boolean))].sort();
-      return send(res, 200, { hosts, rows: rows.sort((a, b2) => (b2.met - a.met) || a.name.localeCompare(b2.name)).slice(0, 300).map(r => ({ name: r.name, app: r.app, cat: r.cat, host: r.host, ratio: Math.round(r.ratio * 100) / 100, days: Math.floor(r.seedSecs / 864) / 100, rule: r.rule, met: r.met, importing: r.importing, size: r.size, bonus: !!r.bonus, keepFor: r.keepFor || '', seeding: SEEDING_STATE.test(r.state) })), bonus });
+      return send(res, 200, { hosts, rows: rows.sort((a, b2) => (b2.met - a.met) || a.name.localeCompare(b2.name)).slice(0, 300).map(r => ({ name: r.name, app: r.app, cat: r.cat, host: r.host, ratio: Math.round(r.ratio * 100) / 100, days: Math.floor(r.seedSecs / 864) / 100, rule: r.rule, met: r.met, importing: r.importing, size: r.size, bonus: !!r.bonus, rare: !!r.rare, keepFor: r.keepFor || '', seeding: SEEDING_STATE.test(r.state) })), bonus, active, models: Object.fromEntries(Object.entries(SEED.MODELS).map(([k, v]) => [k, v.name])) });
     }
     if (p === '/api/seedrules' && m === 'GET') return send(res, 200, db.seedRules);
     if (p === '/api/seedrules' && m === 'PUT') {

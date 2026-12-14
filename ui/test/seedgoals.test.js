@@ -23,7 +23,7 @@ test('per-tracker goals: preview, only chosen categories, never while importing,
     assert.equal((await a.put('/api/seedgoals', { on: true, cats: [], rules: [] })).status, 400, 'needs a category');
     fake.state.importing = [movie.hash];
     r = await a.put('/api/seedgoals', { on: true, cats: ['tv', 'movies'], files: true, rules: [{ tracker: 'https://private-hd.net/announce', ratio: 1, days: 30 }, { tracker: '', ratio: 1 }] });
-    assert.deepEqual(r.data.cfg.rules, [{ tracker: 'private-hd.net', ratio: 1, days: 30, how: 'either', bonus: 0, pts: 0 }]);
+    assert.deepEqual(r.data.cfg.rules, [{ tracker: 'private-hd.net', ratio: 1, days: 30, how: 'either', bonus: 0, pts: 0, model: 'each', minSeeds: 0, activeDays: 0 }]);
     r = await a.get('/api/seedgoals/check'); assert.equal(r.data.rows[0].met, true); assert.equal(r.data.rows[0].importing, true);
     await sleep(1200);
     assert.ok(fake.state.torrents.includes(movie), 'not removed while Radarr is still importing it');
@@ -50,7 +50,7 @@ test('bonus points: exactly as many seeding as earn bonus, short-of-goal ones fi
   assert.deepEqual(rows.filter(x => x.bonus).map(x => x.name).sort(), ['small', 'tiny'], 'one place goes to the torrent still owed; the two smallest finished fill the rest');
   assert.equal(rows.find(x => x.name === 'big').met, true, 'the big one is free to go');
   assert.equal(rows.find(x => x.name === 'other').met, true, 'trackers with no bonus are not touched');
-  assert.deepEqual(sum, [{ host: 'iptorrents.com', keep: 3, seeding: 3, short: 0, pts: 0.2, perDay: 14.4 }]);
+  assert.deepEqual(sum, [{ host: 'iptorrents.com', model: 'each', keep: 3, seeding: 3, short: 0, perHour: 0.6, perDay: 14.4, fullPerHour: 0.6 }]);
   const few = [row('a', 1, true)]; assert.equal(SB.pick(few, () => ({ bonus: 15, pts: 0.2 }))[0].short, 14);
   const p = SB.PRESETS.find(x => x.name === 'IPTorrents'); assert.deepEqual([p.ratio, p.days, p.bonus, p.pts], [1, 14, 15, 0.2]);
 });
@@ -65,11 +65,12 @@ test('bonus points through the server: stopped instead of removed, and a stopped
     const movie = fake.state.torrents.find(t => t.category === 'movies');
     const g = await a.get('/api/seedgoals'); assert.equal(g.data.presets[0].tracker, 'iptorrents.com');
     // Goal met (ratio 1.2 ≥ 1) but one bonus place: it keeps seeding.
-    let r = await a.put('/api/seedgoals', { on: true, act: 'stop', cats: ['tv', 'movies'], rules: [{ tracker: 'private-hd.net', ratio: 1, days: 30, bonus: 1, pts: 0.2 }] });
+    let r = await a.put('/api/seedgoals', { on: true, act: 'stop', cats: ['tv', 'movies'], rules: [{ tracker: 'private-hd.net', ratio: 1, days: 30, bonus: 1, pts: 0.2, activeDays: 90 }] });
     assert.equal(r.data.cfg.act, 'stop'); assert.equal(r.data.cfg.rules[0].bonus, 1);
     r = await a.get('/api/seedgoals/check');
     assert.equal(r.data.rows[0].bonus, true); assert.equal(r.data.rows[0].met, false);
-    assert.deepEqual(r.data.bonus, [{ host: 'private-hd.net', keep: 1, seeding: 1, short: 0, pts: 0.2, perDay: 4.8 }]);
+    assert.equal(r.data.active[0].tracker, 'private-hd.net'); assert.ok(r.data.active[0].left > 0 && r.data.active[0].left <= 90, 'days left to download something: ' + r.data.active[0].left);
+    assert.deepEqual(r.data.bonus, [{ host: 'private-hd.net', model: 'each', keep: 1, seeding: 1, short: 0, perHour: 0.2, perDay: 4.8, fullPerHour: 0.2 }]);
     // No bonus: stopped (not removed), and logged.
     await a.put('/api/seedgoals', { on: true, act: 'stop', cats: ['tv', 'movies'], rules: [{ tracker: 'private-hd.net', ratio: 1, days: 30 }] });
     for (let i = 0; i < 40 && !fake.state.calls.some(c => c.includes('stop') && c.includes(movie.hash)); i++) await sleep(150);
@@ -82,4 +83,25 @@ test('bonus points through the server: stopped instead of removed, and a stopped
     for (let i = 0; i < 40 && !fake.state.calls.some(c => c.includes('start') && c.includes(movie.hash)); i++) await sleep(150);
     assert.ok(fake.state.calls.some(c => c.includes('start') && c.includes(movie.hash)), 'started: ' + fake.state.calls.slice(-5));
   } finally { await s.stop(); srv.close(); }
+});
+
+test('AvistaZ: its formula, extra for old rare and big torrents, and never leaving a torrent few others seed', () => {
+  const SB = require('../lib/seedbonus'), A = SB.MODELS.avistaz, now = Date.UTC(2026, 11, 14), DAY = 864e5;
+  // The site's own example: 18 torrents earn 1.18 an hour; under 10 it is 0.05 each (at least 0.1); 2 is the most.
+  assert.equal(A.base(18), 1.18); assert.equal(A.base(1), 0.1); assert.equal(A.base(4), 0.2); assert.equal(A.base(10), 1.1); assert.equal(A.base(100), 2); assert.equal(A.base(500), 2);
+  assert.equal(A.extra({ added: now - 200 * DAY, seeds: 2, leeches: 1, size: 1 }, now), 1, 'old, 2 seeds, 1 leech');
+  assert.equal(A.extra({ added: now - 200 * DAY, seeds: 3, leeches: 1, size: 1 }, now), 0, 'too many seeds');
+  assert.equal(A.extra({ added: now - 20 * DAY, seeds: 1, leeches: 4, size: 1 }, now), 0, 'not old');
+  assert.equal(Math.round(A.extra({ size: 120 * SB.GB }, now) * 10) / 10, 0.6, 'huge is big too');
+  const row = (name, size, met, extra = {}) => ({ name, host: 'avistaz.to', size, met, state: 'stalledUP', added: now - 10 * DAY, seeds: 20, leeches: 0, ...extra });
+  const rows = [row('owed', 5, false), row('small', 1, true), row('big', 20 * SB.GB, true), row('old-rare', 50, true, { added: now - 300 * DAY, seeds: 2, leeches: 1 }),
+    row('lonely', 70, true, { seeds: 1 }), row('plain', 60, true)];
+  const sum = SB.pick(rows, () => ({ model: 'avistaz', bonus: 4, minSeeds: 1 }), now);
+  const kept = n => rows.find(x => x.name === n);
+  assert.equal(kept('lonely').rare, true, 'nobody else seeds it: kept'); assert.equal(kept('lonely').met, false);
+  assert.equal(kept('old-rare').bonus, true, 'earns 1 an hour'); assert.equal(kept('big').bonus, true, 'earns 0.1 extra');
+  assert.equal(kept('small').met, true, 'places taken by the ones earning extra'); assert.equal(kept('plain').met, true);
+  assert.equal(sum[0].keep, 4); assert.equal(sum[0].seeding, 4);
+  assert.equal(sum[0].perHour, Math.round((A.base(4) + 1 + 0.1) * 100) / 100, 'owed + lonely + old-rare + big seeding');
+  const p = SB.PRESETS.find(x => x.name === 'AvistaZ'); assert.deepEqual([p.ratio, p.model, p.bonus, p.minSeeds, p.activeDays], [0.5, 'avistaz', 100, 2, 90]);
 });
