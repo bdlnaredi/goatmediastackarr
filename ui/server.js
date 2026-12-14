@@ -3051,6 +3051,30 @@ async function arrQueueRemove(hashes, { block = false, search = false } = {}) {
 const seedCfg = () => ({ on: false, cats: ['tv', 'movies'], files: true, rules: [], other: null, done: false, ...(db.settings.seedGoals || {}) });
 const trackerHost = u => { try { return new URL(String(u)).hostname.toLowerCase().replace(/^(tracker|announce|t|tr)\d*\./, ''); } catch { return ''; } };
 const trkCache = new Map();   // hash -> tracker host (a torrent's tracker does not change)
+// The Downloads list: each torrent's tracker (its site, "tracker.example.org" → "example.org"), for filtering by tracker.
+// qBittorrent names the working tracker in the list; the rest (paused ones, other apps) are looked up behind, a few at a
+// time, and appear on the next refresh.
+const trkLooking = new Set();
+function withTrackers(s, torrents, urlOf) {
+  const miss = [];
+  for (const x of torrents) {
+    let h = trkCache.get(x.hash);
+    if (!h && urlOf) { h = trackerHost(urlOf(x)); if (h) trkCache.set(x.hash, h); }
+    x.tracker = h || '';
+    if (!h && !trkLooking.has(x.hash)) miss.push(x.hash);
+  }
+  const some = miss.slice(0, 25);
+  if (some.length) {
+    some.forEach(h => trkLooking.add(h));
+    (async () => { for (const hash of some) { try {
+      let u = '';
+      if (s.type === 'qbittorrent') u = (((await qb(s, '/api/v2/torrents/trackers?hash=' + hash)) || []).map(t => t.url).find(v => /^(https?|udp):/.test(v))) || '';
+      else u = ((((await tclients.clientFor(s).info(hash)) || {}).trackers || [])[0] || {}).url || '';
+      const h = trackerHost(u); if (h) trkCache.set(hash, h);
+    } catch {} finally { setTimeout(() => trkLooking.delete(hash), 10 * 60e3); } } })();
+  }
+  return torrents;
+}
 const ruleFor = (cfg, host) => cfg.rules.find(r => r.tracker && host && host.includes(r.tracker)) || (cfg.other && (cfg.other.ratio > 0 || cfg.other.days > 0) ? { ...cfg.other, tracker: '*' } : null);
 const goalMet = (r, x) => {
   const okR = r.ratio > 0 && x.ratio >= r.ratio, okD = r.days > 0 && x.seedSecs >= r.days * 86400;
@@ -4851,11 +4875,12 @@ const goatServer = http.createServer(async (req, res) => {
     if ((r = p.match(/^\/api\/qb\/(\w+)\/list$/))) {
       const s = tcOf(r[1]); if (!s) return send(res, 404, { error: 'Not found' });
       const hit = qbListCache[s.id]; if (hit && Date.now() - hit.t < 800) return send(res, 200, hit.d);
-      if (s.type !== 'qbittorrent') { const out = await tclients.clientFor(s).list(); qbListCache[s.id] = { t: Date.now(), d: out }; return send(res, 200, out); }
+      if (s.type !== 'qbittorrent') { const out = await tclients.clientFor(s).list(); withTrackers(s, out.torrents || [], x => x.trackerUrl || ''); qbListCache[s.id] = { t: Date.now(), d: out }; return send(res, 200, out); }
       const [t, ti, alt] = await Promise.all([qb(s, '/api/v2/torrents/info'), qb(s, '/api/v2/transfer/info'), qb(s, '/api/v2/transfer/speedLimitsMode').catch(() => 0)]);
       const out = { dl: ti.dl_info_speed || 0, ul: ti.up_info_speed || 0, alt: +alt === 1, torrents: t.map(x => ({ hash: x.hash, name: x.name, state: x.state, progress: x.progress,
         dlspeed: x.dlspeed, upspeed: x.upspeed, size: x.size, added: x.added_on, eta: x.eta, ratio: x.ratio, seeds: x.num_seeds, peers: x.num_leechs, category: x.category || '',
-        tags: x.tags || '', path: x.save_path, prio: x.priority })) };
+        tags: x.tags || '', path: x.save_path, prio: x.priority, tracker: x.tracker })) };
+      withTrackers(s, out.torrents, x => x.tracker);
       qbListCache[s.id] = { t: Date.now(), d: out }; return send(res, 200, out);
     }
     // The last days' downloads and uploads in bytes: torrents (qBittorrent) and Usenet (SABnzbd).

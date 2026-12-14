@@ -2456,7 +2456,7 @@ function ring(pct,label){
     <circle cx="50" cy="50" r="${r}" fill="none" style="stroke:${col(v)}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(c*v/100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>
     <text x="50" y="57" text-anchor="middle" style="fill:var(--text);font-size:22px;font-weight:600">${v.toFixed(0)}%</text></svg>`;
 }
-let dlF='all',dlCat='',dlQ='',dlSel=new Set();
+let dlF='all',dlCat='',dlTrk='',dlQ='',dlSel=new Set();
 const stOf=s=>/^(error|missingFiles)$/.test(s)?'errors':/^(pausedDL|pausedUP|stoppedDL|stoppedUP)$/.test(s)?'paused':/^(uploading|forcedUP|stalledUP|queuedUP|checkingUP)$/.test(s)?'seeding':'downloading';
 const NICE={downloading:'Downloading',forcedDL:'Forced download',metaDL:'Fetching info',forcedMetaDL:'Fetching info',stalledDL:'Stalled',stalledUP:'Seeding',uploading:'Seeding',forcedUP:'Forced seeding',pausedDL:'Paused',pausedUP:'Paused',stoppedDL:'Stopped',stoppedUP:'Stopped',queuedDL:'Queued',queuedUP:'Queued',checkingDL:'Checking',checkingUP:'Checking',error:'Error',missingFiles:'Missing files',moving:'Moving'};
 const fmtEta=e=>e>=8640000||e<0?'∞':e>=86400?Math.floor(e/86400)+'d '+Math.floor(e%86400/3600)+'h':e>=3600?Math.floor(e/3600)+'h '+Math.floor(e%3600/60)+'m':e>=60?Math.floor(e/60)+'m':e+'s';
@@ -2554,7 +2554,7 @@ function dlView(){
     <div class="row" style="margin:14px 0">${QB?'<button id="alt">Speed limits</button>':''}<button id="pa">${ic('pause')}Pause all</button><button id="ra">${ic('play')}Resume all</button><button id="hs">${ic('hist')}History</button>
     ${admin?`<button id="rsb">Ratio and seeding</button>`:''}${admin&&QB?`<button id="lm">Speed limit settings</button><button id="cm">Categories and tags</button>`:''}${!QB?`<span class="mute" style="font-size:13px">${s.type==='deluge'?'Deluge':'ruTorrent'}: categories are its labels. Speed limits and schedules stay in its own page.</span>`:''}</div>
     <div class="row" style="margin-bottom:12px"><input id="sq" type="search" placeholder="Search torrents" aria-label="Search torrents" style="flex:1;min-width:150px">
-    <select id="sc" aria-label="Category"></select><select id="so" aria-label="Sort">${DL_SORTS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><button class="icon${dlRev?' on':''}" id="sor" title="Reverse the order" aria-label="Reverse the order" aria-pressed="${dlRev}">⇅</button>
+    <select id="sc" aria-label="Category"></select><select id="stk" aria-label="Tracker" hidden></select><select id="so" aria-label="Sort">${DL_SORTS.map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select><button class="icon${dlRev?' on':''}" id="sor" title="Reverse the order" aria-label="Reverse the order" aria-pressed="${dlRev}">⇅</button>
     ${can('add')?`<button class="primary" id="ad">${ic('rq')}Add downloads</button>`:''}</div>
     <div class="row" style="margin-bottom:8px;justify-content:space-between"><div class="seg" id="fl">${[['all','All'],['downloading','Downloading'],['seeding','Seeding'],['paused','Paused'],['active','Active'],['errors','Errors']].map(([k,n])=>`<button data-f="${k}" data-n="${n}">${n}<i></i></button>`).join('')}</div><label class="chk" style="margin:0"><input type="checkbox" id="sa" aria-label="Select all shown torrents"><span>Select all</span></label></div>
     <div class="dlbar" id="bk" role="region" aria-label="Actions for the selected downloads" style="display:none"></div>
@@ -2562,7 +2562,7 @@ function dlView(){
   $('#so').value=dlSort;$('#sq').value=dlQ;vpnPill(s,'#vp');
   if(!can('control'))$('#l').classList.add('nc');
   let t=[],vis=[],key=null,busy=0,csig=null,bbSig='',match={},meta={categories:[],tags:[],free:null},cap=150;
-  const mt=x=>`<span>${fmt(x.size)}</span>${x.dlspeed>0?`<span style="color:var(--link)">↓ ${fmt(x.dlspeed)}/s</span>`:''}${x.upspeed>0?`<span style="color:var(--ok-t)">↑ ${fmt(x.upspeed)}/s</span>`:''}${x.progress<1&&x.eta<8640000?`<span>${fmtEta(x.eta)} left</span>`:''}${match[x.hash]?`<span class="chip">${esc(match[x.hash])}</span>`:''}<span>ratio ${(+x.ratio).toFixed(2)}</span><span>${x.seeds} seeds, ${x.peers} peers</span>${x.category?`<span class="chip">${esc(x.category)}</span>`:''}<span>added ${new Date(x.added*1000).toLocaleDateString()}</span>`;
+  const mt=x=>`<span>${fmt(x.size)}</span>${x.dlspeed>0?`<span style="color:var(--link)">↓ ${fmt(x.dlspeed)}/s</span>`:''}${x.upspeed>0?`<span style="color:var(--ok-t)">↑ ${fmt(x.upspeed)}/s</span>`:''}${x.progress<1&&x.eta<8640000?`<span>${fmtEta(x.eta)} left</span>`:''}${match[x.hash]?`<span class="chip">${esc(match[x.hash])}</span>`:''}<span>ratio ${(+x.ratio).toFixed(2)}</span><span>${x.seeds} seeds, ${x.peers} peers</span>${x.category?`<span class="chip">${esc(x.category)}</span>`:''}${x.tracker?`<span>${esc(x.tracker)}</span>`:''}<span>added ${new Date(x.added*1000).toLocaleDateString()}</span>`;
   const pillCls=x=>{const g=stOf(x.state);return 'pill '+(g==='errors'?'bad':x.state==='stalledDL'?'warn':g==='seeding'?'ok':g==='downloading'?'acc':'')};
   const run=async(a,hashes,extra)=>{$('#e').textContent='';try{const r=await act({action:a,hashes,...extra});await draw();return r}catch(x){toast(x.message,'bad');return false}};
   // Removing: the dialog's choices, then (when "in the background" is on) the rows go at once and the removal carries on
@@ -2587,16 +2587,23 @@ function dlView(){
     if(!can('control'))b.querySelectorAll('[data-b=pause],[data-b=resume],[data-b=force],[data-b=recheck],#bc').forEach(z=>z.remove());
     if(!can('remove'))b.querySelector('[data-b=delete]').remove()};
   // Each second only what changed is touched (rewriting every row each second is what made long lists sluggish).
-  const upd=(el,x)=>{const sig=x.state+'|'+x.progress+'|'+x.dlspeed+'|'+x.upspeed+'|'+x.eta+'|'+x.ratio+'|'+x.seeds+'|'+x.peers+'|'+x.category+'|'+(match[x.hash]||'');if(el._s===sig)return;el._s=sig;
+  const upd=(el,x)=>{const sig=x.state+'|'+x.progress+'|'+x.dlspeed+'|'+x.upspeed+'|'+x.eta+'|'+x.ratio+'|'+x.seeds+'|'+x.peers+'|'+x.category+'|'+(x.tracker||'')+'|'+(match[x.hash]||'');if(el._s===sig)return;el._s=sig;
     el.dataset.g=stOf(x.state);el.querySelector('[data-t]').innerHTML=mt(x);const st=el.querySelector('[data-st]');st.textContent=NICE[x.state]||x.state;st.className=pillCls(x);
     const pr=el.querySelector('progress');pr.value=x.progress;pr.classList.toggle('done',x.progress>=1);el.querySelector('[data-pc]').textContent=(x.progress*100).toFixed(x.progress>=1?0:1)+'%';
     const pz=stOf(x.state)==='paused',pa=el.querySelector('[data-pa]'),rs=el.querySelector('[data-rs]');if(pa)pa.hidden=pz;if(rs)rs.hidden=!pz};
+  // Tracker: every tracker the torrents come from, with how many each; the list fills in as trackers are looked up.
+  let tsig='';
+  const trkMenu=()=>{const n={};let none=0;t.forEach(x=>{if(x.tracker)n[x.tracker]=(n[x.tracker]||0)+1;else none++});
+    const hs=Object.keys(n).sort((a,b)=>n[b]-n[a]||a.localeCompare(b)),sig=hs.map(h=>h+n[h]).join('|')+'|'+none,el=$('#stk');if(!el||sig===tsig)return;tsig=sig;
+    if(dlTrk&&dlTrk!=='__none'&&!n[dlTrk])dlTrk='';
+    el.hidden=!hs.length;el.innerHTML=`<option value="">All trackers</option>${hs.map(h=>`<option value="${esc(h)}">${esc(h)} (${n[h]})</option>`).join('')}${none?`<option value="__none">Not known yet (${none})</option>`:''}`;el.value=dlTrk};
   const paint=()=>{
     const cnt={all:t.length,downloading:0,seeding:0,paused:0,active:0,errors:0};
     t.forEach(x=>{cnt[stOf(x.state)]++;if(x.dlspeed>0||x.upspeed>0)cnt.active++});
     document.querySelectorAll('#fl [data-f]').forEach(b=>{b.querySelector('i').textContent=cnt[b.dataset.f];b.classList.toggle('on',b.dataset.f===dlF)});
+    trkMenu();
     const qv=dlQ.toLowerCase();
-    vis=t.filter(x=>(dlF==='all'||(dlF==='active'?(x.dlspeed>0||x.upspeed>0):stOf(x.state)===dlF))&&(!dlCat||(dlCat==='__none'?!x.category:x.category===dlCat))&&(!qv||x.name.toLowerCase().includes(qv)));
+    vis=t.filter(x=>(dlF==='all'||(dlF==='active'?(x.dlspeed>0||x.upspeed>0):stOf(x.state)===dlF))&&(!dlCat||(dlCat==='__none'?!x.category:x.category===dlCat))&&(!dlTrk||(dlTrk==='__none'?!x.tracker:x.tracker===dlTrk))&&(!qv||x.name.toLowerCase().includes(qv)));
     // Time left: finished ones and ones with no estimate (qBittorrent says 8640000) go last.
     const eta=t=>t.progress>=1||!(t.eta>0)||t.eta>=8640000?Infinity:t.eta;
     const k0={added:(a,b)=>b.added-a.added,size:(a,b)=>b.size-a.size,status:(a,b)=>rank(a.state)-rank(b.state)||b.added-a.added,dl:(a,b)=>b.dlspeed-a.dlspeed||b.added-a.added,ul:(a,b)=>b.upspeed-a.upspeed||b.added-a.added,
@@ -2646,6 +2653,7 @@ function dlView(){
   $('#fl').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;dlF=b.dataset.f;key=null;cap=150;paint()};
   $('#sq').oninput=e=>{dlQ=e.target.value;key=null;cap=150;paint()};
   $('#sc').onchange=e=>{dlCat=e.target.value;key=null;paint()};
+  $('#stk').onchange=e=>{dlTrk=e.target.value;key=null;paint()};
   $('#so').onchange=e=>{dlSort=e.target.value;try{localStorage.setItem('mh-dlsort',dlSort)}catch{}key=null;paint()};
   $('#sor').onclick=e=>{dlRev=!dlRev;e.currentTarget.setAttribute('aria-pressed',dlRev);e.currentTarget.classList.toggle('on',dlRev);try{localStorage.setItem('mh-dlrev',dlRev?'1':'0')}catch{}key=null;paint()};
   $('#sa').onchange=e=>{if(e.target.checked)vis.forEach(x=>dlSel.add(x.hash));else vis.forEach(x=>dlSel.delete(x.hash));key=null;paint();bulkBar()};

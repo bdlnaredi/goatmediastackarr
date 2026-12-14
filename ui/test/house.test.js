@@ -139,3 +139,14 @@ test('through the server: limits per kind, gaps, leaving, movie night, live TV, 
     assert.equal((await a.put(`/api/users/${(await a.get('/api/me')).data.user.id}`, { guestUntil: Date.now() + 864e5 })).status, 400, 'an admin cannot be a guest');
   } finally { await s.stop(); srv.close(); }
 });
+
+test('downloads: each torrent says which tracker it is from', async () => {
+  const fake = fakes.create(), srv = http.createServer((req, res) => fake.handle(req, res, req.url)).listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const s = await boot(), a = client(s.base); await setup(a);
+  try {
+    const sid = (await a.post('/api/services', { type: 'qbittorrent', name: 'qB', url: `http://127.0.0.1:${srv.address().port}/qbittorrent`, user: 'u', pass: 'p' })).data.id;
+    const l = (await a.get(`/api/qb/${sid}/list`)).data.torrents;
+    assert.deepEqual(l.map(x => x.tracker), ['demo-tracker.org', 'open.tracker.example', 'private-hd.net', 'torrent.ubuntu.com']);
+  } finally { await s.stop(); srv.close(); }
+});

@@ -142,6 +142,8 @@ data class Torrent(
     val hash: String = "", val name: String = "", val state: String = "", val progress: Double = 0.0,
     val dlspeed: Long = 0, val upspeed: Long = 0, val size: Long = 0, val added: Long = 0, val eta: Long = 0,
     val ratio: Double = 0.0, val seeds: Int = 0, val peers: Int = 0, val category: String = "",
+    /** The tracker's site ("example.org"); empty until the server has looked it up. */
+    val tracker: String = "",
 ) {
     val paused get() = state.startsWith("paused") || state.startsWith("stopped")
     val done get() = progress >= 0.999

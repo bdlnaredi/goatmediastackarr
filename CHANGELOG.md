@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Downloads by tracker** (web page and app): a Tracker filter next to Category lists every tracker your torrents come from, with how many each, and each torrent shows its tracker. In the app, tapping a torrent's tracker shows only that tracker's torrents.
+
 ## v1.0.44.2 — 2026-12-14
 
 - **What's new** now shows the changes of the version you are on under that version, instead of under "Coming next" (it did not understand four-part version numbers like 1.0.44.1).

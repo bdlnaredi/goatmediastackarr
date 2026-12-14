@@ -241,7 +241,7 @@ class FakeServer(private val server: MockWebServer) : Dispatcher() {
         val states = listOf("downloading", "downloading", "stalledDL", "uploading", "stoppedUP", "pausedDL")
         val prog = listOf(0.72, 0.31, 0.08, 1.0, 1.0, 0.55)
         return """{"dl":18300000,"ul":1250000,"alt":false,"torrents":[""" + states.indices.joinToString(",") { i ->
-            """{"hash":"${"%040d".format(i)}","name":"${titles[(i + 3) % 12]}.2026.${if (i % 2 == 0) "2160p" else "1080p"}.WEB-DL.x265","state":"${states[i]}","progress":${prog[i]},"dlspeed":${if (i < 2) 9_400_000 - i * 3_300_000 else 0},"upspeed":${if (i == 3) 1_250_000 else 0},"size":${(i + 2) * 3_200_000_000L},"added":${1_760_000_000 - i * 3600},"eta":${listOf(380, 1900, 8640000, 0, 0, 8640000)[i]},"ratio":${listOf(0.0, 0.0, 0.0, 1.42, 2.05, 0.0)[i]},"seeds":12,"peers":4,"category":"${if (i % 2 == 0) "radarr" else "sonarr"}"}"""
+            """{"hash":"${"%040d".format(i)}","tracker":"${listOf("iptorrents.com", "torrentleech.org", "", "iptorrents.com", "hdbits.org", "torrentleech.org")[i]}","name":"${titles[(i + 3) % 12]}.2026.${if (i % 2 == 0) "2160p" else "1080p"}.WEB-DL.x265","state":"${states[i]}","progress":${prog[i]},"dlspeed":${if (i < 2) 9_400_000 - i * 3_300_000 else 0},"upspeed":${if (i == 3) 1_250_000 else 0},"size":${(i + 2) * 3_200_000_000L},"added":${1_760_000_000 - i * 3600},"eta":${listOf(380, 1900, 8640000, 0, 0, 8640000)[i]},"ratio":${listOf(0.0, 0.0, 0.0, 1.42, 2.05, 0.0)[i]},"seeds":12,"peers":4,"category":"${if (i % 2 == 0) "radarr" else "sonarr"}"}"""
         } + "]}"
     }
 

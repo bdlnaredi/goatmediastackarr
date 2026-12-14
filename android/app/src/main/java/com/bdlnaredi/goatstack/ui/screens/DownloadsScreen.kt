@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Sell
@@ -280,6 +281,7 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
     var withBlock by remember { mutableStateOf(false) }
     var withSearch by remember { mutableStateOf(false) }
     var cat by rememberSaveable { mutableStateOf<String?>(null) }
+    var trk by rememberSaveable { mutableStateOf<String?>(null) }
     var managing by remember { mutableStateOf(false) }
     var limits by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
@@ -313,7 +315,10 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
     }
 
     LoadView(data) { q ->
-        val list = q.torrents.filter { cat == null || it.category == cat }.filter {
+        // Trackers the torrents come from, most torrents first ("" = not looked up yet).
+        val trackers = q.torrents.groupingBy { it.tracker }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        val trkOk = trk == null || trackers.any { it.key == trk }
+        val list = q.torrents.filter { cat == null || it.category == cat }.filter { !trkOk || trk == null || it.tracker == trk }.filter {
             when (filter) {
                 "active" -> !it.paused && (!it.done || it.dlspeed > 0 || it.upspeed > 0)
                 "done" -> it.done
@@ -326,6 +331,12 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
         LazyColumn(contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "speeds") { TrafficCard(live = q.dl to q.ul) }
             item(key = "filters") { ChoiceRow(FILTERS, filter, { filter = it }) }
+            if (trackers.any { it.key.isNotEmpty() }) item(key = "trackers") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    MenuChip(listOf<Pair<String?, String>>(null to "Every tracker") + trackers.map { (h, n) -> h to (if (h.isEmpty()) "Not known yet" else h) + " ($n)" },
+                        if (trkOk) trk else null, { trk = it }, Icons.Rounded.Dns, "Tracker", Modifier.weight(1f, fill = false))
+                }
+            }
             item(key = "tools") {
                 // Category, order and the actions on one line; the actions for all of them are in the ⋮ menu.
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -365,6 +376,8 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
                                 Badge(st, when (st) { "Downloading" -> g.primary; "Seeding", "Finished" -> g.good; "Problem" -> g.bad; else -> g.muted })
                                 if (t.category.isNotEmpty()) Badge(t.category, g.accent, if (canControl) Modifier.clickable { moving = t } else Modifier)
                                 else if (canControl && cats.isNotEmpty()) Badge("+ Category", g.muted, Modifier.clickable { moving = t })
+                                if (t.tracker.isNotEmpty()) Text(t.tracker, style = MaterialTheme.typography.labelSmall, color = g.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable { trk = t.tracker })
                             }
                         }
                         if (canControl) Row {
