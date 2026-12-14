@@ -25,7 +25,7 @@ function parse(text, current = '') {
     if (!x.version) {
       if (!x.items.length) continue;
       // The running version was built before its section got its number: these are its changes.
-      if (cv && !listed && /^\d+\.\d+\.\d+$/.test(cv)) res.push({ ...x, version: cv, current: true });
+      if (cv && !listed && /^\d+(\.\d+){2,3}$/.test(cv)) res.push({ ...x, version: cv, current: true });
       else res.push({ ...x, next: true });
       continue;
     }

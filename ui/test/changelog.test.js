@@ -51,3 +51,10 @@ test('the changelog is served to anyone, signed in or not', async () => {
     assert.ok(own.length >= 20); for (const x of own) { assert.ok(x.version || x.next); assert.ok(x.items.length); }
   } finally { await s.stop(); }
 });
+
+test('four-part versions (1.0.44.1) also own the Unreleased part when built before it was numbered', () => {
+  const { parse } = require('../lib/changelog');
+  const l = parse('# Changelog\n\n## Unreleased\n\n- New thing\n\n## v1.0.44.0 — 2026-12-12\n\n- Old thing\n', '1.0.44.1');
+  assert.equal(l[0].version, '1.0.44.1'); assert.equal(l[0].current, true); assert.equal(l[0].next, undefined);
+  assert.equal(parse('## Unreleased\n\n- New\n\n## v1.0.44.1 — 2026-12-13\n\n- Mine\n', '1.0.44.1')[0].next, true, 'once numbered, Unreleased is really next');
+});

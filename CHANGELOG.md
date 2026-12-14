@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **What's new** now shows the changes of the version you are on under that version, instead of under "Coming next" (it did not understand four-part version numbers like 1.0.44.1).
+
 ## v1.0.44.1 — 2026-12-13
 
 - **Gaps in shows** (Wanted → Gaps in shows, web page and app): shows with episodes missing between ones you have ("S02: 1–6, 8 here, 7 missing"), seasons that stop early, and seasons with nothing yet. Search for them in one go, or let it look every night (between 1 and 5, up to 60 episodes).
