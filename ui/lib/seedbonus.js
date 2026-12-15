@@ -90,6 +90,8 @@ const PRESETS = [
     note: 'Seed to 1:1 or 336 hours (2 weeks). Bonus: 0.2 points an hour for each torrent seeded in full, up to 15 torrents (72 a day).' },
   { name: 'TorrentDay', tracker: 'torrentday.com', match: ['torrentday', 'td.al', 'tday.love', 'torrentday.it'], ratio: 1, days: 3.5, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 89, from: 'you',
     note: 'Seed to 1:1 or 72 hours (half a day more is used, as the site\'s own count is what counts). Bonus: 0.2 points an hour for each torrent seeding, up to 15 torrents (72 a day), and 1 more an hour while uploading to someone. Use the account at least every 89 days.' },
+  { name: 'SceneTime', tracker: 'scenetime.com', match: ['scenetime'], ratio: 0, days: 3.5, how: 'either', model: 'none', bonus: 0, pts: 0, minSeeds: 0, activeDays: 0, from: 'you',
+    note: 'Seed every torrent at least 72 hours, whatever the ratio (half a day more is used, to be safe). How seeding earns bonus is not known here.' },
   { name: 'AvistaZ', tracker: 'avistaz.to', match: ['avistaz'], ...AVZ, from: 'you',
     note: 'Ratio 0.5 for each torrent; do not stop while few others seed it. Bonus by number of torrents seeding (full at 100), plus old, big and huge torrents. Download at least one torrent every 90 days.' },
   { name: 'PrivateHD', tracker: 'privatehd.to', match: ['privatehd'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },

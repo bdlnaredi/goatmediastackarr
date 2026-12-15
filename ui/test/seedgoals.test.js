@@ -127,6 +127,7 @@ test('UNIT3D and Gazelle: every torrent earns; the best-earning ones keep seedin
   assert.equal(f({ name: 'IPTorrents', sites: ['iptorrents.com'] }), 'IPTorrents');
   assert.equal(f({ name: 'PrivateHD', sites: ['privatehd.to'] }), 'PrivateHD');
   assert.equal(f({ name: 'TorrentDay', sites: ['www.torrentday.com'] }), 'TorrentDay');
+  { const t = SB.PRESETS.find(p => p.name === 'SceneTime'); assert.equal(f({ name: 'SceneTime', sites: ['www.scenetime.com'] }), 'SceneTime'); assert.deepEqual([t.ratio, t.days], [0, 3.5], 'time only'); }
   { const t = SB.PRESETS.find(p => p.name === 'TorrentDay'); assert.deepEqual([t.ratio, t.days, t.how, t.model, t.bonus, t.pts, t.activeDays], [1, 3.5, 'either', 'each', 15, 0.2, 89]); }
   assert.equal(f({ name: 'CinemaZ (API)', sites: ['cinemaz.to'] }), 'CinemaZ');
   assert.equal(f({ name: 'Blutopia (API)', sites: ['blutopia.cc'] }), 'Blutopia');
