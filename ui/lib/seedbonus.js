@@ -36,6 +36,20 @@ const MODELS = {
     beyond: (x, now) => age(x, now) > 182 * DAY && x.seeds != null && x.seeds <= 2 && (x.leeches || 0) >= 1,
     cap: () => 99,
   },
+  torrentleech: {
+    name: 'TorrentLeech (100 common + 100 rare torrents)',
+    capped: true,
+    // 0.04 an hour for each torrent over 10 MB, up to 200: 100 with more than 5 seeders and 100 with up to 5. Size
+    // adds 2% (over 1 GB), 4% (2 GB), 8% (5 GB) or 10% (10 GB); up to 5 seeders adds 5% more.
+    full: r => r.bonus > 0 ? r.bonus : 200,
+    groups: r => { const f = r.bonus > 0 ? r.bonus : 200, rare = Math.ceil(f / 2); return [{ test: x => x.seeds != null && x.seeds <= 5, cap: rare, name: 'rare' }, { test: x => !(x.seeds != null && x.seeds <= 5), cap: f - rare, name: 'common' }]; },
+    earns: x => (x.size || 0) > 10e6,
+    base: () => 0,
+    extra: x => { const sz = x.size || 0; if (sz <= 10e6) return 0;
+      const pct = (sz > 10 * GB ? 0.10 : sz > 5 * GB ? 0.08 : sz > 2 * GB ? 0.04 : sz > GB ? 0.02 : 0) + (x.seeds != null && x.seeds <= 5 ? 0.05 : 0);
+      return 0.04 * (1 + pct); },
+    cap: () => Infinity,
+  },
   unit3d: {
     name: 'UNIT3D (by age, size and seeding time)',
     capped: false,
@@ -84,8 +98,8 @@ const PRESETS = [
   { name: 'AnimeZ', tracker: 'animez.to', match: ['animez', 'animetorrents'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },
   { name: 'FileList', tracker: 'filelist.io', match: ['filelist', 'flro.org', 'thefl.org'], ratio: 1, days: 2, how: 'either', model: 'none', bonus: 0, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
     note: 'Seed to ratio 1 or 48 hours. How seeding earns bonus is not known here.' },
-  { name: 'TorrentLeech', tracker: 'torrentleech.org', match: ['torrentleech', 'tleechreload', 'tlgetin'], ratio: 1, days: 10, how: 'either', model: 'none', bonus: 0, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
-    note: 'Seed to 1:1 or 10 days for new members (8, 7, 6 and 4 days for higher classes; none for VIP). How seeding earns bonus is not known here.' },
+  { name: 'TorrentLeech', tracker: 'torrentleech.org', match: ['torrentleech', 'tleechreload', 'tlgetin'], ratio: 1, days: 10, how: 'either', model: 'torrentleech', bonus: 200, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to 1:1 or 10 days for new members (8, 7, 6 and 4 days for higher classes; none for VIP) — check its rules page. Bonus (from the rules you sent): 0.04 points an hour for each torrent over 10 MB, up to 100 with more than 5 seeders and 100 with up to 5; bigger and rarer ones earn up to 15% more.' },
   { name: 'BeyondHD', tracker: 'beyond-hd.me', match: ['beyond-hd', 'beyondhd', 'bhd'], ratio: 1, days: 5, how: 'both', model: 'unit3d', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
     note: 'Seed to 1:1 and 5 days (to be safe). Runs on UNIT3D; its bonus may differ from UNIT3D\'s defaults.' },
   { name: 'Blutopia', tracker: 'blutopia.cc', match: ['blutopia', 'blu'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
@@ -135,18 +149,25 @@ function pick(rows, ruleOf, now = Date.now()) {
     if (r.minSeeds > 0) for (const x of mine) { const o = others(x); if (x.met && !x.importing && o != null && o < r.minSeeds) { x.met = false; x.rare = true; x.keepFor = `only ${o} other seeder${o === 1 ? '' : 's'}`; } }
     const full = M.full(r); if (!(full > 0) || r.model === 'none') continue;
     const extra = x => M.extra(x, now);
-    let slots = Math.max(0, full - mine.filter(x => !x.met).length);
-    const can = mine.filter(x => x.met && !x.importing).sort((a, b) => (extra(b) - extra(a)) || ((a.size || 0) - (b.size || 0)) || (SEEDING_STATE.test(b.state) - SEEDING_STATE.test(a.state)));
+    const order = (a, b) => (extra(b) - extra(a)) || ((a.size || 0) - (b.size || 0)) || (SEEDING_STATE.test(b.state) - SEEDING_STATE.test(a.state));
+    // Trackers that count torrents in groups (TorrentLeech: 100 common, 100 rare) fill each group's places on its own.
+    const groups = M.groups ? M.groups(r) : [{ test: () => true, cap: full }];
+    for (const gr of groups) {
+    let slots = Math.max(0, gr.cap - mine.filter(x => !x.met && gr.test(x)).length);
+    const can = mine.filter(x => x.met && !x.importing && gr.test(x) && (!M.earns || M.earns(x))).sort(order);
     for (const x of can) {
       // AvistaZ: a torrent that earns 1 an hour by itself (old and rare) is worth keeping even past the count.
       const past = !slots && M.beyond && M.beyond(x, now);
       if (!slots && !past) continue;
       if (slots) slots--;
       const e = Math.round(extra(x) * 100) / 100;
-      x.met = false; x.bonus = true; x.keepFor = `earning bonus points${e ? ` (${M.capped ? '+' : ''}${e} an hour)` : ''}`;
+      x.met = false; x.bonus = true; x.keepFor = `earning bonus points${e ? ` (${M.capped && !M.groups ? '+' : ''}${e} an hour)` : ''}`;
+    }
     }
     const kept = mine.filter(x => !x.met), n = kept.length;
-    const perHour = Math.min(M.cap(r), M.base(n, r) + kept.reduce((a, x) => a + extra(x), 0));
+    // Only each group's best count (as many as it has places).
+    const earned = groups.reduce((a, gr) => a + kept.filter(gr.test).map(extra).sort((p, q) => q - p).slice(0, gr.cap).reduce((s2, v) => s2 + v, 0), 0);
+    const perHour = Math.min(M.cap(r), M.base(n, r) + earned);
     out.push({ host, model: r.model || 'each', capped: !!M.capped, keep: full, seeding: Math.min(n, full), short: Math.max(0, full - n),
       perHour: Math.round(perHour * 100) / 100, perDay: Math.round(perHour * 24 * 10) / 10, fullPerHour: Math.round(M.base(full, r) * 100) / 100 });
   }

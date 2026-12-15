@@ -155,3 +155,20 @@ test('your trackers in Prowlarr come with their rules', async () => {
     assert.equal(by('Club').preset, null);
   } finally { await s.stop(); srv.close(); }
 });
+
+test('TorrentLeech: 100 common and 100 rare places, size and rarity extras, nothing for tiny torrents', () => {
+  const SB = require('../lib/seedbonus'), T = SB.MODELS.torrentleech, GB = SB.GB;
+  const r4 = v => Math.round(v * 1e5) / 1e5;
+  assert.equal(r4(T.extra({ size: 500e6, seeds: 20 })), 0.04);
+  assert.equal(r4(T.extra({ size: 1.5 * GB, seeds: 20 })), r4(0.04 * 1.02));
+  assert.equal(r4(T.extra({ size: 12 * GB, seeds: 3 })), r4(0.04 * 1.15), 'over 10 GB and rare');
+  assert.equal(T.extra({ size: 5e6, seeds: 1 }), 0, '10 MB or less earns nothing');
+  // Two places each (bonus 4): 3 common and 3 rare finished torrents, and one tiny rare one.
+  const row = (name, size, seeds) => ({ name, host: 'torrentleech.org', size, seeds, met: true, state: 'stalledUP' });
+  const rows = [row('c-big', 20 * GB, 30), row('c-mid', 3 * GB, 30), row('c-small', 1e9, 30), row('r-big', 15 * GB, 2), row('r-mid', 1.5 * GB, 4), row('r-small', 600e6, 5), row('r-tiny', 2e6, 1)];
+  const sum = SB.pick(rows, () => ({ model: 'torrentleech', bonus: 4 }));
+  assert.deepEqual(rows.filter(x => x.bonus).map(x => x.name).sort(), ['c-big', 'c-mid', 'r-big', 'r-mid']);
+  assert.equal(sum[0].keep, 4); assert.equal(sum[0].seeding, 4);
+  assert.equal(sum[0].perHour, Math.round((0.04 * 1.10 + 0.04 * 1.04 + 0.04 * 1.15 + 0.04 * 1.07) * 100) / 100);
+  const t = SB.PRESETS.find(p => p.name === 'TorrentLeech'); assert.equal(t.model, 'torrentleech'); assert.equal(t.bonus, 200);
+});
