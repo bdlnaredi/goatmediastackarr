@@ -7791,6 +7791,20 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, dlRemoveCfg());
     }
     if (p === '/api/seedgoals' && m === 'GET') return send(res, 200, { cfg: seedCfg(), log: (db.seedLog || []).slice(0, 50), presets: SEED_PRESETS });
+    // Your private trackers in Prowlarr, each with the rules known for it (or for the site software it runs on).
+    if (p === '/api/seedgoals/suggest' && m === 'GET') {
+      const pr = db.services.find(x => x.type === 'prowlarr' && x.managed) || db.services.find(x => x.type === 'prowlarr'); if (!pr) return send(res, 200, { list: [], prowlarr: false });
+      const l = await ext(pr, '/api/v1/indexer').catch(() => []), cfg = seedCfg();
+      const list = (Array.isArray(l) ? l : []).filter(x => x.privacy !== 'public' && x.protocol !== 'usenet').map(x => {
+        const sites = [...new Set((x.indexerUrls || [x.baseUrl]).filter(Boolean).map(u => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } }).filter(Boolean))];
+        const kind = [x.implementation, x.implementationName, x.definitionName].filter(Boolean).join(' ');
+        const pre = SEED.presetFor({ name: x.name, sites, kind });
+        const tracker = (pre && pre.tracker) || sites[0] || '';
+        const have = cfg.rules.find(r => r.tracker && (sites.some(s => s.includes(r.tracker) || r.tracker.includes(s)) || (pre && r.tracker === pre.tracker)));
+        return { id: x.id, name: cut(x.name, 80), sites, tracker, have: !!have, preset: pre ? { ...pre, match: undefined, re: undefined, tracker } : null };
+      }).sort((a, b) => a.name.localeCompare(b.name));
+      return send(res, 200, { list, prowlarr: true });
+    }
     if (p === '/api/seedgoals' && m === 'PUT') {
       const b = await readBody(req), num = (v, mx) => Math.min(mx, Math.max(0, Math.round((+v || 0) * 100) / 100));
       const rule = x => ({ tracker: cut(String(x.tracker || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, ''), 100), ratio: num(x.ratio, 100), days: num(x.days, 3650), how: x.how === 'both' ? 'both' : 'either', bonus: Math.round(num(x.bonus, 1000)), pts: num(x.pts, 100), model: SEED.MODELS[x.model] ? x.model : 'each', minSeeds: Math.round(num(x.minSeeds, 100)), activeDays: Math.round(num(x.activeDays, 3650)) });

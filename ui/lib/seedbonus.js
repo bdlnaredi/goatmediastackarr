@@ -1,51 +1,129 @@
 // Seeding for bonus points. Private trackers pay bonus points for what you keep seeding, each in its own way:
 //   each:    the same for every torrent seeding, up to a number of torrents (IPTorrents: 0.2 an hour each, up to 15).
-//   avistaz: the AvistaZ formula: by how many torrents are seeding (up to 2 an hour at 100 torrents), plus extra for
-//            old torrents that few others seed, and for big and huge ones.
-// Per tracker, at least as many torrents as earn the full count bonus keep seeding, even after they met their seeding
-// goal: first the ones still short of it, then the ones that earn the most extra, then the smallest (same points, least
-// space). Torrents few others are seeding keep seeding too (the trackers ask not to leave them).
+//   avistaz: the AvistaZ network's formula: by how many torrents are seeding (up to 2 an hour at 100 torrents), plus
+//            extra for old torrents that few others seed, and for big and huge ones.
+//   unit3d:  UNIT3D sites (Blutopia, Aither, LST…): each torrent earns by its age, size, how long you have seeded it and
+//            whether you are its last seeder. No limit: every torrent earns.
+//   gazelle: Gazelle sites (Orpheus' open code; PTP, BTN and others use their own versions): each torrent earns by its
+//            size, how long you have seeded it and how few others seed it. No limit either.
+//   none:    seeding earns no bonus (or it is not known how).
+// Per tracker, at least the set number of torrents keep seeding, even after they met their seeding goal: first the
+// ones still short of it, then the ones that earn the most, then the smallest. Torrents few others seed keep seeding too.
 
-const GB = 1024 ** 3, DAY = 86400e3;
+const GB = 1024 ** 3, DAY = 86400e3, MONTH = 30 * DAY;
+const age = (x, now) => x.added > 0 ? now - x.added : 0;
 
 const MODELS = {
   each: {
-    name: 'The same for each torrent',
+    name: 'The same for each torrent, up to a number',
+    capped: true,
     full: r => Math.max(0, r.bonus || 0),
     base: (n, r) => Math.min(n, r.bonus || 0) * (r.pts || 0),
     extra: () => 0,
     cap: () => Infinity,
   },
   avistaz: {
-    name: 'AvistaZ formula',
+    name: 'AvistaZ network formula',
+    capped: true,
     // [torrents < 10] = max(0.1, 0.05 × torrents); [torrents ≥ 10] = min(2, 1 + 0.01 × torrents): full at 100.
     full: r => r.bonus > 0 ? r.bonus : 100,
     base: n => n <= 0 ? 0 : n < 10 ? Math.max(0.1, 0.05 * n) : Math.min(2, 1 + 0.01 * n),
     // Old (over 6 months, 2 or fewer seeds, at least 1 leech): 1 an hour. Over 10 GB: 0.1. Over 99 GB: 0.5 more.
     // How old the torrent is on the site is not known here; when it was added to the download app is used (it is at
     // least that old).
-    extra: (x, now) => (x.added > 0 && now - x.added > 182 * DAY && x.seeds != null && x.seeds <= 2 && (x.leeches || 0) >= 1 ? 1 : 0)
+    extra: (x, now) => (age(x, now) > 182 * DAY && x.seeds != null && x.seeds <= 2 && (x.leeches || 0) >= 1 ? 1 : 0)
       + ((x.size || 0) > 10 * GB ? 0.1 : 0) + ((x.size || 0) > 99 * GB ? 0.5 : 0),
+    beyond: (x, now) => age(x, now) > 182 * DAY && x.seeds != null && x.seeds <= 2 && (x.leeches || 0) >= 1,
     cap: () => 99,
   },
+  unit3d: {
+    name: 'UNIT3D (by age, size and seeding time)',
+    capped: false,
+    full: r => Math.max(0, r.bonus || 0),
+    base: () => 0,
+    // UNIT3D's own defaults (sites can change them), points an hour: last seeder 2; older than 12 months 1.5, than
+    // 6 months 1; 100 GiB and up 0.75, 25 GiB 0.5, 1 GiB 0.25; seeded a year 2, 6 months 1, 3 months 0.75, 2 months
+    // 0.5, a month 0.25.
+    extra: (x, now) => {
+      const a = age(x, now), sz = x.size || 0, st = (x.seedSecs || 0) * 1000;
+      return (x.seeds === 1 && SEEDING_STATE.test(x.state || '') ? 2 : 0)
+        + (a >= 12 * MONTH ? 1.5 : a >= 6 * MONTH ? 1 : 0)
+        + (sz >= 100 * GB ? 0.75 : sz >= 25 * GB ? 0.5 : sz >= GB ? 0.25 : 0)
+        + (st >= 12 * MONTH ? 2 : st >= 6 * MONTH ? 1 : st >= 3 * MONTH ? 0.75 : st >= 2 * MONTH ? 0.5 : st >= MONTH ? 0.25 : 0);
+    },
+    cap: () => Infinity,
+  },
+  gazelle: {
+    name: 'Gazelle (by size, seeding time and seeders)',
+    capped: false,
+    full: r => Math.max(0, r.bonus || 0),
+    base: () => 0,
+    // GiB × (0.0433 + 0.07 × ln(1 + days seeded)) / seeders^0.35, an hour.
+    extra: x => (x.size || 0) / GB * (0.0433 + 0.07 * Math.log(1 + (x.seedSecs || 0) / 86400)) / Math.pow(Math.max(x.seeds || 1, 1), 0.35),
+    cap: () => Infinity,
+  },
+  none: { name: 'No bonus for seeding', capped: false, full: () => 0, base: () => 0, extra: () => 0, cap: () => Infinity },
 };
 
-// Trackers whose rules are known, to fill in with one tap (Settings → Download rules → Seeding goals).
+// Trackers' rules, to fill in with one tap (Settings → Download rules → Seeding goals). `match`: the sites (and Prowlarr
+// names) that are this tracker. `from`: where the rules come from — 'you' (the rules you sent), 'network' (the same
+// network's rules), 'software' (the site software's own defaults: the site may have changed them), 'reported' (from
+// other people's write-ups). Anything but 'you' says to check the tracker's own rules page.
+const AVZ = { ratio: 0.5, days: 0, how: 'either', model: 'avistaz', bonus: 100, pts: 0, minSeeds: 2, activeDays: 90 };
+const U3D = { ratio: 0, days: 7, how: 'either', model: 'unit3d', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0 };
 const PRESETS = [
-  { name: 'IPTorrents', tracker: 'iptorrents.com', ratio: 1, days: 14, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 0,
+  { name: 'IPTorrents', tracker: 'iptorrents.com', match: ['iptorrents', 'stackoverflow.tech', 'ipt'], ratio: 1, days: 14, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 0, from: 'you',
     note: 'Seed to 1:1 or 336 hours (2 weeks). Bonus: 0.2 points an hour for each torrent seeded in full, up to 15 torrents (72 a day).' },
-  { name: 'AvistaZ', tracker: 'avistaz.to', ratio: 0.5, days: 0, how: 'either', model: 'avistaz', bonus: 100, pts: 0, minSeeds: 2, activeDays: 90,
+  { name: 'AvistaZ', tracker: 'avistaz.to', match: ['avistaz'], ...AVZ, from: 'you',
     note: 'Ratio 0.5 for each torrent; do not stop while few others seed it. Bonus by number of torrents seeding (full at 100), plus old, big and huge torrents. Download at least one torrent every 90 days.' },
+  { name: 'PrivateHD', tracker: 'privatehd.to', match: ['privatehd'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },
+  { name: 'CinemaZ', tracker: 'cinemaz.to', match: ['cinemaz'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },
+  { name: 'ExoticaZ', tracker: 'exoticaz.to', match: ['exoticaz'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },
+  { name: 'AnimeZ', tracker: 'animez.to', match: ['animez', 'animetorrents'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },
+  { name: 'FileList', tracker: 'filelist.io', match: ['filelist', 'flro.org', 'thefl.org'], ratio: 1, days: 2, how: 'either', model: 'none', bonus: 0, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to ratio 1 or 48 hours. How seeding earns bonus is not known here.' },
+  { name: 'TorrentLeech', tracker: 'torrentleech.org', match: ['torrentleech', 'tleechreload', 'tlgetin'], ratio: 1, days: 10, how: 'either', model: 'none', bonus: 0, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to 1:1 or 10 days for new members (8, 7, 6 and 4 days for higher classes; none for VIP). How seeding earns bonus is not known here.' },
+  { name: 'BeyondHD', tracker: 'beyond-hd.me', match: ['beyond-hd', 'beyondhd', 'bhd'], ratio: 1, days: 5, how: 'both', model: 'unit3d', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to 1:1 and 5 days (to be safe). Runs on UNIT3D; its bonus may differ from UNIT3D\'s defaults.' },
+  { name: 'Blutopia', tracker: 'blutopia.cc', match: ['blutopia', 'blu'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
+  { name: 'Aither', tracker: 'aither.cc', match: ['aither'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
+  { name: 'LST', tracker: 'lst.gg', match: ['lst.gg', 'lst'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
+  { name: 'OnlyEncodes', tracker: 'onlyencodes.cc', match: ['onlyencodes'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
+  { name: 'Fearnopeer', tracker: 'fearnopeer.com', match: ['fearnopeer'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
+  { name: 'DesiTorrents', tracker: 'torrent.desi', match: ['desitorrents', 'torrent.desi'], ...U3D, from: 'software', note: 'UNIT3D site: its defaults are 7 days seeding, and bonus by age, size and seeding time.' },
+  { name: 'PassThePopcorn', tracker: 'passthepopcorn.me', match: ['passthepopcorn', 'ptp'], ratio: 1, days: 3, how: 'either', model: 'gazelle', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to 1:1 or 72 hours. Bonus grows with size, seeding time and fewer seeders (its own formula; Gazelle\'s is used here).' },
+  { name: 'BroadcasTheNet', tracker: 'broadcasthe.net', match: ['broadcasthe', 'btn'], ratio: 1, days: 5, how: 'either', model: 'gazelle', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to 1:1, or 24 hours for an episode and 120 hours for a season pack (120 hours used here, to be safe). Bonus by size, seeding time and seeders.' },
+  { name: 'MoreThanTV', tracker: 'morethantv.me', match: ['morethantv', 'mtv'], ratio: 1, days: 3, how: 'either', model: 'gazelle', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'reported',
+    note: 'Seed to 1:1 or 72 hours. Bonus by size, seeding time and seeders.' },
 ];
-const SEEDING_STATE = /^(uploading|stalledUP|queuedUP|forcedUP|checkingUP)$/;
+// Any other UNIT3D or Gazelle site: the site software's defaults.
+const ENGINES = [
+  { re: /unit3d/i, name: 'UNIT3D site', ...U3D, from: 'software', note: 'UNIT3D\'s defaults: 7 days seeding, bonus by age, size and seeding time.' },
+  { re: /gazelle/i, name: 'Gazelle site', ratio: 1, days: 3, how: 'either', model: 'gazelle', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'software', note: 'Gazelle site: 1:1 or 72 hours is usual; bonus by size, seeding time and seeders.' },
+];
 
+// The preset for a Prowlarr indexer (its name, sites and kind) or a tracker address.
+function presetFor({ name = '', sites = [], kind = '' }) {
+  const words = [String(name).toLowerCase(), ...sites.map(s => String(s).toLowerCase())];
+  const hit = PRESETS.find(p => p.match.some(m => words.some(w => m.includes('.') ? w.includes(m) : (w === m || w.split(/[^a-z0-9-]+/).includes(m) || w.startsWith(m + '.')))));
+  if (hit) return hit;
+  const e = ENGINES.find(x => x.re.test(kind)); if (e) return { ...e, tracker: sites[0] || '', match: [] };
+  return null;
+}
+
+const SEEDING_STATE = /^(uploading|stalledUP|queuedUP|forcedUP|checkingUP)$/;
 const modelOf = r => MODELS[r && r.model] || MODELS.each;
 // Others seeding it: the swarm's seeders, without us when we are one.
 const others = x => x.seeds == null ? null : Math.max(0, x.seeds - (SEEDING_STATE.test(x.state || '') ? 1 : 0));
+// What one torrent earns an hour on that tracker (the count part shared out, for the capped kinds).
+const worth = (x, r, now = Date.now()) => modelOf(r).extra(x, now);
 
-// rows: finished torrents { host, size, state, met, importing, added (ms), seeds, leeches }; ruleOf(host) → the rule.
-// Marks the ones kept for bonus or for few seeders (met = false, bonus/rare = true, keepFor) and returns a summary per
-// tracker that has a bonus.
+// rows: finished torrents { host, size, state, met, importing, added (ms), seeds, leeches, seedSecs }; ruleOf(host) →
+// the rule. Marks the ones kept for bonus or for few seeders (met = false, bonus/rare = true, keepFor) and returns a
+// summary per tracker that has a bonus.
 function pick(rows, ruleOf, now = Date.now()) {
   const out = [];
   for (const host of [...new Set(rows.map(x => x.host).filter(Boolean))]) {
@@ -53,23 +131,24 @@ function pick(rows, ruleOf, now = Date.now()) {
     const mine = rows.filter(x => x.host === host), M = modelOf(r);
     // Few others seeding it: kept, whatever the bonus.
     if (r.minSeeds > 0) for (const x of mine) { const o = others(x); if (x.met && !x.importing && o != null && o < r.minSeeds) { x.met = false; x.rare = true; x.keepFor = `only ${o} other seeder${o === 1 ? '' : 's'}`; } }
-    const hasBonus = r.model === 'avistaz' || r.bonus > 0;
-    if (!hasBonus) continue;
-    const full = M.full(r), extra = x => M.extra(x, now);
+    const full = M.full(r); if (!(full > 0) || r.model === 'none') continue;
+    const extra = x => M.extra(x, now);
     let slots = Math.max(0, full - mine.filter(x => !x.met).length);
     const can = mine.filter(x => x.met && !x.importing).sort((a, b) => (extra(b) - extra(a)) || ((a.size || 0) - (b.size || 0)) || (SEEDING_STATE.test(b.state) - SEEDING_STATE.test(a.state)));
     for (const x of can) {
-      // A torrent that earns 1 an hour by itself (old and rare) is worth keeping even past the count.
-      if (!slots && extra(x) < 1) break;
+      // AvistaZ: a torrent that earns 1 an hour by itself (old and rare) is worth keeping even past the count.
+      const past = !slots && M.beyond && M.beyond(x, now);
+      if (!slots && !past) continue;
       if (slots) slots--;
-      x.met = false; x.bonus = true; x.keepFor = `earning bonus points${extra(x) ? ` (+${Math.round(extra(x) * 100) / 100} an hour)` : ''}`;
+      const e = Math.round(extra(x) * 100) / 100;
+      x.met = false; x.bonus = true; x.keepFor = `earning bonus points${e ? ` (${M.capped ? '+' : ''}${e} an hour)` : ''}`;
     }
     const kept = mine.filter(x => !x.met), n = kept.length;
     const perHour = Math.min(M.cap(r), M.base(n, r) + kept.reduce((a, x) => a + extra(x), 0));
-    out.push({ host, model: r.model || 'each', keep: full, seeding: Math.min(n, full), short: Math.max(0, full - n), perHour: Math.round(perHour * 100) / 100, perDay: Math.round(perHour * 24 * 10) / 10,
-      fullPerHour: Math.round(M.base(full, r) * 100) / 100 });
+    out.push({ host, model: r.model || 'each', capped: !!M.capped, keep: full, seeding: Math.min(n, full), short: Math.max(0, full - n),
+      perHour: Math.round(perHour * 100) / 100, perDay: Math.round(perHour * 24 * 10) / 10, fullPerHour: Math.round(M.base(full, r) * 100) / 100 });
   }
   return out;
 }
 
-module.exports = { PRESETS, MODELS, SEEDING_STATE, pick, others, GB };
+module.exports = { PRESETS, ENGINES, MODELS, SEEDING_STATE, pick, others, worth, presetFor, GB };
