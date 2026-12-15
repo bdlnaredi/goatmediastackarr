@@ -47,7 +47,7 @@ COPY goat/py-fixes.sh /usr/local/bin/py-fixes
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
 ARG REFRESH=
-RUN chmod +x /usr/local/bin/fetch-release /usr/local/bin/py-fixes && apt-get update && \
+RUN chmod +x /usr/local/bin/fetch-release /usr/local/bin/py-fixes && (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && \
     apt-get install -y --no-install-recommends ca-certificates curl jq unzip git python3 python3-venv python3-dev build-essential libxml2-dev libxslt1-dev
 # Security fixes for the Python packages the apps bring along (goat/py-fixes.sh). Each app's stage below names REFRESH
 # too, so these are brought up to date once a month even when the app itself has no new release.
@@ -111,7 +111,7 @@ ARG RTORRENT_VERSION=latest
 ENV DEBIAN_FRONTEND=noninteractive
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq git build-essential autoconf autoconf-archive automake libtool pkg-config \
+RUN (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && apt-get install -y --no-install-recommends ca-certificates curl jq git build-essential autoconf autoconf-archive automake libtool pkg-config \
       libcurl4-openssl-dev libssl-dev zlib1g-dev libncurses-dev
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     set -e; tag="${RTORRENT_VERSION}"; \
@@ -137,7 +137,7 @@ ARG CROSSSEED_VERSION=6
 ARG REFRESH=
 # Ubuntu's and Debian's download servers are sometimes slow or briefly out of step: apt tries again instead of failing the build.
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && \
+RUN (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && \
     mkdir -p /opt/cross-seed && cd /opt/cross-seed && npm init -y >/dev/null && \
     npm install --omit=dev --no-audit --no-fund "cross-seed@${CROSSSEED_VERSION}" && \
     node -e "console.log('cross-seed', require('/opt/cross-seed/node_modules/cross-seed/package.json').version)" && \
@@ -191,7 +191,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 COPY goat/fetch-release.sh /usr/local/bin/fetch-release
 COPY goat/dedupe.py /usr/local/bin/dedupe
 RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries && \
-    chmod +x /usr/local/bin/fetch-release && apt-get update && \
+    chmod +x /usr/local/bin/fetch-release && (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && \
     apt-get install -y --no-install-recommends ca-certificates curl jq xz-utils unzip python3 && mkdir -p /out/opt/goat/versions
 
 # s6-overlay (process supervisor that keeps every engine running and restarts the one that stops).
@@ -339,7 +339,7 @@ RUN printf 'Acquire::Retries "10";\nAcquire::http::Timeout "30";\nAcquire::https
 # System packages: networking/VPN tools, Python for Bazarr/SABnzbd/Tautulli, .NET runtime needs, unpackers for SABnzbd.
 # REFRESH (the month) makes this layer again once a month, for Ubuntu's security fixes.
 ARG REFRESH=
-RUN apt-get update && \
+RUN (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && \
     # Ubuntu's security fixes released since its base image was made (the C library among them).
     apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
@@ -352,11 +352,11 @@ RUN apt-get update && \
     find /usr/share/doc -type f ! -name copyright -delete && rm -rf /var/lib/apt/lists/* /var/cache/apt /usr/share/man/*
 # Jellyfin (from its own package repository) and its ffmpeg, made again when Jellyfin has a new release.
 ARG JELLYFIN_VERSION=latest
-RUN echo "Jellyfin ${JELLYFIN_VERSION}" && apt-get update && apt-get install -y --no-install-recommends gnupg && \
+RUN echo "Jellyfin ${JELLYFIN_VERSION}" && (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && apt-get install -y --no-install-recommends gnupg && \
     install -d /etc/apt/keyrings && \
     curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg && \
     echo "deb [signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list && \
-    apt-get update && \
+    (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update failed (mirror busy?), trying again"; sleep 20; done; exit 1) && \
     apt-get install -y --no-install-recommends jellyfin-server jellyfin-web && \
     # Newer Jellyfin no longer pulls in its ffmpeg automatically, and refuses to start without one: install the newest.
     ff=$(apt-cache search --names-only '^jellyfin-ffmpeg[0-9]*$' | awk '{print $1}' | sort -V | tail -n1) && \
