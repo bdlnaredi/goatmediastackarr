@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.4 — 2026-12-15
+
 ## v1.0.44.3 — 2026-12-15
 
 - **Seeding for bonus points** (Settings → Download rules → Seeding goals). Trackers like IPTorrents pay bonus points for each torrent seeding, whatever its size, up to a number of torrents (IPTorrents: 0.2 points an hour each, up to 15). Give a tracker that number and exactly that many keep seeding: first the ones still short of their seeding goal, then the smallest finished ones (same points, least space). Stopped ones start again when places free up; the rest go once they have met their goal. The page shows how many places are filled and about how many points a day that makes. **Fill in IPTorrents** sets its rules in one tap (1:1 or 336 hours, 15 torrents, 0.2 points an hour).
