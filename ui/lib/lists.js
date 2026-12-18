@@ -148,6 +148,16 @@ function create(o) {
     const [url, opt] = tmdbAuth(`/${kind === 'tv' ? 'tv' : 'movie'}/${posInt(id)}`, { append_to_response: 'credits,videos,recommendations' });
     return get(url, opt, 'TMDB');
   }
+  // Where a title streams, by country: { IN: { link, flatrate: [{ provider_id, provider_name, logo_path }], … }, … }.
+  async function providers(kind, id) {
+    const [url, opt] = tmdbAuth(`/${kind === 'tv' ? 'tv' : 'movie'}/${posInt(id)}/watch/providers`);
+    return ((await get(url, opt, 'TMDB')) || {}).results || {};
+  }
+  // Every streaming service in a country (for picking the ones the house pays for).
+  async function providerList(kind, region) {
+    const [url, opt] = tmdbAuth(`/watch/providers/${kind === 'tv' ? 'tv' : 'movie'}`, { watch_region: String(region || 'IN').slice(0, 2) });
+    return ((await get(url, opt, 'TMDB')) || {}).results || [];
+  }
   // A title by its IMDb number (tt…): which TMDB movie or show it is.
   async function findImdb(imdb) {
     const [url, opt] = tmdbAuth(`/find/${encodeURIComponent(imdb)}`, { external_source: 'imdb_id' });
@@ -178,7 +188,7 @@ function create(o) {
     return get(url, opt, 'TMDB');
   }
 
-  return { list, warm, enabled, details, findImdb, person, collection, recommendations, byMaker, LISTS, NAMES };
+  return { list, warm, enabled, details, providers, providerList, findImdb, person, collection, recommendations, byMaker, LISTS, NAMES };
 }
 
 module.exports = { create, LISTS, NAMES };

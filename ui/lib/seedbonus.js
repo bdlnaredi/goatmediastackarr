@@ -83,12 +83,12 @@ const MODELS = {
 // names) that are this tracker. `from`: where the rules come from — 'you' (the rules you sent), 'network' (the same
 // network's rules), 'software' (the site software's own defaults: the site may have changed them), 'reported' (from
 // other people's write-ups). Anything but 'you' says to check the tracker's own rules page.
-const AVZ = { ratio: 0.5, days: 0, how: 'either', model: 'avistaz', bonus: 100, pts: 0, minSeeds: 2, activeDays: 90 };
+const AVZ = { ratio: 0.5, days: 0, how: 'either', model: 'avistaz', bonus: 100, pts: 0, minSeeds: 2, activeDays: 90, loginDays: 60 };
 const U3D = { ratio: 0, days: 7, how: 'either', model: 'unit3d', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0 };
 const PRESETS = [
   { name: 'IPTorrents', tracker: 'iptorrents.com', match: ['iptorrents', 'stackoverflow.tech', 'ipt'], ratio: 1, days: 14, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 0, from: 'you',
     note: 'Seed to 1:1 or 336 hours (2 weeks). Bonus: 0.2 points an hour for each torrent seeded in full, up to 15 torrents (72 a day).' },
-  { name: 'TorrentDay', tracker: 'torrentday.com', match: ['torrentday', 'td.al', 'tday.love', 'torrentday.it'], ratio: 1, days: 3.5, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 89, from: 'you',
+  { name: 'TorrentDay', tracker: 'torrentday.com', match: ['torrentday', 'td.al', 'tday.love', 'torrentday.it'], ratio: 1, days: 3.5, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 89, loginDays: 89, from: 'you',
     note: 'Seed to 1:1 or 72 hours (half a day more is used, as the site\'s own count is what counts). Bonus: 0.2 points an hour for each torrent seeding, up to 15 torrents (72 a day), and 1 more an hour while uploading to someone. Use the account at least every 89 days.' },
   { name: 'SceneTime', tracker: 'scenetime.com', match: ['scenetime'], ratio: 0, days: 3.5, how: 'either', model: 'each', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'you',
     note: 'Seed every torrent at least 72 hours, whatever the ratio (half a day more is used, to be safe). Bonus: every torrent seeding in full earns the same each hour, with no limit, so more torrents earn more; the 25 smallest keep seeding (raise it for more points). How many points each earns is not published.' },

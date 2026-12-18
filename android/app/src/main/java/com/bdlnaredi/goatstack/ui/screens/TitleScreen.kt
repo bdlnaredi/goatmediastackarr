@@ -149,6 +149,7 @@ private fun TitleBody(t: TitleInfo, requested: Boolean, onAsk: (TitleInfo) -> Un
                     state?.let { (text, good) -> Badge(text, if (good) g.good else g.warn) }
                     t.genres.take(4).forEach { Badge(it, g.muted) }
                 }
+                StreamingRow(t.type, t.id)
                 if (t.tagline.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(t.tagline, style = MaterialTheme.typography.titleSmall, fontStyle = FontStyle.Italic, color = g.primary) }
                 Spacer(Modifier.height(12.dp))
                 Text(t.overview.ifBlank { "No story written for this one yet." }, style = MaterialTheme.typography.bodyMedium, color = g.text.copy(alpha = 0.85f))

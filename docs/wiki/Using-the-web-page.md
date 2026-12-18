@@ -20,6 +20,9 @@ What's playing and who is watching, speeds, the server's health and what needs y
 - **Add** searches Sonarr and Radarr at once: every result says *Show* or *Movie*, and **All / Shows / Movies** narrows them. The list beside the box searches only shows, only movies or one app.
 - **Discover**: trending, popular and upcoming from TMDB, Trakt and TheTVDB.
 - **Ratio keeper** (Settings → Download rules): each private tracker's ratio, with advice (download freely, prefer freeleech, freeleech only), tracker search results marked good or to avoid for your ratio, and (if you choose) Prowlarr set per tracker: freeleech only when a ratio is close to its minimum, and a higher priority for healthy trackers.
+- **Freeleech hunter**, **tracker log-in reminders** and **electricity** (Settings → Download rules): what is wanted is looked for during a tracker's freeleech, reminders before a tracker turns off an unused account, and what the server costs a month.
+- **Where to watch**: title pages show the streaming services a title is on; tick the ones you pay for and it asks before downloading one of those.
+- **Daily screen time** (Users) for a profile, **WhatsApp alerts** (Alerts), and the **monthly report** (Account, and Home in the first week).
 - **Gaps in shows** (Wanted): episodes missing between ones you have, or seasons that stop early; search for them at once or every night.
 - **Leaving soon** (Settings → Download rules, off by default): space rules that remove what was watched long ago, with days of warning on Home and a **Keep it** button for everyone.
 - **Live TV** (Settings → Apps): add channel lists (M3U); they play in the Android app and are added to Jellyfin.

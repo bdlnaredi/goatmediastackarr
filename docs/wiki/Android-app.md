@@ -13,6 +13,7 @@ A native app (Kotlin and Jetpack Compose), with the same four styles and eight c
 - **Discover, Search and Library**, each title's page with cast and More like this, actors' filmographies, requests (whole show or chosen seasons).
 - **Downloads** with every client, speed limits, **RSS** (feed and category as two drop-down menus; tick several articles and download at once), **Upcoming** with a calendar, **Wanted** and **Choose a release**.
 - **Player**: seeking, audio and subtitle tracks, picture-in-picture, previous/next episode, carries on where you stopped; the original on Wi-Fi, a smaller stream on mobile data. **Skip intro** and **Next episode** buttons show while the intro or end credits play, when Plex, Jellyfin or Emby know where they are (Plex finds them itself; Jellyfin needs the Intro Skipper plugin). Under the quality button, choose to skip intros by themselves.
+- **Where to watch** on title pages (your own services marked, and a note in the request dialog), **screen time** left on Home, the **monthly report** in the menu, and log-in reminders, freeleech and electricity under Download rules.
 - **Movie night intro** (your profile): a trailer or two from YouTube before a movie, of what is coming to your library or what you have not seen. **Skip** any time.
 - **Live TV** (menu): the channels from the lists an admin added, by group, with search; they play in the app's player.
 - **Leaving soon** on Home with **Keep it**, **Gaps in shows** under Wanted, and how many requests you have left on Requests.

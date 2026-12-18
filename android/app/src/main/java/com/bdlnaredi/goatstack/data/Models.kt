@@ -46,6 +46,8 @@ data class User(
     val kids: KidsInfo? = null,
     /** Bedtime: nothing plays in these hours (bedNow: it is bedtime now). */
     val bedtime: Bedtime? = null, val bedNow: Boolean = false,
+    /** Daily screen time (minutes on school days and weekends), and today's use. */
+    val screen: ScreenTime? = null, val screenToday: ScreenToday? = null,
     /** The app's player: sound languages to start with (first the video has) and subtitles ("" = off). */
     val audioLangs: List<String> = emptyList(), val subLang: String = "",
 ) {

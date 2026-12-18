@@ -151,6 +151,14 @@ fun HomeScreen() {
             }
         }
         if (ctx.user.bedNow) item { BedtimeBanner() }
+        if (ctx.user.screenToday != null) item("screen") { ScreenTimeBanner() }
+        // The first week of a month: last month's report, for admins.
+        if (ctx.user.admin && java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_MONTH) <= 7) item("report") {
+            GoatCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), onClick = { ctx.go("report") }, padding = 14.dp) {
+                Text("LAST MONTH", style = MaterialTheme.typography.labelMedium, color = g.primary)
+                Text("Added, watched, space, trackers and electricity", style = MaterialTheme.typography.titleSmall, color = g.text)
+            }
+        }
         item("wake") { RememberWake() }
         item {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

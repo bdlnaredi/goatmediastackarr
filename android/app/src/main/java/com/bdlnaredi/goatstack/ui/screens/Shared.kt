@@ -127,6 +127,7 @@ fun RequestDialog(a: Ask, onDone: (String?) -> Unit) {
         title = { Text("Request ${a.title}", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                StreamingNote(a.mediaType, a.mediaId)
                 when {
                     seerr == null -> Text("Requests need Seerr, and it is not set up on this server yet.", color = g.muted)
                     !ctx.user.can("request") -> Text("Your profile cannot make requests. Ask an admin.", color = g.muted)

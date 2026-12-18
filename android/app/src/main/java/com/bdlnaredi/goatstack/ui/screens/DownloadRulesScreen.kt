@@ -64,6 +64,7 @@ fun DownloadRulesScreen() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { BackPage("Download rules", "Each one can be switched on or off") }
         item("ratio") { RatioKeeperPart() }
+        if (ctx.user.admin) { item("logins") { LoginsPart() }; item("freeleech") { FreeleechPart() }; item("energy") { EnergyPart() } }
         item {
             LoadView(pub, Modifier.padding(16.dp)) { p ->
                 Part("Stop public torrents when done", "A torrent from a public tracker stops as soon as it has finished downloading; private trackers keep seeding.") {
@@ -195,6 +196,77 @@ private fun RatioKeeperPart() {
                     Text("Ratio ${t.ratio?.let { "%.2f".format(it) } ?: "—"} (minimum ${t.min}) · ${Format.disk(t.buffer)} left · ${t.advice}", style = MaterialTheme.typography.labelSmall, color = g.muted)
                 }
             }
+        }
+    }
+}
+
+/** Tracker log-in reminders: when each is due, and "I logged in". Set up on the web page. */
+@Composable
+private fun LoginsPart() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val scope = rememberCoroutineScope()
+    val data = rememberLoad { ctx.api.get<com.bdlnaredi.goatstack.data.TrackerLogins>("/api/logins") }
+    val d = data.value ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.padding(16.dp)) {
+        Part("Tracker log-in reminders", "Some trackers turn off accounts nobody logs in to. You hear a week before and two days before; after logging in, tap I logged in. Add trackers on the web page (Settings, Download rules).") {
+            if (d.list.isEmpty()) Text("No reminders yet.", style = MaterialTheme.typography.bodySmall, color = g.muted)
+            d.list.forEach { x ->
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(x.name, style = MaterialTheme.typography.titleSmall, color = g.text)
+                        val left = x.left
+                        Text(if (left == null) "Every ${x.days} days" else if (left > 0) "$left days left (every ${x.days} days)" else "Log in now",
+                            style = MaterialTheme.typography.labelSmall, color = if (left != null && left <= 7) g.warn else g.muted)
+                    }
+                    TextButton({ runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(x.url))) } }) { Text("Open") }
+                    TextButton({ scope.launch { runCatching { ctx.api.send("POST", "/api/logins/done", buildJsonObject { put("site", x.site) }) }; data.reload() } }) { Text("I logged in") }
+                }
+            }
+        }
+    }
+}
+
+/** Freeleech hunter: on or off, and what each tracker looks like now. */
+@Composable
+private fun FreeleechPart() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val scope = rememberCoroutineScope()
+    val data = rememberLoad { ctx.api.get<com.bdlnaredi.goatstack.data.Freeleech>("/api/freeleech") }
+    val d = data.value ?: return
+    Column(Modifier.padding(16.dp)) {
+        Part("Freeleech hunter", "When a private tracker makes everything free to download for a while, what is still wanted is looked for there, and Sonarr and Radarr take the free releases they want.") {
+            if (!d.prowlarr) Text("Needs Prowlarr (Settings, Apps).", style = MaterialTheme.typography.bodySmall, color = g.warn)
+            Toggle("Hunt during freeleech", d.cfg.on) { on -> scope.launch { runCatching { ctx.api.send("PUT", "/api/freeleech", buildJsonObject { put("on", on) }) }; data.reload() } }
+            d.trackers.forEach { t ->
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.name, style = MaterialTheme.typography.titleSmall, color = g.text, modifier = Modifier.weight(1f))
+                    if (t.on) Badge("Freeleech now", g.good)
+                }
+                Text(if (t.n > 0) "${t.pct}% of the ${t.n} newest free" + (if (t.on && t.took > 0) " · ${t.took} taken" else "") else "Not checked yet", style = MaterialTheme.typography.labelSmall, color = g.muted)
+            }
+        }
+    }
+}
+
+/** Electricity: this month so far, and last month. Watts and price are set on the web page. */
+@Composable
+private fun EnergyPart() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val data = rememberLoad { ctx.api.get<com.bdlnaredi.goatstack.data.Energy>("/api/energy") }
+    val d = data.value ?: return
+    if (!d.cfg.on) return
+    val c = d.cfg.currency
+    Column(Modifier.padding(16.dp)) {
+        Part("Electricity", "An estimate of what the server costs: busy, idle and asleep time, with the watts and unit price set on the web page.") {
+            Text("This month so far: ${d.now.kwh} units, $c${d.now.cost} (about $c${d.now.monthCost} for the month)", style = MaterialTheme.typography.bodyMedium, color = g.text)
+            Text("${d.now.hours.busy} h busy, ${d.now.hours.idle} h idle, ${d.now.hours.sleep} h asleep" + (if (d.now.savedCost > 0) " · sleep hours saved $c${d.now.savedCost}" else ""), style = MaterialTheme.typography.labelSmall, color = g.muted)
+            d.last?.let { Text("Last month: ${it.kwh} units, $c${it.cost}", style = MaterialTheme.typography.labelSmall, color = g.muted) }
         }
     }
 }

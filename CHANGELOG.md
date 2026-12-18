@@ -4,6 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Freeleech hunter** (Settings → Download rules). When a private tracker makes everything free to download (it does not count against your ratio), GoatMediaStackarr notices it from the tracker's newest releases, checked every 30 minutes through Prowlarr. It then looks on that tracker for everything still wanted (missing episodes, one search per season, and missing movies) and hands the free releases to Sonarr and Radarr, which take the ones they want. You hear when an event starts, and how many were taken.
+- **Tracker log-in reminders** (Settings → Download rules). Trackers that turn off accounts nobody logs in to (TorrentDay after 89 days, the AvistaZ network after 60) get a reminder a week before and two days before, with an **Open** button for the site and **I logged in** to start the count again. Also in the app.
+- **Where to watch** (title pages, web and app). A movie or show page shows the streaming services it is on in your country. Tick the ones the house pays for (Settings → Download rules → Streaming services you pay for): those are marked, and requesting or adding a title already on one of them asks first.
+- **Daily screen time** (Users, or the profile page in the app). So many minutes a day on school days and on weekends for a profile. Time counts while something plays on Plex, Jellyfin or in the app's player; ten minutes before the end the person hears, and at the limit it stops with a message until the next day. The time left shows at the top of Home.
+- **WhatsApp alerts** (Settings → Alerts → Add a channel → WhatsApp). Any alert can go to WhatsApp, through CallMeBot (free, for your own number). Add one channel for each family member who wants them.
+- **Electricity** (Settings → Download rules). An estimate of what the server costs a month: each minute counts as busy or idle, and time asleep in the sleep hours as asleep, with the watts and the unit price you enter. It shows this month so far, the whole month, last month, and what the sleep hours saved.
+- **Monthly report**. On the 1st: what was added and watched (and by whom), requests, space used and freed, tracker ratios, bonus points, freeleech events and electricity. On Home in the first week (admins), under Account, in the app's menu, and sent to the alert channels that have **Monthly report** ticked.
+
 ## v1.0.44.5 — 2026-12-18
 
 - **Seeding goals for private and public trackers** (Settings → Download rules → Seeding goals). Private trackers keep their own rules (seeding goal, bonus, few seeders), with **Any other private tracker** for the rest. Public trackers get one rule for all of them: done **as soon as it finishes downloading**, or after a ratio or some days, and then removed or stopped, chosen on its own. Private or public comes from the torrent itself (what qBittorrent, ruTorrent and Deluge say) and from Prowlarr.

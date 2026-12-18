@@ -213,6 +213,10 @@ function create(opts = {}) {
     if (site === 'tmdb') {
       const kind = (parts[1] === 'tv' || parts[0] === 'tv') ? 'tv' : 'movie';
       const posterOf = id => { const x = pick(kind, 'trending').concat(pick(kind, 'popular'), pick(kind, 'anticipated')).find(y => 9000 + y.id === id); return x ? svg(x.title, x.hue, x.id) : null; };
+      // Where to watch: a few made-up services (the ids match what the demo's settings tick).
+      const SVCS = [{ provider_id: 8, provider_name: 'Netflix', display_priority: 1 }, { provider_id: 119, provider_name: 'Amazon Prime Video', display_priority: 2 }, { provider_id: 122, provider_name: 'JioHotstar', display_priority: 3 }, { provider_id: 237, provider_name: 'Sony Liv', display_priority: 4 }];
+      if (parts[0] === 'watch' && parts[1] === 'providers') return json(res, { results: SVCS });
+      if ((parts[0] === 'movie' || parts[0] === 'tv') && parts[2] === 'watch') { const id = +parts[1]; return json(res, { id, results: id % 3 === 2 ? {} : { IN: { link: 'https://www.themoviedb.org/', flatrate: SVCS.filter((_, i) => (id + i) % 2 === 0).slice(0, 2) } } }); }
       if (parts[0] === 'movie' || parts[0] === 'tv') { if (/^\d+$/.test(parts[1] || '')) return json(res, { id: +parts[1], poster_path: posterOf(+parts[1]) }); }
       const list = parts[0] === 'trending' ? 'trending' : parts[0] === 'discover' ? 'anticipated' : 'popular';
       return json(res, { results: pick(kind, list).map(x => ({ id: 9000 + x.id, [kind === 'tv' ? 'name' : 'title']: x.title, [kind === 'tv' ? 'first_air_date' : 'release_date']: x.year + '-06-01', overview: 'An invented story for the demo.', poster_path: svg(x.title, x.hue, x.id), vote_average: x.rating })) });

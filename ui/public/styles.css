@@ -556,3 +556,10 @@ button.sm{min-height:30px;padding:4px 10px;font-size:13px}
 .lvc{display:flex;flex-direction:column;gap:4px;width:150px;flex:none}.lvc img,.lvp{width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;background:var(--s2)}
 .lvp{display:grid;place-items:center;text-align:center;padding:8px;font-weight:600}.lvc b{font-size:14px;line-height:1.25}.lvc small{font-size:12px}.lvc button{margin-top:auto}
 .lvch{display:flex;flex-wrap:wrap;gap:6px}.lvch span{display:inline-flex;gap:6px;align-items:center;padding:4px 8px;border-radius:8px;background:var(--s2);font-size:13px}.lvch img{width:22px;height:22px;object-fit:contain}
+/* Streaming services: the picker in Settings, and the chips on title pages. */
+.strl{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 12px;margin-top:10px}
+.strp{display:flex;align-items:center;gap:8px;font-size:14px}
+.strp img{width:24px;height:24px;border-radius:6px;object-fit:cover}
+.strc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.strc img{width:28px;height:28px;border-radius:7px;object-fit:cover;vertical-align:middle}
+.strc .mine{outline:2px solid var(--ok,#3fb950);outline-offset:1px}

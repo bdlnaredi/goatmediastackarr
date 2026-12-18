@@ -368,6 +368,25 @@ class ScreensTest {
         assertTrue("calls the pretend server does not know: ${fake.misses}", fake.misses.isEmpty())
     }
 
+    /** Streaming services on a title page and in the request dialog; tracker log-ins, freeleech and electricity in Download rules; the monthly report. */
+    @Test fun houseFeatures2() {
+        connect()
+        show()
+        waitFor("Playing now")
+        tap("Discover"); waitFor("Quiet Orbit")
+        compose.onAllNodesWithText("Quiet Orbit").onFirst().performClick(); waitFor("Some signals")
+        waitFor("Streams on"); waitFor("Netflix (yours)"); shot("93-streams-on")
+        back()
+        openFromMore("Download rules"); waitFor("Download rules")
+        scrollTo("Tracker log-in reminders"); waitFor("TorrentDay"); waitFor("4 days left (every 89 days)"); shot("94-login-reminders")
+        tap("I logged in")
+        compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/logins/done") } }
+        scrollTo("Freeleech hunter"); waitFor("Freeleech now"); waitFor("98% of the 50 newest free · 6 taken"); shot("95-freeleech")
+        scrollTo("Electricity"); waitFor("This month so far: 13.2 units, ₹105.6 (about ₹190.1 for the month)")
+        back()
+        openFromMore("Monthly report"); waitFor("November 2026"); waitFor("Added: 4 movies, 31 episodes."); shot("96-monthly-report")
+    }
+
     @Test fun version4Pages() {
         connect()
         show()

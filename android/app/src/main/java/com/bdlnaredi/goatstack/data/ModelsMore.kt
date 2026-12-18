@@ -100,7 +100,7 @@ data class Unraid(
 
 // ---------- Profiles (users) ----------
 @Serializable
-data class Profile2(val id: String = "", val name: String = "", val role: String = "user", val email: String = "", val twofa: Boolean = false, val plex: PlexName? = null, val avatar: String = "", val dataLimit: Int = 0, val streamLimit: Double? = null, val bedtime: Bedtime? = null, val kids: KidsInfo? = null)
+data class Profile2(val id: String = "", val name: String = "", val role: String = "user", val email: String = "", val twofa: Boolean = false, val plex: PlexName? = null, val avatar: String = "", val dataLimit: Int = 0, val streamLimit: Double? = null, val bedtime: Bedtime? = null, val kids: KidsInfo? = null, val screen: ScreenTime? = null, val screenToday: ScreenToday? = null)
 
 // ---------- Surprise me, watch history, player languages, following people ----------
 @Serializable data class SurprisePick(val type: String = "movie", val id: Long = 0, val title: String = "", val year: Int = 0, val poster: String = "", val fanart: String = "",
@@ -240,3 +240,19 @@ data class RssSettings(val interval: Int = 30, val max: Int = 50, val on: Boolea
 @Serializable data class LiveChannel(val id: String = "", val name: String = "", val logo: String = "", val group: String = "", val lang: String = "", val url: String = "", val list: String = "")
 @Serializable data class LiveTv(val lists: List<LiveList> = emptyList(), val channels: List<LiveChannel> = emptyList())
 @Serializable data class WakeInfo(val mac: String = "", val on: Boolean = false)
+
+// ---------- Screen time, streaming services, tracker log-ins, freeleech, electricity, monthly report ----------
+@Serializable data class ScreenTime(val school: Int = 0, val weekend: Int = 0)
+@Serializable data class ScreenToday(val limit: Int = 0, val used: Int = 0, val left: Int? = null)
+@Serializable data class StreamSvc(val id: Long = 0, val name: String = "", val logo: String = "")
+@Serializable data class Streaming(val region: String = "", val link: String = "", val services: List<StreamSvc> = emptyList(), val mine: List<String> = emptyList(), val ask: Boolean = false)
+@Serializable data class TrackerLogin(val site: String = "", val name: String = "", val days: Int = 30, val url: String = "", val last: Long = 0, val left: Int? = null)
+@Serializable data class TrackerLogins(val list: List<TrackerLogin> = emptyList(), val suggest: List<TrackerLogin> = emptyList())
+@Serializable data class FlCfg(val on: Boolean = false, val minPct: Int = 90, val max: Int = 40)
+@Serializable data class FlTracker(val id: Long = 0, val name: String = "", val on: Boolean = false, val n: Int = 0, val pct: Int = 0, val took: Int = 0, val checked: Long = 0)
+@Serializable data class Freeleech(val cfg: FlCfg = FlCfg(), val prowlarr: Boolean = false, val trackers: List<FlTracker> = emptyList())
+@Serializable data class EnergyHours(val busy: Int = 0, val idle: Int = 0, val sleep: Int = 0)
+@Serializable data class EnergyEst(val hours: EnergyHours = EnergyHours(), val kwh: Double = 0.0, val cost: Double = 0.0, val savedCost: Double = 0.0, val currency: String = "₹", val monthCost: Double = 0.0)
+@Serializable data class EnergyCfg(val on: Boolean = false, val currency: String = "₹")
+@Serializable data class Energy(val cfg: EnergyCfg = EnergyCfg(), val now: EnergyEst = EnergyEst(), val last: EnergyEst? = null)
+@Serializable data class MonthReport(val key: String = "", val name: String = "", val partial: Boolean = false, val text: String = "", val months: List<String> = emptyList())

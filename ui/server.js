@@ -194,7 +194,7 @@ const APP_HASHES = APP_CERTS.map(x => Buffer.from(x.replace(/:/g, ''), 'hex').to
 const rpOf = req => String((TRUST && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim().replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
 const tfaRequired = u => !!u && (u.require2fa || tfaPolicy() === 'everyone' || (tfaPolicy() === 'admins' && u.role === 'admin')) && !(u.plex && u.role !== 'admin');
 const need2fa = u => tfaRequired(u) && !(u.totp && u.totp.on) && !(u.passkeys || []).length;
-const pubUser = u => ({ pin: !!u.pin, passkeys: (u.passkeys || []).length, email: u.email || '', weekly: !u.noWeekly, readyMail: !!u.readyMail, quiet: u.quiet || null, need2fa: need2fa(u), require2fa: !!u.require2fa, tfaRequired: tfaRequired(u), twofa: !!(u.totp && u.totp.on), id: u.id, name: u.name, role: u.role, access: u.access, perms: u.perms || null, notify: u.notify || '', dash: u.dash || null, reqLimit: u.reqLimit || null, autoApprove: !!u.autoApprove, plex: u.plex ? { name: u.plex.name } : null, hide: cleanHide(u.hide), restr: u.plexRules ? Object.fromEntries(['contentRating', 'contentRating!', 'label', 'label!'].filter(k => (u.plexRules[k] || []).length).map(k => [k, u.plexRules[k]])) : null, libs: u.plex ? { n: ((u.plexLibs || {}).mine || []).length, of: ((u.plexLibs || {}).all || []).length, limited: libLimited(u) } : null, plexName: u.plexName || '', lists: lists.enabled(), avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : '', dataLimit: u.dataLimit || 0, streamLimit: u.streamLimit == null ? null : u.streamLimit, kids: u.kids ? { age: u.kids.age } : null, bedtime: BED.clean(u.bedtime), bedNow: BED.isNow(u.bedtime), limits: limitsOf(u), guestUntil: u.guestUntil || 0, guestEnded: !!u.guestEnded, audioLangs: u.audioLangs || [], subLang: u.subLang || '', seenCount: Object.keys(u.seen || {}).length });
+const pubUser = u => ({ pin: !!u.pin, passkeys: (u.passkeys || []).length, email: u.email || '', weekly: !u.noWeekly, readyMail: !!u.readyMail, quiet: u.quiet || null, need2fa: need2fa(u), require2fa: !!u.require2fa, tfaRequired: tfaRequired(u), twofa: !!(u.totp && u.totp.on), id: u.id, name: u.name, role: u.role, access: u.access, perms: u.perms || null, notify: u.notify || '', dash: u.dash || null, reqLimit: u.reqLimit || null, autoApprove: !!u.autoApprove, plex: u.plex ? { name: u.plex.name } : null, hide: cleanHide(u.hide), restr: u.plexRules ? Object.fromEntries(['contentRating', 'contentRating!', 'label', 'label!'].filter(k => (u.plexRules[k] || []).length).map(k => [k, u.plexRules[k]])) : null, libs: u.plex ? { n: ((u.plexLibs || {}).mine || []).length, of: ((u.plexLibs || {}).all || []).length, limited: libLimited(u) } : null, plexName: u.plexName || '', lists: lists.enabled(), avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : '', dataLimit: u.dataLimit || 0, streamLimit: u.streamLimit == null ? null : u.streamLimit, kids: u.kids ? { age: u.kids.age } : null, bedtime: BED.clean(u.bedtime), bedNow: BED.isNow(u.bedtime), screen: ST.clean(u.screen), screenToday: u.screen && u.role !== 'admin' ? screenOf(u) : null, limits: limitsOf(u), guestUntil: u.guestUntil || 0, guestEnded: !!u.guestEnded, audioLangs: u.audioLangs || [], subLang: u.subLang || '', seenCount: Object.keys(u.seen || {}).length });
 // What the folders the apps report mean, in words (these are the container's own folders).
 const DISK_NAMES = { '/media': 'Media library', '/data': 'Media library', '/downloads': 'Downloads', '/config': 'App data', '/': 'Container (Docker image)' };
 const DISK_ORDER = ['Media library', 'Downloads', '', 'App data', 'Container (Docker image)'];
@@ -696,7 +696,7 @@ const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil',
   mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
   pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
 const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power'), ST = require('./lib/screentime'), FL = require('./lib/freeleech'), ENERGY = require('./lib/energy');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -2940,6 +2940,11 @@ async function streamTick() {
         const bytes = Math.round(x.kbps * 125 * Math.min(now - last, MON_MS * 3) / 1000);
         e.b += bytes; if (x.where === 'wan') e.w += bytes; changed = true;
       }
+      // Screen time: counted while it plays; at the day's limit it stops, like bedtime.
+      if (u && playing && last && u.screen && u.role !== 'admin') { screenAdd(u.id, Math.min(now - last, MON_MS * 3)); screenWarn(u); changed = true;
+        if (screenOver(u) && !(streamStopped[k] && now - streamStopped[k] < 60000)) { streamStopped[k] = now;
+          try { await stopStream(s, x, screenMsg(u), 'Screen time'); audit('GoatMediaStackarr', 'Stopped a stream', `${u.name}: screen time used up (${s.name})`); } catch {}
+          continue; } }
       // Bedtime: this profile's streams stop (once a minute at most), with a message on the screen where the media server can show one.
       if (u && playing && u.role !== 'admin' && BED.isNow(u.bedtime) && !(streamStopped[k] && now - streamStopped[k] < 60000)) {
         streamStopped[k] = now;
@@ -3773,6 +3778,208 @@ async function powerTick() {
   await sshRun(POWER.command(wakeAt), 20000).catch(e => { db.settings.power.error = e.message; save(); });
 }
 
+// ---------- Daily screen time (lib/screentime.js): minutes a day per profile, counted while something plays.
+const screenUse = () => db.screenUse || (db.screenUse = {});
+function screenAdd(uidv, ms) {
+  if (!uidv || !(ms > 0)) return;
+  const k = ST.dayKey(), d = screenUse()[k] || (screenUse()[k] = {}); d[uidv] = (d[uidv] || 0) + ms;
+  for (const old of Object.keys(screenUse())) if (old < ST.dayKey(new Date(Date.now() - 14 * DAY))) delete screenUse()[old];
+}
+const screenOf = u => ST.today(u && u.screen, ((screenUse()[ST.dayKey()] || {})[u && u.id]) || 0);
+const screenOver = u => !!(u && u.role !== 'admin' && u.screen && screenOf(u).left === 0);
+const screenMsg = u => `Screen time is up for today (${ST.human(screenOf(u).limit)}). See you tomorrow!`;
+// Ten minutes before the end: the person hears, once a day.
+function screenWarn(u) {
+  const t = screenOf(u); if (t.left == null || t.left > 10 || t.left === 0) return;
+  const k = ST.dayKey(); if (u.screenWarned === k) return; u.screenWarned = k;
+  notifyUser(u, 'Screen time: 10 minutes left', `${t.left} minutes of today's ${ST.human(t.limit)} left.`, 'stream', 'profile').catch(() => {});
+}
+
+// ---------- Tracker log-in reminders: some trackers turn off accounts nobody logs in to (TorrentDay 89 days,
+// the AvistaZ network 60). The app cannot log in for you, so it reminds you a week before, and again two days before.
+const loginList = () => ((db.settings || {}).logins || []);
+const loginLeft = x => x.last ? Math.ceil((x.last + x.days * DAY - Date.now()) / DAY) : null;
+async function loginTick() {
+  const now = new Date(); if (now.getHours() < 9) return;
+  let changed = false;
+  for (const x of loginList()) {
+    const left = loginLeft(x); if (left == null || left > 7) continue;
+    const step = left <= 0 ? 'late' : left <= 2 ? 'soon' : 'week'; if (x.told === step + ':' + x.last) continue;
+    x.told = step + ':' + x.last; changed = true;
+    const t = left > 0 ? `Log in to ${x.name} within ${left} day${left === 1 ? '' : 's'}` : `Log in to ${x.name} now`;
+    const b = `${x.name} turns off accounts nobody logs in to for ${x.days} days. Open ${x.url || x.site}, log in, then press "I logged in" in GoatMediaStackarr (Settings, Download rules).`;
+    feed('@admins', 'warn', t, b, 'settings/dlrules'); notify('trackerLogin', t, b).catch(() => {});
+  }
+  if (changed) save();
+}
+
+// ---------- Freeleech hunter (lib/freeleech.js): a tracker's site-wide freeleech is noticed from its newest
+// releases; then what is still wanted is looked for on that tracker, and the free releases go to Sonarr and Radarr.
+const flCfg = () => ({ on: false, minPct: 90, max: 40, ...((db.settings || {}).flhunt || {}) });
+const flState = () => db.flState || (db.flState = {});
+let flBusy = false;
+const prowlarrOf = () => db.services.find(x => x.type === 'prowlarr' && x.managed) || db.services.find(x => x.type === 'prowlarr');
+async function flSearch(pr, id, query) {
+  const l = await ext(pr, `/api/v1/search?query=${encodeURIComponent(query)}&indexerIds=${id}&type=search&limit=100`);
+  return Array.isArray(l) ? l : [];
+}
+async function flHunt(pr, ix, st) {
+  const sonarr = db.services.find(x => x.type === 'sonarr'), radarr = db.services.find(x => x.type === 'radarr'), c = flCfg();
+  const eps = sonarr ? ((await ext(sonarr, '/api/v3/wanted/missing?pageSize=200&sortKey=airDateUtc&sortDirection=descending&includeSeries=true&monitored=true').catch(() => ({}))).records || []) : [];
+  const mv = radarr ? ((await ext(radarr, '/api/v3/movie').catch(() => [])) || []).filter(m => m.monitored && !m.hasFile && m.isAvailable !== false) : [];
+  const qs = FL.queries(eps, mv, c.max); let found = 0, sent = 0, took = 0;
+  for (const q of qs) {
+    const free = (await flSearch(pr, ix.id, q.query).catch(() => [])).filter(FL.isFree); if (!free.length) continue; found += free.length;
+    const arr = q.kind === 'tv' ? sonarr : radarr; if (!arr) continue;
+    for (const x of free.slice(0, 8)) {
+      try { const r = await ext(arr, '/api/v3/release/push', { method: 'POST', body: JSON.stringify(FL.push(x)) }); sent++;
+        if ([].concat(r || []).some(d => d && d.approved)) { took++; audit('GoatMediaStackarr', 'Freeleech: grabbed', `${x.title} (${ix.name})`); } } catch {}
+    }
+  }
+  Object.assign(st, { hunted: Date.now(), searched: qs.length, found, sent, took: (st.took || 0) + took });
+  return { searched: qs.length, found, took };
+}
+async function flTick(force) {
+  const c = flCfg(); if ((!c.on && !force) || flBusy) return;
+  if (!force && Date.now() - (flTick.at || 0) < 10 * 60e3) return; flTick.at = Date.now();
+  const pr = prowlarrOf(); if (!pr) return;
+  flBusy = true;
+  try {
+    const { list } = await rkIndexers(); const now = Date.now(), S = flState(), log = db.flLog || (db.flLog = []);
+    for (const ix of list.filter(x => x.raw && x.raw.protocol !== 'usenet' && x.raw.enable !== false)) {
+      const st = S[ix.id] || (S[ix.id] = { name: ix.name });
+      if (!force && now - (st.checked || 0) < 30 * 60e3) continue;
+      const sh = FL.share(await flSearch(pr, ix.id, '').catch(() => []));
+      Object.assign(st, { name: ix.name, checked: now, n: sh.n, pct: sh.pct });
+      const on = FL.isEvent(sh, c.minPct);
+      if (on && !st.on) {
+        Object.assign(st, { on: true, since: now, took: 0 });
+        log.unshift({ at: now, name: ix.name, what: 'started', pct: sh.pct }); if (log.length > 60) log.length = 60;
+        feed('@admins', 'info', `Freeleech on ${ix.name}`, `${sh.pct}% of its newest releases are free. Looking for what you still want there.`, 'settings/dlrules');
+        notify('freeleech', `Freeleech on ${ix.name}`, `${sh.pct}% of ${ix.name}'s newest releases are free to download. GoatMediaStackarr is looking there for everything still wanted.`).catch(() => {});
+      } else if (!on && st.on && sh.n >= 15) {
+        st.on = false; log.unshift({ at: now, name: ix.name, what: 'ended', took: st.took || 0 });
+      }
+      // During an event: a hunt at the start, and again every six hours.
+      if (st.on && (c.on || force) && now - (st.hunted || 0) > 6 * 3600e3) {
+        const h = await flHunt(pr, ix, st).catch(() => null);
+        if (h && h.took) feed('@admins', 'download', `Freeleech on ${ix.name}`, `${h.took} free release${h.took === 1 ? '' : 's'} taken by Sonarr and Radarr (from ${h.searched} searches).`, 'downloads');
+      }
+    }
+    save();
+  } finally { flBusy = false; }
+}
+
+// ---------- Streaming services (TMDB's "where to watch", by country): shown on title pages, and asked about before
+// downloading a title that is already on a service the house pays for.
+const strCfg = () => ({ region: 'IN', mine: [], ask: true, ...((db.settings || {}).streaming || {}) });
+const tmdbImg = p => p ? 'https://image.tmdb.org/t/p/w92' + p : '';
+const streamingOf = (type, id) => swr(`wp:${type}:${id}:${strCfg().region}`, 864e5, 7 * 864e5, async () => {
+  const region = strCfg().region, sk = db.services.find(x => x.type === 'seerr' && x.url && x.apiKey);
+  let p = null;
+  if (listKeys().tmdb) { const all = await lists.providers(type, id).catch(() => null); if (all) p = all[region] || {}; }
+  if (!p && sk) { const d = await arrGet(sk, `/api/v1/${type}/${id}`).catch(() => null);
+    const w = ((d || {}).watchProviders || []).find(x => x.iso_3166_1 === region);
+    p = w ? { link: w.link, flatrate: (w.flatrate || []).map(f => ({ provider_id: f.id, provider_name: f.name, logo_path: f.logoPath })) } : {}; }
+  return { region, link: (p || {}).link || '', services: ((p || {}).flatrate || []).map(f => ({ id: f.provider_id, name: f.provider_name, logo: tmdbImg(f.logo_path) })) };
+});
+const strProviderList = () => swr(`wpl:${strCfg().region}`, 7 * 864e5, 30 * 864e5, async () => {
+  const region = strCfg().region, sk = db.services.find(x => x.type === 'seerr' && x.url && x.apiKey), out = new Map();
+  for (const kind of ['movie', 'tv']) {
+    let l = [];
+    if (listKeys().tmdb) l = ((await lists.providerList(kind, region).catch(() => [])) || []).map(f => ({ id: f.provider_id, name: f.provider_name, logo: tmdbImg(f.logo_path), p: (f.display_priorities || {})[region] ?? f.display_priority ?? 99 }));
+    if (!l.length && sk) l = ((await arrGet(sk, `/api/v1/watchproviders/${kind === 'tv' ? 'tv' : 'movies'}?watchRegion=${region}`).catch(() => [])) || []).map(f => ({ id: f.id, name: f.name, logo: tmdbImg(f.logoPath), p: f.displayPriority ?? 99 }));
+    for (const f of l) if (!out.has(f.id)) out.set(f.id, f);
+  }
+  return [...out.values()].sort((a, b) => a.p - b.p || a.name.localeCompare(b.name)).slice(0, 60);
+});
+
+// ---------- Electricity (lib/energy.js): busy or idle each minute; time not running in the sleep hours is asleep.
+let energyAt = 0;
+async function energyTick() {
+  const c = ENERGY.clean((db.settings || {}).energy || {}); if (!c.on) { energyAt = 0; return; }
+  const now = Date.now(), store = db.energyUse || (db.energyUse = {});
+  const last = energyAt || (db.energyLast || 0); energyAt = now; db.energyLast = now;
+  if (last && now - last > 3 * 60000) ENERGY.add(store, powerCfg().on ? 'sleep' : 'off', now - last - 60000, new Date(last + 60000));
+  const busy = (await busyNow().catch(() => [])).length > 0;
+  ENERGY.add(store, busy ? 'busy' : 'idle', Math.min(now - (last || now - 60000), 3 * 60000) || 60000);
+  for (const k of Object.keys(store)) if (k < ENERGY.monthKey(new Date(now - 400 * DAY))) delete store[k];
+}
+
+// ---------- Monthly report: what was added and watched, space, trackers, bonus points and electricity, on the 1st.
+let seedBonusLast = [];
+const monthStart = (y, m) => new Date(y, m, 1).getTime();
+const freeTotal = () => Object.values(db.diskHist || {}).filter(e => e.pts.length).reduce((a, e) => ({ free: a.free + e.pts[e.pts.length - 1][1], total: a.total + e.total }), { free: 0, total: 0 });
+function monthSnap() {
+  const k = ENERGY.monthKey(), s = db.monthSnap || (db.monthSnap = {});
+  if (!s[k]) { const f = freeTotal(); if (f.total) { s[k] = f; for (const o of Object.keys(s)) if (o < ENERGY.monthKey(new Date(Date.now() - 400 * DAY))) delete s[o]; save(); } }
+}
+async function buildReport(y, m) {
+  const from = monthStart(y, m), to = monthStart(y, m + 1), key = ENERGY.monthKey(new Date(from)), inM = t => t >= from && t < to;
+  const name = new Date(from).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), partial = Date.now() < to;
+  const v = { key, name, partial, at: Date.now() };
+  // Added: from Sonarr's and Radarr's import history.
+  const added = { episodes: 0, movies: 0, shows: [], titles: [] };
+  for (const sv of db.services.filter(x => x.type === 'sonarr' || x.type === 'radarr')) {
+    const l = await ext(sv, `/api/v3/history/since?date=${new Date(from).toISOString()}&eventType=downloadFolderImported&include${sv.type === 'sonarr' ? 'Series' : 'Movie'}=true`).catch(() => []);
+    for (const h of (Array.isArray(l) ? l : []).filter(h => inM(Date.parse(h.date)))) {
+      if (sv.type === 'sonarr') { added.episodes++; const t = (h.series || {}).title; if (t && !added.shows.includes(t)) added.shows.push(t); }
+      else { added.movies++; const t = (h.movie || {}).title; if (t && !added.titles.includes(t)) added.titles.push(t); }
+    }
+  }
+  added.shows = added.shows.slice(0, 8); added.titles = added.titles.slice(0, 8); v.added = added;
+  // Watched: from Tautulli (most watched, and by whom).
+  const s = tautOf();
+  if (s) try {
+    const rows = [];
+    for (let start = 0; start < 20000; start += 1000) {
+      const d = await tautCmd(s, 'get_history', `&after=${new Date(from - DAY).toISOString().slice(0, 10)}&before=${new Date(to).toISOString().slice(0, 10)}&length=1000&start=${start}`);
+      const l = (d && d.data) || []; rows.push(...l); if (l.length < 1000) break;
+    }
+    const w = yearStats(rows.filter(x => inM((+x.date || +x.started || 0) * 1000)));
+    v.watch = { hours: Math.round(w.seconds / 3600), plays: w.plays, episodes: w.episodes, movies: w.movies, topShows: w.topShows.slice(0, 3).map(x => x.title), topMovies: w.topMovies.slice(0, 3).map(x => x.title),
+      people: (w.people || []).slice(0, 5).map(x => ({ name: x.title, hours: Math.round(x.seconds / 3600) })) };
+  } catch (e) { v.watchNote = e.message; }
+  else v.watchNote = 'Add Tautulli under Settings, Apps to see what was watched.';
+  const reqs = db.requests.filter(r => inM(r.at)); v.requests = { made: reqs.length, ready: reqs.filter(r => r.stage === 'available').length };
+  // Space: free at the start of the month and now (or at the end).
+  const snap = (db.monthSnap || {})[key], next = (db.monthSnap || {})[ENERGY.monthKey(new Date(to))], end = partial ? freeTotal() : next || null;
+  if (snap && end && end.total) v.space = { used: Math.max(0, snap.free - end.free), freed: Math.max(0, end.free - snap.free), free: end.free, total: end.total };
+  v.cleared = (db.seedLog || []).filter(x => inM(x.at) && !x.stopped).reduce((a, x) => a + (x.size || 0), 0);
+  v.trackers = (((db.settings || {}).ratio || {}).on ? rkRows() : []).filter(r => r.down > 0).map(r => ({ name: r.name, ratio: r.ratio, status: r.status }));
+  v.bonus = seedBonusLast.map(b => ({ host: b.host, perDay: b.perDay, seeding: b.seeding, keep: b.keep })).filter(b => b.perDay > 0);
+  v.freeleech = (db.flLog || []).filter(x => inM(x.at) && x.what === 'started').map(x => x.name);
+  const ec = (db.settings || {}).energy; if (ec && ec.on) v.energy = ENERGY.estimate((db.energyUse || {})[key], ec);
+  return v;
+}
+const gbT = n => n >= 1e12 ? (n / 1e12).toFixed(1) + ' TB' : Math.round(n / 1e9) + ' GB';
+function reportText(v) {
+  const L = [`${v.name}${v.partial ? ' (so far)' : ''}`];
+  L.push(`Added: ${v.added.movies} movie${v.added.movies === 1 ? '' : 's'}, ${v.added.episodes} episode${v.added.episodes === 1 ? '' : 's'}${v.added.shows.length ? ` (${v.added.shows.slice(0, 4).join(', ')})` : ''}.`);
+  if (v.watch) { L.push(`Watched: ${v.watch.hours} hours, ${v.watch.plays} plays.${v.watch.topShows.length ? ' Top shows: ' + v.watch.topShows.join(', ') + '.' : ''}${v.watch.topMovies.length ? ' Top movies: ' + v.watch.topMovies.join(', ') + '.' : ''}`);
+    if (v.watch.people.length) L.push('Who watched most: ' + v.watch.people.map(p => `${p.name} ${p.hours} h`).join(', ') + '.'); }
+  L.push(`Requests: ${v.requests.made} made, ${v.requests.ready} ready.`);
+  if (v.space) L.push(`Space: ${gbT(v.space.used)} used${v.space.freed ? `, ${gbT(v.space.freed)} freed` : ''}; ${gbT(v.space.free)} free now.`);
+  if (v.cleared) L.push(`Seeding goals cleared ${gbT(v.cleared)}.`);
+  if (v.trackers.length) L.push('Trackers: ' + v.trackers.map(t => `${t.name} ${t.ratio != null ? t.ratio.toFixed(2) : '?'}${t.status !== 'good' ? ' (' + t.status + ')' : ''}`).join(', ') + '.');
+  if (v.bonus.length) L.push('Bonus points: about ' + v.bonus.map(b => `${b.perDay} a day on ${b.host}`).join(', ') + '.');
+  if (v.freeleech.length) L.push('Freeleech events: ' + v.freeleech.join(', ') + '.');
+  if (v.energy) L.push(`Electricity: about ${v.energy.kwh} units, ${v.energy.currency}${v.energy.cost}${v.energy.savedCost ? ` (sleep hours saved ${v.energy.currency}${v.energy.savedCost})` : ''}.`);
+  return L.join('\n');
+}
+async function reportTick() {
+  monthSnap();
+  const now = new Date(); if (now.getDate() !== 1 || now.getHours() < 9) return;
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1), key = ENERGY.monthKey(prev), R = db.reports || (db.reports = {});
+  if (R[key]) return;
+  const v = await buildReport(prev.getFullYear(), prev.getMonth()); R[key] = v;
+  for (const k of Object.keys(R).sort().slice(0, -12)) delete R[k];
+  save();
+  const text = reportText(v);
+  feed('@admins', 'info', `${v.name} report`, text.split('\n').slice(1, 3).join(' '), 'report');
+  notify('monthly', `GoatMediaStackarr: ${v.name}`, text.split('\n').slice(1).join('\n')).catch(() => {});
+}
+
 // ---------- Ratio keeper (lib/ratiokeeper.js): every tracker's upload and download are counted, its standing worked
 // out, and (when chosen) Prowlarr is set per tracker: freeleech only while its ratio is close to the minimum, and a
 // lower priority the worse it stands. Torrents of a tracker that needs upload are not removed by the seeding goals.
@@ -3839,7 +4046,7 @@ async function seedCheck(dry) {
   const removed = [];
   // Ratio keeper: a tracker that needs upload keeps its torrents seeding, even past their goal.
   const rk = rkCfg(); if (rk.on && rk.keep) for (const x of rows) { const st = x.met && rkStatus(x.host); if (st && st.status !== 'good') { x.met = false; x.keepFor = st.name + ' needs upload (ratio ' + (st.ratio != null ? st.ratio.toFixed(2) : '?') + ')'; } }
-  const bonus = bonusPick(rows, cfg), active = activityCheck(rows, cfg);
+  const bonus = bonusPick(rows, cfg), active = activityCheck(rows, cfg); seedBonusLast = bonus;
   if (!dry && cfg.on) for (const x of rows.filter(r => (r.bonus || r.rare) && !SEEDING_STATE.test(r.state))) {
     const s = db.services.find(y => y.id === x.sid); if (!s) continue;
     try { await torrentsDo(s, 'resume', [x.hash]); audit('system', x.bonus ? 'Seeding again for bonus points' : 'Seeding again: few other seeders', `${x.name} (${x.host})`); } catch {}
@@ -3932,7 +4139,7 @@ async function monitor() {
     if (recyCfg().on && !recyRun && Date.now() - ((db.recyLast || {}).at || 0) > 86400e3) recySync('schedule');
     if (seedCfg().on && Date.now() - (mon.seedT || 0) >= SEED_MS) { mon.seedT = Date.now(); await safe(() => seedCheck(false)); }
     if (rkCfg().on && Date.now() - (mon.ratioT || 0) >= RK_MS) { mon.ratioT = Date.now(); await safe(() => ratioTick()); }
-    if (Date.now() - (mon.minuteT || 0) >= 60000) { mon.minuteT = Date.now(); await safe(() => guestTick()); await safe(() => gapsTick()); await safe(() => leavingTick()); await safe(() => powerTick()); }
+    if (Date.now() - (mon.minuteT || 0) >= 60000) { mon.minuteT = Date.now(); await safe(() => guestTick()); await safe(() => gapsTick()); await safe(() => leavingTick()); await safe(() => powerTick()); await safe(() => energyTick()); await safe(() => loginTick()); await safe(() => flTick()); await safe(() => reportTick()); }
     for (const s of db.services.filter(x => x.type === 'unraid')) await safe(async () => {
       const k = (await gql(s, '{ array { capacity { kilobytes { used total } } } }')).array.capacity.kilobytes, pct = +k.used / +k.total * 100, lim = a.diskPct || 90;
       if (pct >= lim && !mon.disk[s.id]) { mon.disk[s.id] = 1; feed('@admins', 'problem', 'Array almost full', pct.toFixed(0) + '% of the array is used', 'unraid'); await notify('disk', 'Array almost full', pct.toFixed(0) + '% of the array is used'); }
@@ -4502,7 +4709,10 @@ const goatServer = http.createServer(async (req, res) => {
     if (plm && (m === 'GET' || m === 'HEAD')) {
       const t = playTickets.get(plm[1]);
       if (!t || t.exp < Date.now() || plm[2].includes('..')) return send(res, 404, { error: 'This play link has run out. Start it again in the app.' });
-      t.last = Date.now();   // playing now (the server does not go to sleep)
+      const was = t.last; t.last = Date.now();   // playing now (the server does not go to sleep)
+      // Screen time: the app's player counts too (gaps of more than two minutes are pauses).
+      { const pu = userOf(t.uid); if (pu && pu.screen && pu.role !== 'admin') { if (was && t.last - was < 120000) { screenAdd(pu.id, t.last - was); screenWarn(pu); }
+        if (screenOver(pu)) return send(res, 403, { error: screenMsg(pu), screen: true }); } }
       const sv = db.services.find(x => x.id === t.sid); if (!sv) return send(res, 404, { error: 'Not found' });
       const x = await fetch(playUpstream(sv, t, plm[2], new URL(req.url, 'http://x').search.slice(1)), { headers: { Accept: '*/*', ...(req.headers.range ? { Range: req.headers.range } : {}) }, signal: AbortSignal.timeout(60000) }).catch(() => null);
       if (!x || (!x.ok && x.status !== 206)) return send(res, 502, { error: `${sv.name} could not play that (${x ? x.status : 'no answer'})` });
@@ -5335,6 +5545,7 @@ const goatServer = http.createServer(async (req, res) => {
       const b = await readBody(req), sv = db.services.find(x => x.id === b.sid && isMS(x) && allowed(x)), q = String(b.q || 'orig');
       if (!sv || !b.key || !(q in OFF_Q)) return send(res, 400, { error: 'Pick a movie or episode on Plex or Jellyfin' });
       if (BED.isNow(me.bedtime)) return send(res, 403, { error: `It is bedtime: nothing plays ${BED.until(me.bedtime)}. Sleep well!`, bedtime: true });
+      if (screenOver(me)) return send(res, 403, { error: screenMsg(me), screen: true });
       if (!(await offlineMay(me, sv, String(b.key)).catch(() => false))) return send(res, 403, { error: 'Playing in the app is not available for this title on your profile. Open it in Plex or Jellyfin.' });
       const t = crypto.randomBytes(24).toString('hex'), key = cut(String(b.key), 80), name = cut(String(b.title || 'Video') + (b.sub ? ' - ' + b.sub : ''), 120), exp = Date.now() + 12 * 3600e3;
       for (const [k, v] of playTickets) if (v.exp < Date.now()) playTickets.delete(k);
@@ -6933,8 +7144,71 @@ const goatServer = http.createServer(async (req, res) => {
         suggested: me.role === 'admin' ? LIVE.SUGGESTED : [], channels: ch });
     }
     // For the app's Wake button (anyone signed in): the computer's network address to wake.
+    // Streaming services: where a title streams in the house's country, and which of those the house pays for.
+    if (p === '/api/wheretowatch' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, type = q.get('type') === 'tv' ? 'tv' : 'movie', id = +q.get('id');
+      if (!(id > 0)) return send(res, 400, { error: 'Pick a movie or show' });
+      const c = strCfg(), v = await streamingOf(type, id).catch(() => ({ region: c.region, link: '', services: [] }));
+      const mine = v.services.filter(x => c.mine.includes(x.id)).map(x => x.name);
+      return send(res, 200, { ...v, mine, ask: c.ask && mine.length > 0 });
+    }
+    // Screen time left today (for the app's banner).
+    if (p === '/api/me/screen' && m === 'GET') return send(res, 200, me.screen && me.role !== 'admin' ? { on: true, ...screenOf(me) } : { on: false });
     if (p === '/api/power/wake-info' && m === 'GET') { const c = powerCfg(); return send(res, 200, { mac: c.mac || '', on: !!c.mac }); }
     if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
+    // Streaming services, the settings: the country, and the services the house pays for.
+    if (p === '/api/wheretowatch/settings' && m === 'GET') return send(res, 200, { ...strCfg(), providers: await strProviderList().catch(() => []), tmdb: !!listKeys().tmdb, seerr: !!db.services.find(x => x.type === 'seerr') });
+    if (p === '/api/wheretowatch/settings' && m === 'PUT') {
+      const b = await readBody(req), o = strCfg();
+      db.settings.streaming = { region: /^[A-Z]{2}$/.test(String(b.region || '').toUpperCase()) ? String(b.region).toUpperCase() : o.region,
+        mine: Array.isArray(b.mine) ? b.mine.map(Number).filter(n => n > 0).slice(0, 40) : o.mine, ask: 'ask' in b ? !!b.ask : o.ask };
+      save(); audit(me.name, 'Changed streaming services', db.settings.streaming.mine.length + ' services'); return send(res, 200, strCfg());
+    }
+    // Tracker log-in reminders.
+    if (p === '/api/logins' && m === 'GET') {
+      const have = loginList(), sug = [];
+      try { const { list } = await rkIndexers();
+        for (const ix of list) { const pre = SEED.presetFor({ name: ix.name, sites: ix.sites }); if (!pre || !(pre.loginDays > 0) || have.some(x => ix.sites.includes(x.site))) continue;
+          sug.push({ site: ix.sites[0] || pre.tracker, name: pre.name, days: pre.loginDays, url: 'https://' + (ix.sites[0] || pre.tracker) }); } } catch {}
+      for (const pre of SEED.PRESETS.filter(x => x.loginDays > 0)) if (!sug.some(x => x.name === pre.name) && !have.some(x => x.site === pre.tracker)) sug.push({ site: pre.tracker, name: pre.name, days: pre.loginDays, url: 'https://' + pre.tracker, known: true });
+      return send(res, 200, { list: have.map(x => ({ ...x, left: loginLeft(x) })), suggest: sug });
+    }
+    if (p === '/api/logins' && m === 'PUT') {
+      const b = await readBody(req), old = loginList();
+      const list = (Array.isArray(b.list) ? b.list : []).slice(0, 60).map(x => { const site = cut(String(x.site || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), 120);
+        const o = old.find(y => y.site === site) || {}; return { site, name: cut(String(x.name || site).trim(), 60) || site, days: Math.min(3650, Math.max(1, Math.round(+x.days) || 30)),
+          url: /^https?:\/\//.test(String(x.url || '')) ? cut(String(x.url), 300) : 'https://' + site, last: o.last || Date.now(), told: o.told }; }).filter(x => x.site);
+      db.settings.logins = list; save(); return send(res, 200, { list: list.map(x => ({ ...x, left: loginLeft(x) })) });
+    }
+    if (p === '/api/logins/done' && m === 'POST') {
+      const b = await readBody(req), x = loginList().find(y => y.site === String(b.site || '')); if (!x) return send(res, 404, { error: 'Not found' });
+      x.last = Date.now(); x.told = ''; save(); audit(me.name, 'Logged in to a tracker', x.name); return send(res, 200, { ...x, left: loginLeft(x) });
+    }
+    // Freeleech hunter.
+    if (p === '/api/freeleech' && m === 'GET') return send(res, 200, { cfg: flCfg(), prowlarr: !!prowlarrOf(), trackers: Object.entries(flState()).map(([id, v]) => ({ id: +id, ...v })).sort((a, b) => (b.on - a.on) || String(a.name).localeCompare(b.name)), log: (db.flLog || []).slice(0, 30) });
+    if (p === '/api/freeleech' && m === 'PUT') {
+      const b = await readBody(req), o = flCfg();
+      db.settings.flhunt = { on: 'on' in b ? !!b.on : o.on, minPct: Math.min(100, Math.max(50, Math.round(+b.minPct) || o.minPct)), max: Math.min(200, Math.max(5, Math.round(+b.max) || o.max)) };
+      save(); return send(res, 200, flCfg());
+    }
+    if (p === '/api/freeleech/check' && m === 'POST') {
+      if (!prowlarrOf()) return send(res, 400, { error: 'Add Prowlarr under Settings, Apps first.' });
+      await flTick(true); return send(res, 200, { trackers: Object.entries(flState()).map(([id, v]) => ({ id: +id, ...v })) });
+    }
+    // Electricity.
+    if (p === '/api/energy' && m === 'GET') {
+      const c = ENERGY.clean((db.settings || {}).energy || {}), use = db.energyUse || {}, d = new Date(), prev = ENERGY.monthKey(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+      return send(res, 200, { cfg: c, now: ENERGY.project(use[ENERGY.monthKey()], c), last: use[prev] ? { key: prev, ...ENERGY.estimate(use[prev], c) } : null, sleepOn: powerCfg().on });
+    }
+    if (p === '/api/energy' && m === 'PUT') { db.settings.energy = ENERGY.clean({ ...((db.settings || {}).energy || {}), ...(await readBody(req)) }); save(); return send(res, 200, { cfg: db.settings.energy }); }
+    // Monthly report: a past month (kept), or this month so far.
+    if (p === '/api/report' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, d = new Date(), R = db.reports || {};
+      const key = /^\d{4}-\d{2}$/.test(q.get('month') || '') ? q.get('month') : ENERGY.monthKey(d);
+      let v = R[key];
+      if (!v || q.get('fresh')) { const [y, mo] = key.split('-').map(Number); v = await buildReport(y, mo - 1); if (!v.partial) { R[key] = v; db.reports = R; save(); } }
+      return send(res, 200, { ...v, text: reportText(v), months: [...new Set([ENERGY.monthKey(d), ...Object.keys(R)])].sort().reverse() });
+    }
     // Upgrades: what is below its profile's quality, and a search for better copies.
     if (p === '/api/upgrades' && m === 'GET') return send(res, 200, { apps: await upgradeList(30) });
     if (p === '/api/upgrades/search' && m === 'POST') {
@@ -7285,7 +7559,7 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, x);
     }
     if (p === '/api/alerts' && m === 'GET') {
-      const a = db.alerts || {}, pub = c => ({ id: c.id, type: c.type, where: c.target ? (() => { try { return new URL(c.target).origin + '/…'; } catch { return '…'; } })() : '', chat: c.type === 'telegram' || c.type === 'pushover' ? c.chat : '',
+      const a = db.alerts || {}, pub = c => ({ id: c.id, type: c.type, where: c.target ? (() => { try { return new URL(c.target).origin + '/…'; } catch { return '…'; } })() : '', chat: c.type === 'telegram' || c.type === 'pushover' || c.type === 'whatsapp' ? c.chat : '',
         host: c.host || '', port: c.port || '', secure: c.secure || '', user: c.user || '', from: c.from || '', to: c.to || '', hasSecret: !!(c.token || c.pass), name: c.name || '', events: chanEvents(c), tpl: c.tpl || {}, conds: c.conds || [], condMode: c.condMode === 'any' ? 'any' : 'all' });
       return send(res, 200, { quiet: a.quiet || { on: false, from: '23:00', to: '08:00', urgent: QUIET_URGENT }, held: (db.quietHeld || []).length, finished: !!a.finished, offline: !!a.offline, disk: !!a.disk, vpn: !!a.vpn, requests: !!a.requests, reports: a.reports !== false, diskPct: a.diskPct || 90, diskTemp: a.diskTemp || 55, logCount: a.logCount ?? 5, logMins: a.logMins || 15, fillDays: a.fillDays ?? 14, events: ALERT_EVENTS, meta: Object.fromEntries(ALERT_EVENTS.map(k => [k, { ...AL.EVENTS[k], params: AL.paramsOf(k) }])), ops: AL.OPS, channels: (a.channels || []).map(pub) });
     }
@@ -7669,6 +7943,7 @@ const goatServer = http.createServer(async (req, res) => {
       if ('require2fa' in b) u.require2fa = !!b.require2fa || undefined;
       if ('kids' in b) { if (b.kids && u.role === 'admin') return send(res, 400, { error: 'An admin cannot be a kids profile.' }); u.kids = b.kids ? { age: Math.min(17, Math.max(0, Math.round(+b.kids.age) || 7)) } : undefined; if (mon.forYou) delete mon.forYou[u.id]; }
       if ('bedtime' in b) { if (b.bedtime && u.role === 'admin') return send(res, 400, { error: 'Admins have no bedtime.' }); u.bedtime = BED.clean(b.bedtime) || undefined; }
+      if ('screen' in b) { if (b.screen && u.role === 'admin') return send(res, 400, { error: 'Admins have no screen time limit.' }); u.screen = ST.clean(b.screen) || undefined; }
       if ('dataLimit' in b) { const gb = Math.round(+b.dataLimit || 0); u.dataLimit = gb > 0 ? Math.min(gb, 1e6) : undefined; }
       if ('streamLimit' in b) { u.streamLimit = b.streamLimit == null || b.streamLimit === '' ? undefined : limitGb(b.streamLimit); const e = streamOf(u); if (e) { delete e.warn; delete e.stopErr; } }
       if ('plexName' in b) { const v = cut(b.plexName, 60).trim(); if (v && u.role === 'admin') return send(res, 400, { error: 'Admins sign in with their GoatMediaStackarr password.' }); u.plexName = v || undefined; if (!v) delete u.plex; }

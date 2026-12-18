@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Inbox
@@ -304,6 +305,7 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             Dest(Icons.Rounded.HighQuality, "Upgrades", "Below the quality their profile wants") { ctx.go("upgrades") },
             if (has("qbittorrent") || has("sonarr") || has("radarr")) Dest(Icons.Rounded.Tune, "Download rules", "Stuck downloads, disk guard, Space saver, Recyclarr") { ctx.go("dlrules") } else null,
             if (has("unraid")) Dest(Icons.Rounded.Storage, "Unraid", "Array, disks, containers") { ctx.go("unraid") } else null,
+            Dest(Icons.Rounded.BarChart, "Monthly report", "Added, watched, space, trackers, electricity") { ctx.go("report") },
             Dest(Icons.Rounded.Group, "Users", "Who can sign in") { ctx.go("users") },
             Dest(Icons.Rounded.Notifications, "Alerts", "Channels, triggers and newsletters") { ctx.go("alerts") },
             Dest(Icons.Rounded.Description, "Logs", "What every app is writing") { ctx.go("logs") },

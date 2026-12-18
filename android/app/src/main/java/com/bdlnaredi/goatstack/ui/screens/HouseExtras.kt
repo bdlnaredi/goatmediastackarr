@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -56,6 +57,7 @@ import com.bdlnaredi.goatstack.data.Leaving
 import com.bdlnaredi.goatstack.data.LiveTv
 import com.bdlnaredi.goatstack.data.MyLimits
 import com.bdlnaredi.goatstack.data.WakeInfo
+import com.bdlnaredi.goatstack.ui.Badge
 import com.bdlnaredi.goatstack.ui.GhostButton
 import com.bdlnaredi.goatstack.ui.GoatCard
 import com.bdlnaredi.goatstack.ui.LoadView
@@ -329,3 +331,116 @@ fun WakeButton(retry: () -> Unit) {
     if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelSmall, color = LocalGoat.current.muted, modifier = Modifier.padding(top = 6.dp))
 }
 
+
+// ---------- Daily screen time ----------
+
+/** At the top of Home for a profile with screen time: how much is left today (from 30 minutes left). */
+@Composable
+fun ScreenTimeBanner() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val t = ctx.user.screenToday ?: return
+    val left = t.left ?: return
+    if (t.limit <= 0 || left > 30 || ctx.user.bedNow) return
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(g.accent.copy(alpha = 0.18f)).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.HourglassBottom, null, tint = g.accent)
+        Spacer(Modifier.width(12.dp))
+        Text(if (left > 0) "$left minutes of screen time left today." else "Screen time is up for today. See you tomorrow!", style = MaterialTheme.typography.bodyMedium, color = g.text)
+    }
+}
+
+private val SCREEN_MINS = listOf(0, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360)
+private fun minsText(m: Int) = if (m == 0) "No limit" else if (m >= 60) "${m / 60} h${if (m % 60 > 0) " ${m % 60} min" else ""}" else "$m min"
+
+/** An admin sets a profile's screen time a day (on its profile page). */
+@Composable
+fun ScreenTimeCard(u: com.bdlnaredi.goatstack.data.Profile2, reload: () -> Unit) {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val scope = rememberCoroutineScope()
+    val toast = toaster()
+    val s = u.screen
+    fun save(v: com.bdlnaredi.goatstack.data.ScreenTime?) = scope.launch {
+        try {
+            ctx.api.send("PUT", "/api/users/${u.id}", buildJsonObject {
+                if (v == null) put("screen", kotlinx.serialization.json.JsonNull) else put("screen", buildJsonObject { put("school", v.school); put("weekend", v.weekend) })
+            }); toast("Saved"); reload()
+        } catch (e: Exception) { toast(e.message ?: "That did not work") }
+    }
+    GoatCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Screen time a day", style = MaterialTheme.typography.titleSmall, color = g.text)
+                Text("Counted while something plays (Plex, Jellyfin or this app). At the limit it stops with a message, until tomorrow.", style = MaterialTheme.typography.labelSmall, color = g.muted)
+                u.screenToday?.takeIf { it.limit > 0 }?.let { Text("Today: ${it.used} of ${it.limit} min", style = MaterialTheme.typography.labelSmall, color = g.primary) }
+            }
+            Switch(s != null, { on -> save(if (on) com.bdlnaredi.goatstack.data.ScreenTime(120, 240) else null) }, colors = SwitchDefaults.colors(checkedTrackColor = g.primary, checkedThumbColor = g.onPrimary))
+        }
+        if (s != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MenuChip(SCREEN_MINS.map { it to "School days: ${minsText(it)}" }, s.school, { save(s.copy(school = it)) }, Icons.Rounded.HourglassBottom, "School days", Modifier.weight(1f))
+                MenuChip(SCREEN_MINS.map { it to "Weekends: ${minsText(it)}" }, s.weekend, { save(s.copy(weekend = it)) }, Icons.Rounded.HourglassBottom, "Weekends", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ---------- Streaming services ----------
+
+/** On a title page: the services it streams on here, the house's own marked. */
+@Composable
+fun StreamingRow(type: String, id: Long) {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val data = rememberLoad(type, id) { runCatching { ctx.api.get<com.bdlnaredi.goatstack.data.Streaming>("/api/wheretowatch?type=$type&id=$id") }.getOrDefault(com.bdlnaredi.goatstack.data.Streaming()) }
+    val d = data.value ?: return
+    if (d.services.isEmpty()) return
+    Column(Modifier.padding(top = 10.dp)) {
+        Text("Streams on", style = MaterialTheme.typography.labelMedium, color = g.muted)
+        Spacer(Modifier.height(4.dp))
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            d.services.forEach { x -> Badge(x.name + if (x.name in d.mine) " (yours)" else "", if (x.name in d.mine) g.good else g.muted) }
+        }
+    }
+}
+
+/** In the request dialog: a note when the house already has it on a service it pays for. */
+@Composable
+fun StreamingNote(type: String, id: Long) {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val data = rememberLoad(type, id) { runCatching { ctx.api.get<com.bdlnaredi.goatstack.data.Streaming>("/api/wheretowatch?type=$type&id=$id") }.getOrDefault(com.bdlnaredi.goatstack.data.Streaming()) }
+    val d = data.value ?: return
+    if (!d.ask || d.mine.isEmpty()) return
+    Text("Already on ${d.mine.joinToString(", ")}, which you pay for. Request it anyway?", style = MaterialTheme.typography.bodySmall, color = g.warn,
+        modifier = Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(g.warn.copy(alpha = 0.12f)).padding(10.dp))
+}
+
+// ---------- Monthly report ----------
+
+/** Last month (or any kept month): added, watched, space, trackers, bonus points and electricity. Admins. */
+@Composable
+fun ReportScreen() {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    var month by rememberSaveable { mutableStateOf("") }
+    val data = rememberLoad(month) { ctx.api.get<com.bdlnaredi.goatstack.data.MonthReport>("/api/report" + if (month.isNotEmpty()) "?month=$month" else "") }
+    Column(Modifier.fillMaxSize()) {
+        BackPage("Monthly report", "Added, watched, space, trackers, electricity")
+        LoadView(data) { d ->
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(d.name + if (d.partial) " (so far)" else "", style = MaterialTheme.typography.titleLarge, color = g.text, modifier = Modifier.weight(1f))
+                        if (d.months.size > 1) MenuChip(d.months.map { it to it }, d.key, { month = it }, Icons.Rounded.Movie, "Month")
+                    }
+                }
+                items(d.text.split('\n').drop(1)) { line ->
+                    GoatCard(Modifier.fillMaxWidth(), padding = 12.dp) { Text(line, style = MaterialTheme.typography.bodyMedium, color = g.text) }
+                }
+            }
+        }
+    }
+}
