@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.5 — 2026-12-18
+
 - **Seeding goals for private and public trackers** (Settings → Download rules → Seeding goals). Private trackers keep their own rules (seeding goal, bonus, few seeders), with **Any other private tracker** for the rest. Public trackers get one rule for all of them: done **as soon as it finishes downloading**, or after a ratio or some days, and then removed or stopped, chosen on its own. Private or public comes from the torrent itself (what qBittorrent, ruTorrent and Deluge say) and from Prowlarr.
 - **Ratio keeper: private trackers only.** Public trackers keep no ratio, so they are no longer counted or listed.
 
