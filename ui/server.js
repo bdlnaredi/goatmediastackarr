@@ -3048,7 +3048,7 @@ async function arrQueueRemove(hashes, { block = false, search = false } = {}) {
   } catch (e) { console.log('[downloads] could not update', sv.name + "'s queue:", e.message); } }));
   return n;
 }
-const seedCfg = () => ({ on: false, cats: ['tv', 'movies'], files: true, rules: [], other: null, done: false, act: 'remove', ...(db.settings.seedGoals || {}) });
+const seedCfg = () => ({ on: false, cats: ['tv', 'movies'], files: true, rules: [], other: null, done: false, act: 'remove', pub: { on: false, now: true, ratio: 0, days: 0, how: 'either', act: 'remove' }, ...(db.settings.seedGoals || {}) });
 const SEED = require('./lib/seedbonus'), SEED_PRESETS = SEED.PRESETS, SEEDING_STATE = SEED.SEEDING_STATE;
 const bonusPick = (rows, cfg) => SEED.pick(rows, h => ruleFor(cfg, h));
 // Staying active: some trackers delete an account that has not downloaded anything for a while (AvistaZ: 90 days).
@@ -3097,14 +3097,60 @@ function withTrackers(s, torrents, urlOf) {
   }
   return torrents;
 }
-const ruleFor = (cfg, host) => cfg.rules.find(r => r.tracker && host && host.includes(r.tracker)) || (cfg.other && (cfg.other.ratio > 0 || cfg.other.days > 0) ? { ...cfg.other, tracker: '*' } : null);
+// Private or public, per tracker site. Learned from the torrents themselves (qBittorrent, ruTorrent and Deluge say
+// whether a torrent is private) and from Prowlarr (each indexer says public or private); the torrents win. With
+// neither, a tracker with a seeding-goal rule, or one whose rules are known, counts as private. null: not known yet.
+const privMap = () => db.trkPriv || (db.trkPriv = { t: {}, p: {} });
+function learnPriv(host, v, from = 't') {
+  if (!host || typeof v !== 'boolean') return;
+  const site = RK.siteOf(host), m = privMap()[from]; if (m[site] !== v) { m[site] = v; privDirty = true; }
+}
+let privDirty = false, privScanAt = 0;
+function privOf(host) {
+  if (!host) return null;
+  const site = RK.siteOf(host), m = privMap();
+  if (typeof m.t[site] === 'boolean') return m.t[site];
+  if (typeof m.p[site] === 'boolean') return m.p[site];
+  if (seedCfg().rules.some(r => r.tracker && (host.includes(r.tracker) || RK.siteOf(r.tracker) === site))) return true;
+  if (SEED.PRESETS.some(p => RK.siteOf(p.tracker) === site)) return true;
+  return null;
+}
+// Every half hour: Prowlarr's indexers (public or private), and one torrent of each tracker not known yet.
+async function privScan(force) {
+  if (!force && Date.now() - privScanAt < 30 * 60e3) return; privScanAt = Date.now();
+  const pr = db.services.find(x => x.type === 'prowlarr' && x.managed) || db.services.find(x => x.type === 'prowlarr');
+  if (pr) { try {
+    for (const x of (await ext(pr, '/api/v1/indexer')) || []) {
+      if (x.protocol === 'usenet' || !x.privacy) continue;
+      for (const u of (x.indexerUrls || [x.baseUrl]).filter(Boolean)) { try { learnPriv(new URL(u).hostname, x.privacy !== 'public', 'p'); } catch {} }
+    }
+  } catch {} }
+  const asked = new Set();
+  for (const { s, x } of await allTorrents()) {
+    const host = trkCache.get(x.hash) || trackerHost(x.tracker); if (!host) continue;
+    const site = RK.siteOf(host);
+    if (typeof x.private === 'boolean') { learnPriv(host, x.private); continue; }
+    if (typeof privMap().t[site] === 'boolean' || asked.has(site) || s.type !== 'qbittorrent' || asked.size >= 25) continue;
+    asked.add(site);
+    try { const p = await qb(s, '/api/v2/torrents/properties?hash=' + x.hash); const v = typeof p.is_private === 'boolean' ? p.is_private : typeof p.private === 'boolean' ? p.private : null; if (v !== null) learnPriv(host, v); } catch {}
+  }
+  if (privDirty) { privDirty = false; save(); }
+}
+// The rule for a tracker: its own; for any other private tracker (or one not known yet), "any other private tracker";
+// for a public one, the public trackers' rule.
+const pubRule = cfg => { const u = cfg.pub; if (!u || !u.on) return null;
+  return u.now ? { ratio: 0, days: 0, how: 'either', now: true, tracker: 'public', act: u.act } : (u.ratio > 0 || u.days > 0) ? { ratio: u.ratio, days: u.days, how: u.how, tracker: 'public', act: u.act } : null; };
+const ruleFor = (cfg, host) => cfg.rules.find(r => r.tracker && host && host.includes(r.tracker))
+  || (privOf(host) === false ? pubRule(cfg) : (cfg.other && (cfg.other.ratio > 0 || cfg.other.days > 0) ? { ...cfg.other, tracker: '*' } : null));
 const goalMet = (r, x) => {
+  if (r.now) return true;
   const okR = r.ratio > 0 && x.ratio >= r.ratio, okD = r.days > 0 && x.seedSecs >= r.days * 86400;
   if (!(r.ratio > 0) && !(r.days > 0)) return false;
   return r.how === 'both' ? (!(r.ratio > 0) || okR) && (!(r.days > 0) || okD) : okR || okD;
 };
 // What a torrent still needs to meet its tracker's rule, in words ("ratio 1.0 (now 0.42) or 7 days seeding (now 2)").
 function seedNeed(r, x) {
+  if (r.now) return '';
   const parts = [r.ratio > 0 ? `ratio ${r.ratio} (now ${(+x.ratio || 0).toFixed(2)})` : '', r.days > 0 ? `${r.days} day${r.days === 1 ? '' : 's'} seeding (now ${Math.floor((x.seedSecs || 0) / 86400)})` : ''].filter(Boolean);
   return parts.join(r.how === 'both' ? ' and ' : ' or ');
 }
@@ -3146,6 +3192,7 @@ async function seedItems(cfg) {
     for (const x of await qb(s, '/api/v2/torrents/info?filter=completed')) {
       if (!(x.progress >= 1) || !want(x.category)) continue;
       let host = trkCache.get(x.hash) || trackerHost(x.tracker);
+      if (host && typeof x.private === 'boolean') learnPriv(host, x.private);
       if (!host) { try { host = trackerHost(((await qb(s, '/api/v2/torrents/trackers?hash=' + x.hash)) || []).map(t => t.url).find(u => /^(https?|udp):/.test(u))); } catch {} }
       if (host) trkCache.set(x.hash, host);
       const fin = x.completion_on > 0 ? x.completion_on * 1000 : 0;
@@ -3735,7 +3782,8 @@ const rkCounts = () => db.ratioCounts || (db.ratioCounts = { trk: {}, seen: {} }
 /** Each tracker (by site) with its standing, its settings and the Prowlarr indexer it is. */
 function rkRows() {
   const cfg = rkCfg(), cnt = rkCounts().trk, sites = new Set([...Object.keys(cnt), ...Object.keys(cfg.trackers)]);
-  return [...sites].sort().map(site => { const c = cfg.trackers[site] || {}, st = RK.standing(cnt[site], c);
+  // Only private trackers (or ones matched to a private Prowlarr indexer while not known yet).
+  return [...sites].filter(site => { const v = privOf(site); return v === true || (v === null && !!(cfg.trackers[site] || {}).indexerId); }).sort().map(site => { const c = cfg.trackers[site] || {}, st = RK.standing(cnt[site], c);
     return { site, name: c.name || site, indexerId: c.indexerId || 0, min: st.min, baseUp: +c.baseUp || 0, baseDown: +c.baseDown || 0, baseAt: c.baseAt || 0, counted: cnt[site] || { up: 0, down: 0 }, ...st,
       managed: !!(c.orig && cfg.on && cfg.prowlarr), torrents: Object.values(rkCounts().seen).filter(v => v.s === site).length }; });
 }
@@ -3749,7 +3797,9 @@ async function rkIndexers() {
 async function ratioTick() {
   const cfg = rkCfg(); if (!cfg.on) return;
   const items = await ratioItems().catch(() => []);
-  RK.accumulate(rkCounts(), items.filter(x => x.host).map(x => ({ hash: x.hash, host: x.host, up: x.up, down: x.down })));
+  await privScan().catch(() => {});
+  // Private trackers only: public ones keep no ratio.
+  RK.accumulate(rkCounts(), items.filter(x => x.host && privOf(x.host) !== false).map(x => ({ hash: x.hash, host: x.host, up: x.up, down: x.down })));
   // Indexers found for trackers not matched yet.
   const { pr, list } = await rkIndexers();
   for (const site of Object.keys(rkCounts().trk)) { const c = cfg.trackers[site] || (cfg.trackers[site] = {}); if (!c.indexerId) { const ix = list.find(x => x.sites.includes(site)); if (ix) { c.indexerId = ix.id; c.name = ix.name; } } }
@@ -3782,9 +3832,10 @@ async function ratioRestore() {
 }
 
 async function seedCheck(dry) {
+  await privScan().catch(() => {});
   const cfg = seedCfg(), items = await seedItems(cfg), busy = await stillImporting(), now = Date.now();
   // "Done seeding": the tracker's goal is met, or (when chosen) the download app has stopped seeding it by its own limit.
-  const rows = items.map(x => { const r = ruleFor(cfg, x.host), stopped = !!cfg.done && /^(paused|stopped)UP$/.test(x.state || ''); return { ...x, rule: r ? { tracker: r.tracker, ratio: r.ratio || 0, days: r.days || 0, how: r.how || 'either' } : null, stopped, met: (!!r && goalMet(r, x)) || stopped, importing: busy.has('*') || busy.has(x.hash.toLowerCase()) }; });
+  const rows = items.map(x => { const r = ruleFor(cfg, x.host), stopped = !!cfg.done && /^(paused|stopped)UP$/.test(x.state || ''); return { ...x, priv: privOf(x.host), rule: r ? { tracker: r.tracker, ratio: r.ratio || 0, days: r.days || 0, how: r.how || 'either', now: !!r.now, act: r.act || '' } : null, stopped, met: (!!r && goalMet(r, x)) || stopped, importing: busy.has('*') || busy.has(x.hash.toLowerCase()) }; });
   const removed = [];
   // Ratio keeper: a tracker that needs upload keeps its torrents seeding, even past their goal.
   const rk = rkCfg(); if (rk.on && rk.keep) for (const x of rows) { const st = x.met && rkStatus(x.host); if (st && st.status !== 'good') { x.met = false; x.keepFor = st.name + ' needs upload (ratio ' + (st.ratio != null ? st.ratio.toFixed(2) : '?') + ')'; } }
@@ -3794,24 +3845,26 @@ async function seedCheck(dry) {
     try { await torrentsDo(s, 'resume', [x.hash]); audit('system', x.bonus ? 'Seeding again for bonus points' : 'Seeding again: few other seeders', `${x.name} (${x.host})`); } catch {}
   }
   // Stop instead of remove: the torrent stays (and can be started again for bonus points); one already stopped is left.
-  if (!dry && cfg.on && cfg.act === 'stop') for (const x of rows.filter(r => r.met && !r.importing && SEEDING_STATE.test(r.state))) {
+  // Public trackers have their own choice; private ones the main one.
+  const actOf = x => (x.rule && x.rule.tracker === 'public' ? x.rule.act : cfg.act) === 'stop' ? 'stop' : 'remove';
+  if (!dry && cfg.on) for (const x of rows.filter(r => r.met && !r.importing && actOf(r) === 'stop' && SEEDING_STATE.test(r.state))) {
     const s = db.services.find(y => y.id === x.sid); if (!s) continue;
-    try { await torrentsDo(s, 'pause', [x.hash]); removed.push({ at: now, name: x.name, host: x.host, app: x.app, why: 'goal met, stopped seeding', size: x.size, files: false, stopped: true }); } catch {}
+    try { await torrentsDo(s, 'pause', [x.hash]); removed.push({ at: now, name: x.name, host: x.host, app: x.app, why: x.rule && x.rule.now ? 'public tracker, finished: stopped seeding' : 'goal met, stopped seeding', size: x.size, files: false, stopped: true }); } catch {}
   }
-  if (!dry && cfg.on && cfg.act !== 'stop') for (const x of rows.filter(r => r.met && !r.importing)) {
+  if (!dry && cfg.on) for (const x of rows.filter(r => r.met && !r.importing && actOf(r) === 'remove')) {
     const s = db.services.find(y => y.id === x.sid); if (!s) continue;
     try {
       if (x.kind === 'qb') await qb(s, '/api/v2/torrents/delete', { hashes: x.hash, deleteFiles: cfg.files ? 'true' : 'false' });
       else await tclients.clientFor(s).act('delete', [x.hash], { files: !!cfg.files });
       trkCache.delete(x.hash);
-      const why = (x.rule ? [x.rule.ratio > 0 && x.ratio >= x.rule.ratio ? `ratio ${x.ratio.toFixed(2)}` : '', x.rule.days > 0 && x.seedSecs >= x.rule.days * 86400 ? `${Math.floor(x.seedSecs / 86400)} days seeding` : ''].filter(Boolean).join(' and ') : '') || (x.stopped ? 'finished seeding' : 'goal met');
+      const why = (x.rule ? [x.rule.ratio > 0 && x.ratio >= x.rule.ratio ? `ratio ${x.ratio.toFixed(2)}` : '', x.rule.days > 0 && x.seedSecs >= x.rule.days * 86400 ? `${Math.floor(x.seedSecs / 86400)} days seeding` : ''].filter(Boolean).join(' and ') : '') || (x.rule && x.rule.now ? 'public tracker, finished' : x.stopped ? 'finished seeding' : 'goal met');
       removed.push({ at: now, name: x.name, host: x.host, app: x.app, why, size: x.size, files: !!cfg.files });
     } catch (e) { audit('system', 'Could not remove a seeded torrent', x.name + ': ' + e.message); }
   }
   if (removed.length) {
     db.seedLog = [...removed, ...(db.seedLog || [])].slice(0, 200); save();
     for (const r of removed) audit('system', r.stopped ? 'Stopped after seeding goal' : 'Removed after seeding goal', `${r.name} (${r.host}: ${r.why})`);
-    const verb = cfg.act === 'stop' ? 'stopped' : 'removed';
+    const verb = removed.every(r => r.stopped) ? 'stopped' : removed.some(r => r.stopped) ? 'removed or stopped' : 'removed';
     feed('@admins', 'info', 'Seeding goals met', removed.length === 1 ? `${removed[0].name} was ${verb} (${removed[0].host}: ${removed[0].why})` : `${removed.length} torrents were ${verb} after meeting their trackers' seeding goals`, 'downloads');
   }
   return { rows, removed, bonus, active };
@@ -7812,14 +7865,17 @@ const goatServer = http.createServer(async (req, res) => {
       const cats = [...new Set((Array.isArray(b.cats) ? b.cats : []).map(c => cut(String(c).trim(), 100)).filter(Boolean))].slice(0, 30);
       if (b.on && !cats.length) return send(res, 400, { error: 'Choose at least one category' });
       const other = b.other && (+b.other.ratio > 0 || +b.other.days > 0) ? (({ ratio, days, how }) => ({ ratio, days, how }))(rule({ ...b.other, tracker: 'x' })) : null;
-      db.settings.seedGoals = { on: !!b.on, cats, files: b.files !== false, rules, other, done: !!b.done, act: b.act === 'stop' ? 'stop' : 'remove' }; mon.seedT = 0; save();
+      const u = b.pub || {}, pub = { on: !!u.on, now: u.now !== false, ratio: num(u.ratio, 100), days: num(u.days, 3650), how: u.how === 'both' ? 'both' : 'either', act: u.act === 'stop' ? 'stop' : 'remove' };
+      if (pub.on && !pub.now && !(pub.ratio > 0) && !(pub.days > 0)) pub.now = true;
+      db.settings.seedGoals = { on: !!b.on, cats, files: b.files !== false, rules, other, done: !!b.done, act: b.act === 'stop' ? 'stop' : 'remove', pub }; mon.seedT = 0; save();
       audit(me.name, 'Changed tracker seeding goals', `${b.on ? 'on' : 'off'}, ${rules.length} trackers`); return send(res, 200, { cfg: seedCfg() });
     }
     // What the rules would do right now, and every tracker seen, without removing anything.
     if (p === '/api/seedgoals/check' && m === 'GET') {
+      await privScan(true).catch(() => {});
       const { rows, bonus, active } = await seedCheck(true);
       const hosts = [...new Set(rows.map(r => r.host).filter(Boolean))].sort();
-      return send(res, 200, { hosts, rows: rows.sort((a, b2) => (b2.met - a.met) || a.name.localeCompare(b2.name)).slice(0, 300).map(r => ({ name: r.name, app: r.app, cat: r.cat, host: r.host, ratio: Math.round(r.ratio * 100) / 100, days: Math.floor(r.seedSecs / 864) / 100, rule: r.rule, met: r.met, importing: r.importing, size: r.size, bonus: !!r.bonus, rare: !!r.rare, keepFor: r.keepFor || '', seeding: SEEDING_STATE.test(r.state) })), bonus, active, models: Object.fromEntries(Object.entries(SEED.MODELS).map(([k, v]) => [k, v.name])) });
+      return send(res, 200, { hosts: hosts.filter(h => privOf(h) !== false), pubHosts: hosts.filter(h => privOf(h) === false), rows: rows.sort((a, b2) => (b2.met - a.met) || a.name.localeCompare(b2.name)).slice(0, 300).map(r => ({ name: r.name, app: r.app, cat: r.cat, host: r.host, ratio: Math.round(r.ratio * 100) / 100, days: Math.floor(r.seedSecs / 864) / 100, rule: r.rule, priv: r.priv, met: r.met, importing: r.importing, size: r.size, bonus: !!r.bonus, rare: !!r.rare, keepFor: r.keepFor || '', seeding: SEEDING_STATE.test(r.state) })), bonus, active, models: Object.fromEntries(Object.entries(SEED.MODELS).map(([k, v]) => [k, v.name])) });
     }
     if (p === '/api/seedrules' && m === 'GET') return send(res, 200, db.seedRules);
     if (p === '/api/seedrules' && m === 'PUT') {

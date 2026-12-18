@@ -173,3 +173,40 @@ test('TorrentLeech: 100 common and 100 rare places, size and rarity extras, noth
   assert.equal(sum[0].perHour, Math.round((0.04 * 1.10 + 0.04 * 1.04 + 0.04 * 1.15 + 0.04 * 1.07) * 100) / 100);
   const t = SB.PRESETS.find(p => p.name === 'TorrentLeech'); assert.equal(t.model, 'torrentleech'); assert.equal(t.bonus, 200);
 });
+
+test('private and public trackers: each its own rule and action, and the ratio keeper lists private ones only', async () => {
+  const fake = fakes.create(), srv = http.createServer((req, res) => fake.handle(req, res, req.url)).listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const s = await boot({ MONITOR_MS: '150', SEED_GOALS_MS: '200' }), a = client(s.base); await setup(a);
+  try {
+    const movie = fake.state.torrents.find(t => t.category === 'movies'), iso = fake.state.torrents.find(t => t.category === 'software');
+    movie.private = true; iso.private = false;   // what qBittorrent says about each
+    await a.post('/api/services', { type: 'qbittorrent', name: 'qBittorrent', url: `http://127.0.0.1:${srv.address().port}/qbittorrent`, user: 'u', pass: 'p' });
+    const cfg = { on: false, act: 'stop', cats: ['movies', 'software'], rules: [{ tracker: 'private-hd.net', ratio: 1, days: 30 }], other: { ratio: 5 }, pub: { on: true, now: true, act: 'remove' } };
+    let r = await a.put('/api/seedgoals', cfg);
+    assert.deepEqual(r.data.cfg.pub, { on: true, now: true, ratio: 0, days: 0, how: 'either', act: 'remove' });
+    r = await a.get('/api/seedgoals/check');
+    const row = n => r.data.rows.find(x => x.name === n);
+    assert.equal(row(iso.name).rule.tracker, 'public'); assert.equal(row(iso.name).met, true, 'public: done as soon as it finished'); assert.equal(row(iso.name).priv, false);
+    assert.equal(row(movie.name).rule.tracker, 'private-hd.net'); assert.equal(row(movie.name).priv, true);
+    assert.deepEqual(r.data.pubHosts, ['torrent.ubuntu.com']); assert.ok(!r.data.hosts.includes('torrent.ubuntu.com'), 'not offered for private rules');
+    // On: the public one is removed (its own choice), the private one stopped (the private trackers' choice).
+    await a.put('/api/seedgoals', { ...cfg, on: true });
+    const calls = () => fake.state.calls.join('\n');
+    for (let i = 0; i < 60 && !(calls().includes('qb delete ' + iso.hash) && fake.state.calls.some(c => c.includes('stop') && c.includes(movie.hash))); i++) await sleep(150);
+    assert.ok(calls().includes('qb delete ' + iso.hash), 'public removed');
+    assert.ok(fake.state.calls.some(c => c.includes('stop') && c.includes(movie.hash)), 'private stopped');
+    assert.ok(!calls().includes('qb delete ' + movie.hash), 'private not removed');
+    const log = (await a.get('/api/seedgoals')).data.log; assert.ok(log.some(x => x.why === 'public tracker, finished'));
+    // A public tracker with a ratio goal instead: not met until then.
+    await a.put('/api/seedgoals', { ...cfg, on: false, pub: { on: true, now: false, ratio: 2, act: 'stop' } });
+    fake.state.torrents.push({ ...iso, hash: 'f'.repeat(40), name: 'Another.iso' });
+    r = await a.get('/api/seedgoals/check');
+    assert.equal(r.data.rows.find(x => x.name === 'Another.iso').met, false, 'ratio 1.2 < 2');
+    // The ratio keeper counts and lists private trackers only.
+    await a.put('/api/ratiokeeper', { on: true });
+    let d; for (let i = 0; i < 40; i++) { d = (await a.get('/api/ratiokeeper')).data; if (d.trackers.some(t => t.site === 'private-hd.net')) break; await sleep(150); }
+    assert.ok(d.trackers.some(t => t.site === 'private-hd.net'), JSON.stringify(d.trackers.map(t => t.site)));
+    assert.ok(!d.trackers.some(t => t.site === 'ubuntu.com' || t.site === 'torrent.ubuntu.com'), 'public tracker left out');
+  } finally { await s.stop(); srv.close(); }
+});

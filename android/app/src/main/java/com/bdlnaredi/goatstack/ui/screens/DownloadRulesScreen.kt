@@ -181,7 +181,7 @@ private fun RatioKeeperPart() {
     val d = data.value ?: return
     fun set(k: String, v: Boolean) = scope.launch { runCatching { ctx.api.send("PUT", "/api/ratiokeeper", buildJsonObject { put(k, v) }) }; data.reload() }
     Column(Modifier.padding(16.dp)) {
-        Part("Ratio keeper", "Keeps each private tracker's ratio healthy: download freely, prefer freeleech, or freeleech only while a ratio is close to its minimum. Tracker search results say which ones are good for the ratio.") {
+        Part("Ratio keeper", "Keeps each private tracker's ratio healthy: download freely, prefer freeleech, or freeleech only while a ratio is close to its minimum. Tracker search results say which ones are good for the ratio. Only private trackers are listed.") {
             Toggle("Keep my ratios healthy", d.on) { set("on", it) }
             if (d.on) {
                 if (d.prowlarrHere) Toggle("Set Prowlarr by it (freeleech only in danger, priority by health)", d.prowlarr) { set("prowlarr", it) }
