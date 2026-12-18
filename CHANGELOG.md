@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.6 — 2026-12-18
+
 - **Freeleech hunter** (Settings → Download rules). When a private tracker makes everything free to download (it does not count against your ratio), GoatMediaStackarr notices it from the tracker's newest releases, checked every 30 minutes through Prowlarr. It then looks on that tracker for everything still wanted (missing episodes, one search per season, and missing movies) and hands the free releases to Sonarr and Radarr, which take the ones they want. You hear when an event starts, and how many were taken.
 - **Tracker log-in reminders** (Settings → Download rules). Trackers that turn off accounts nobody logs in to (TorrentDay after 89 days, the AvistaZ network after 60) get a reminder a week before and two days before, with an **Open** button for the site and **I logged in** to start the count again. Also in the app.
 - **Where to watch** (title pages, web and app). A movie or show page shows the streaming services it is on in your country. Tick the ones the house pays for (Settings → Download rules → Streaming services you pay for): those are marked, and requesting or adding a title already on one of them asks first.
