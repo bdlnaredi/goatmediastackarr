@@ -299,6 +299,7 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             if (admin && has("prowlarr")) Dest(Icons.Rounded.TravelExplore, "Indexers", "The sites Prowlarr searches") { ctx.go("indexers") } else null,
             if (admin && (has("sabnzbd") || has("nzbget"))) Dest(Icons.Rounded.Dns, "Usenet servers", "Your news servers") { ctx.go("newsservers") } else null,
             if (has("bazarr")) Dest(Icons.Rounded.Subtitles, "Subtitles", "Missing subtitles") { ctx.go("subtitles") } else null,
+            if ((has("sonarr") || has("radarr")) && ctx.user.kids == null) Dest(Icons.Rounded.Tv, "On the way", "Searching, downloading, importing, stuck, missing") { ctx.go("pipeline") } else null,
         ),
         "Server" to if (!admin) emptyList() else listOfNotNull(
             if (ctx.me.goat) Dest(Icons.Rounded.Shield, "Stack", "VPN, apps and logins") { ctx.go("stack") } else null,

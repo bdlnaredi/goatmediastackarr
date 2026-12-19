@@ -696,7 +696,7 @@ const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil',
   mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
   pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
 const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power'), ST = require('./lib/screentime'), FL = require('./lib/freeleech'), ENERGY = require('./lib/energy'), FEST = require('./lib/festivals'), ANI = require('./lib/anilist'), CATCH = require('./lib/catchup');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power'), ST = require('./lib/screentime'), FL = require('./lib/freeleech'), ENERGY = require('./lib/energy'), FEST = require('./lib/festivals'), ANI = require('./lib/anilist'), CATCH = require('./lib/catchup'), PIPE = require('./lib/pipeline');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -4107,6 +4107,62 @@ async function syncAniList(u) {
   al.last = Date.now(); al.error = ''; save();
 }
 
+// ---------- On the way to the library (lib/pipeline.js): every title Sonarr and Radarr are busy with, and where it
+// is now. Looked at every 15 seconds at most.
+async function pipelineAll() {
+  return swr('pipeline', 15000, 60000, async () => {
+    const items = new Map(), now = Date.now();
+    const get = (s, tv, id, o) => {
+      const k = s.id + ':' + id; let x = items.get(k);
+      if (!x) { x = { key: k, sid: s.id, app: s.name, kind: tv ? 'tv' : 'movie', id: +id, tmdb: 0, title: '', year: 0, poster: '', stage: 'done', eps: {}, size: 0, left: 0, eta: '', problem: '', why: '', at: 0 }; items.set(k, x); }
+      if (o && !x.title) { const img = (o.images || []).find(i => i.coverType === 'poster') || {}; x.title = o.title || ''; x.year = +o.year || 0; x.tmdb = +o.tmdbId || 0; x.poster = img.remoteUrl || o.remotePoster || ''; }
+      return x;
+    };
+    const mark = (x, epId, st) => { if (epId) { const cur = x.eps[epId]; if (!cur || PIPE.worse(st.stage, cur.stage) === st.stage) x.eps[epId] = { ...(cur || {}), ...st }; } x.stage = PIPE.worse(x.stage, st.stage); };
+    await Promise.all(db.services.filter(s => (s.type === 'sonarr' || s.type === 'radarr') && s.url && s.apiKey).map(async s => {
+      const tv = s.type === 'sonarr', inc = tv ? 'includeSeries=true&includeEpisode=true' : 'includeMovie=true';
+      const [q, cmds, miss, hist] = await Promise.all([
+        ext(s, `/api/v3/queue?page=1&pageSize=200&${inc}`).catch(() => null), ext(s, '/api/v3/command').catch(() => []),
+        ext(s, `/api/v3/wanted/missing?page=1&pageSize=60&sortKey=${tv ? 'episodes.airDateUtc' : 'movies.digitalRelease'}&sortDirection=descending&monitored=true${tv ? '&includeSeries=true' : ''}`).catch(() => null),
+        ext(s, `/api/v3/history/since?date=${encodeURIComponent(new Date(now - DAY).toISOString())}&${inc}`).catch(() => [])]);
+      for (const r of ((q && q.records) || [])) {
+        const id = tv ? +r.seriesId : +r.movieId; if (!id) continue;
+        const x = get(s, tv, id, tv ? r.series : r.movie), st = PIPE.stageOfRecord(r), ep = r.episode || {};
+        mark(x, tv ? +r.episodeId : 0, { s: ep.seasonNumber != null ? +ep.seasonNumber : +r.seasonNumber, e: +ep.episodeNumber || 0, ...st });
+        if (st.stage === 'downloading' || st.stage === 'queued') { x.size += +r.size || 0; x.left += +r.sizeleft || 0; if (st.eta && st.eta > x.eta) x.eta = st.eta; }
+        if (st.problem && !x.problem) x.problem = st.problem; if (st.why && !x.why) x.why = st.why;
+      }
+      const look = PIPE.searches(cmds), all = look.some(c => c.all);
+      for (const c of look.slice(0, 20)) {
+        if (tv && c.seriesId) { const o = await swr(`pipe:ser:${s.id}:${c.seriesId}`, 3600e3, DAY, () => ext(s, '/api/v3/series/' + c.seriesId)).catch(() => null); const x = get(s, true, c.seriesId, o);
+          if (!c.episodeIds.length) mark(x, 0, { stage: 'searching' }); }
+        for (const eid of c.episodeIds.slice(0, 30)) { const e = await ext(s, '/api/v3/episode/' + eid).catch(() => null); if (!e) continue;
+          const o = await swr(`pipe:ser:${s.id}:${e.seriesId}`, 3600e3, DAY, () => ext(s, '/api/v3/series/' + e.seriesId)).catch(() => null);
+          mark(get(s, true, e.seriesId, o), eid, { s: +e.seasonNumber, e: +e.episodeNumber, stage: 'searching' }); }
+        for (const mid of c.movieIds.slice(0, 30)) { const o = await swr(`pipe:mov:${s.id}:${mid}`, 3600e3, DAY, () => ext(s, '/api/v3/movie/' + mid)).catch(() => null); mark(get(s, false, mid, o), 0, { stage: 'searching' }); }
+      }
+      for (const r of ((miss && miss.records) || [])) {
+        if (tv) { const x = get(s, true, +r.seriesId, r.series); if (x.eps[r.id]) continue; mark(x, +r.id, { s: +r.seasonNumber, e: +r.episodeNumber, stage: all ? 'searching' : 'missing' }); }
+        else if (r.isAvailable !== false) { const x = get(s, false, +r.id, r); if (x.stage === 'done') mark(x, 0, { stage: all ? 'searching' : 'missing' }); }
+      }
+      for (const h of (Array.isArray(hist) ? hist : (hist && hist.records) || [])) {
+        if (!/downloadFolderImported|^3$/.test(String(h.eventType))) continue;
+        const id = tv ? +h.seriesId : +h.movieId; if (!id) continue;
+        const x = get(s, tv, id, tv ? h.series : h.movie), ep = h.episode || {}, at = Date.parse(h.date) || 0;
+        if (tv && h.episodeId && !x.eps[h.episodeId]) x.eps[h.episodeId] = { s: +ep.seasonNumber, e: +ep.episodeNumber, stage: 'done' };
+        if (at > x.at) x.at = at;
+      }
+    }));
+    const out = [...items.values()].filter(x => x.title).map(x => {
+      const eps = Object.values(x.eps), parts = PIPE.STAGES.map(st => { const l = eps.filter(e => e.stage === st); return l.length ? { stage: st, n: l.length, line: PIPE.epLine(l) } : null; }).filter(Boolean);
+      return { key: x.key, sid: x.sid, app: x.app, kind: x.kind, id: x.id, tmdb: x.tmdb, title: x.title, year: x.year, poster: x.poster, stage: x.stage,
+        progress: x.size > 0 ? Math.round((1 - x.left / x.size) * 1000) / 1000 : 0, eta: x.eta, problem: x.problem, why: x.why, at: x.at, parts,
+        eps: Object.fromEntries(Object.entries(x.eps).map(([k, e]) => [k, { stage: e.stage, progress: e.progress || 0, eta: e.eta || '', problem: e.problem || '' }])) };
+    }).sort((a, b) => PIPE.STAGES.indexOf(a.stage) - PIPE.STAGES.indexOf(b.stage) || (b.at - a.at) || a.title.localeCompare(b.title));
+    return out;
+  });
+}
+
 // ---------- Ratio keeper (lib/ratiokeeper.js): every tracker's upload and download are counted, its standing worked
 // out, and (when chosen) Prowlarr is set per tracker: freeleech only while its ratio is close to the minimum, and a
 // lower priority the worse it stands. Torrents of a tracker that needs upload are not removed by the seeding goals.
@@ -7340,6 +7396,14 @@ const goatServer = http.createServer(async (req, res) => {
       if (t.pin && !same(hash(String(b.pin || ''), t.pin.salt), t.pin.hash)) { sess.switchBad = (sess.switchBad || 0) + 1; sess.switchAt = Date.now(); saveSess(); return send(res, 400, { error: `Wrong PIN for ${t.name}` }); }
       sessions.delete(th(token)); audit(t.name, 'Switched profile', 'from ' + me.name);
       return login(res, t, 'switch');
+    }
+    // On the way to the library: everything Sonarr and Radarr are busy with (or one title's episodes, with sid and id).
+    if (p === '/api/pipeline' && m === 'GET') {
+      if (me.kids) return send(res, 403, { error: 'Not on a kids profile' });
+      const q = new URL(req.url, 'http://x').searchParams, l = (await pipelineAll().catch(() => [])).filter(x => { const sv = db.services.find(y => y.id === x.sid); return sv && allowed(sv); });
+      if (q.get('sid')) { const x = l.find(y => y.sid === q.get('sid') && y.id === +q.get('id')); return send(res, 200, x || { stage: 'done', eps: {}, parts: [] }); }
+      const counts = Object.fromEntries(PIPE.STAGES.map(st => [st, l.filter(x => x.stage === st).length]));
+      return send(res, 200, { counts, items: l.map(({ eps, ...x }) => x) });
     }
     if (p === '/api/power/wake-info' && m === 'GET') { const c = powerCfg(); return send(res, 200, { mac: c.mac || '', on: !!c.mac }); }
     if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });

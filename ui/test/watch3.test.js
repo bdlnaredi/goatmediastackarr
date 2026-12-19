@@ -144,3 +144,30 @@ test('through the server: scores, catch me up, spoilers, CBFC, festivals, new se
     await al.put('/api/me/sync', { anilist: '' }); assert.equal((await al.get('/api/me/sync')).data.anilist.connected, false);
   } finally { await s.stop(); srv.close(); om.close(); an.close(); }
 });
+
+test('on the way to the library: stages from the queue, searches, what is missing and what arrived', async () => {
+  const PIPE = require('../lib/pipeline');
+  assert.equal(PIPE.stageOfRecord({ status: 'downloading', size: 100, sizeleft: 25, timeleft: '00:05:00' }).progress, 0.75);
+  assert.equal(PIPE.stageOfRecord({ status: 'completed', trackedDownloadState: 'importPending' }).stage, 'importing');
+  assert.equal(PIPE.stageOfRecord({ status: 'paused' }).stage, 'queued');
+  assert.deepEqual(PIPE.stageOfRecord({ status: 'warning', trackedDownloadStatus: 'warning', statusMessages: [{ messages: ['No files found'] }] }), { stage: 'problem', progress: 0, problem: 'No files found' });
+  assert.deepEqual(PIPE.searches([{ name: 'EpisodeSearch', status: 'started', body: { episodeIds: [5] } }, { name: 'RefreshSeries', status: 'started' }, { name: 'MoviesSearch', status: 'completed', body: { movieIds: [1] } }]).map(x => x.episodeIds), [[5]]);
+  assert.equal(PIPE.epLine([{ s: 2, e: 3 }, { s: 2, e: 4 }, { s: 2, e: 5 }, { s: 3, e: 1 }]), 'S02E03–E05, S03E01');
+  const fake = fakes.create(), srv = await listen((req, res) => fake.handle(req, res, req.url)), fb = `http://127.0.0.1:${srv.address().port}`;
+  const s = await boot(), a = client(s.base); await setup(a);
+  try {
+    const son = (await a.post('/api/services', { type: 'sonarr', name: 'Sonarr', url: `${fb}/sonarr`, apiKey: 'k' })).data.id;
+    await a.post('/api/services', { type: 'radarr', name: 'Radarr', url: `${fb}/radarr`, apiKey: 'k' });
+    const d = (await a.get('/api/pipeline')).data;
+    assert.equal(d.counts.problem, 1); assert.ok(d.counts.downloading >= 1); assert.ok(d.counts.missing >= 1);
+    const hl = d.items.find(x => x.title === 'Harbor Lights'); assert.equal(hl.stage, 'downloading'); assert.equal(hl.progress, 0.643);
+    assert.deepEqual(hl.parts.map(p => p.stage), ['downloading', 'missing', 'done']); assert.equal(hl.parts[0].line, 'S04E06');
+    assert.equal(d.items[0].stage, 'problem', 'what needs a look first'); assert.match(d.items[0].problem, /eligible for import/);
+    const one = (await a.get(`/api/pipeline?sid=${son}&id=1`)).data; assert.equal(one.eps['1406'].stage, 'downloading'); assert.equal(one.eps['1405'].stage, 'done');
+    // A search started for an episode shows as searching.
+    await a.post('/api/auto', { sid: son, id: 1403 }).catch(() => {});
+    await sleep(15500); await a.get('/api/pipeline'); await sleep(1500);
+    assert.ok((fake.state.cmds || []).some(c => c.name === 'EpisodeSearch'), JSON.stringify(fake.state.cmds));
+    const one2 = (await a.get(`/api/pipeline?sid=${son}&id=1`)).data; assert.ok(Object.values(one2.eps).some(e => e.stage === 'searching') || one2.stage === 'searching', JSON.stringify(one2.parts));
+  } finally { await s.stop(); srv.close(); }
+});

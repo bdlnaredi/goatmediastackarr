@@ -303,6 +303,7 @@ private fun MainShell(state: AppState, me: Me, user: User) {
                 composable("chats") { com.bdlnaredi.goatstack.ui.screens.ChatAppsScreen() }
                 composable("wrapped") { com.bdlnaredi.goatstack.ui.screens.WrappedScreen() }
                 composable("report") { com.bdlnaredi.goatstack.ui.screens.ReportScreen() }
+                composable("pipeline") { com.bdlnaredi.goatstack.ui.screens.PipelineScreen() }
                 composable("switch") { com.bdlnaredi.goatstack.ui.screens.SwitchProfileScreen() }
                 composable("watchsettings") { com.bdlnaredi.goatstack.ui.screens.WatchSettingsScreen() }
                 composable("passkeys") { com.bdlnaredi.goatstack.ui.screens.PasskeysScreen() }

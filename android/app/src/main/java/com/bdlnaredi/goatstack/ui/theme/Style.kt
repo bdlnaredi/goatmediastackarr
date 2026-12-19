@@ -63,6 +63,18 @@ object Styles {
             corner = 6.dp, posterCorner = 6.dp, buttonCorner = 6.dp, cardAlpha = 1f, border = true, density = 0.7f,
             display = FontFamily.SansSerif, displayWeight = FontWeight.SemiBold, titleScale = 0.84f, capsSections = true,
             floatingBar = false, heroScale = 0.72f, darken = 0f),
+        GoatStyle("clay", "Clay", "Soft, puffy and round, friendly and calm (try it with the Clay colours)",
+            corner = 28.dp, posterCorner = 22.dp, buttonCorner = 22.dp, cardAlpha = 1f, border = false, density = 1.08f,
+            display = FontFamily.SansSerif, displayWeight = FontWeight.ExtraBold, titleScale = 1.02f, capsSections = false,
+            floatingBar = true, heroScale = 0.95f, darken = 0f),
+        GoatStyle("pop", "Pop", "Like a comic page: outlined, bold and loud (try it with the Pop colours)",
+            corner = 14.dp, posterCorner = 12.dp, buttonCorner = 12.dp, cardAlpha = 1f, border = true, density = 1f,
+            display = FontFamily.SansSerif, displayWeight = FontWeight.Black, titleScale = 1.1f, capsSections = true,
+            floatingBar = false, heroScale = 0.95f, darken = 0f),
+        GoatStyle("retro", "Retro", "An 80s video shop: chunky italic titles, square corners (try it with the Retro colours)",
+            corner = 8.dp, posterCorner = 4.dp, buttonCorner = 6.dp, cardAlpha = 0.92f, border = true, density = 1f,
+            display = FontFamily.SansSerif, displayWeight = FontWeight.Black, titleScale = 1.15f, capsSections = true,
+            floatingBar = false, heroScale = 1.05f, darken = 0f),
     )
 
     fun byId(id: String): GoatStyle = all.firstOrNull { it.id == id } ?: all.first()

@@ -229,6 +229,7 @@ fun SettingsScreen() {
             item(key = "s" + pair.first().id) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { st -> StyleCard(st, st.id == prefs.style, Modifier.weight(1f)) { set(prefs.copy(style = st.id)) } }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }

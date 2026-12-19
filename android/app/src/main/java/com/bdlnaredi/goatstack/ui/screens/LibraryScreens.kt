@@ -230,6 +230,8 @@ fun DetailScreen(sid: String, kind: String, id: Long) {
     val item = rememberLoad(sid, id) { LibCache.get(ctx, sid).firstOrNull { it.id == id } ?: LibCache.get(ctx, sid, fresh = true).first { it.id == id } }
     var reload by remember { mutableStateOf(0) }
     val series = rememberLoad(sid, id, tv, reload) { if (tv) ctx.api.get<SeriesDetail>("/api/series/$sid/$id") else null }
+    // Where it is on the way to the library (searching, downloading, importing, stuck): its episodes too.
+    val pipe = rememberLoad(sid, id, "pipe", reload) { if (ctx.user.kids == null) runCatching { ctx.api.get<PipeTitle>("/api/pipeline?sid=$sid&id=$id") }.getOrNull() else null }
     // Where the movie's file is saved (a show's folder comes with its seasons).
     val file = rememberLoad(sid, id, tv, reload) { if (!tv) runCatching { ctx.api.get<FileStatus>("/api/filestatus?sid=$sid&id=$id") }.getOrNull() else null }
     var delFile by remember { mutableStateOf<Triple<String, Long, String>?>(null) }  // kind, id (or season), what
@@ -373,9 +375,10 @@ fun DetailScreen(sid: String, kind: String, id: Long) {
                                                 Text(listOf(if (e.date.isNotEmpty()) Format.day(e.date) else "", if (e.runtime > 0) "${e.runtime} min" else "", e.quality, if (e.size > 0) Format.bytes(e.size) else "").filter { it.isNotEmpty() }.joinToString(" · "),
                                                     style = MaterialTheme.typography.labelSmall, color = g.muted)
                                             }
+                                            pipe.value?.eps?.get(e.id.toString())?.takeIf { it.stage != "done" && it.stage != "missing" }?.let { PipeBadge(it.stage, it.progress) }
                                         }
                                         // The episode's story: a short preview, all of it once tapped. "Hide spoilers" keeps it closed until tapped.
-                                        if (e.overview.isNotBlank() && (epOpen || !ctx.prefs.spoilers)) Text(e.overview, style = MaterialTheme.typography.bodySmall, color = g.text.copy(alpha = 0.75f),
+                                        if (e.overview.isNotBlank() && (epOpen || (!ctx.prefs.spoilers && !ctx.user.spoilerFree))) Text(e.overview, style = MaterialTheme.typography.bodySmall, color = g.text.copy(alpha = 0.75f),
                                             maxLines = if (epOpen) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 28.dp, top = 4.dp))
                                         else if (e.overview.isBlank() && epOpen) Text("No description for this episode yet.", style = MaterialTheme.typography.bodySmall, color = g.muted, modifier = Modifier.padding(start = 28.dp, top = 4.dp))
                                         if (epOpen && e.path.isNotEmpty()) Text(e.path, style = MaterialTheme.typography.labelSmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = g.muted, modifier = Modifier.padding(start = 28.dp, top = 4.dp))

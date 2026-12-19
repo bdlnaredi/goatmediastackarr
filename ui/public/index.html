@@ -448,7 +448,7 @@ const tick=(f,ms)=>{liveFns.push(f);return setInterval(()=>{if(!document.hidden)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)liveFns.forEach(f=>{try{f()}catch{}})});
 const UI=(()=>{try{return JSON.parse(localStorage.getItem('mh-ui'))||{}}catch{return{}}})();
 const ACC={Saffron:'#ffb938',Amber:'#f59e0b',Orange:'#fb8c3c',Coral:'#ff7a66',Red:'#ef4444',Crimson:'#e11d48',Rose:'#ff6fae',Magenta:'#e04fd8',Violet:'#a78bfa',Indigo:'#6d7cff',Sky:'#5ab4ff',Cyan:'#22d3ee',Teal:'#2dd4bf',Mint:'#4ade9a',Emerald:'#10b981',Lime:'#a3e635',Gold:'#e6c35c',Slate:'#94a3b8'};
-const STYLE_IDS=['cinema','dash','glass','compact','neon','paper','arr'];
+const STYLE_IDS=['cinema','dash','glass','compact','neon','paper','arr','clay','rangoli','retro','pop'];
 // Arr is the Dashboard style with the *arr apps' layout and colours on top (arr.css), so it is shown as dash + look=arr.
 function applyUI(){const r=document.documentElement,st=STYLE_IDS.includes(UI.style)?UI.style:'cinema';r.dataset.style=st==='arr'?'dash':st;if(st==='arr')r.dataset.look='arr';else delete r.dataset.look;
   // The running light: around the screen, every section, or the one under the pointer; its speed is 1 (slow) to 10 (fast).
@@ -486,7 +486,7 @@ const skel=(n=4)=>Array.from({length:n},()=>'<div class="box"><div class="sk" st
 const fp=s=>String(s||'').replace(/\\/g,' / ');
 const empty=(t,hint)=>`<div class="empty"><span class="eic">${ic('find')}</span><b>${t}</b><div>${hint||''}</div></div>`;
 // The four looks. Each is a whole design (shapes, density, surfaces, artwork), and works with light, dark and every accent.
-const STYLES=[['cinema','Cinema','Dark and poster-first, like a streaming app: big artwork, quiet controls.'],['arr','Arr','Laid out like Sonarr and Radarr: a header bar, the sections down a dark sidebar, flat and dense.'],['neon','Neon','Near-black with glowing accent edges, like a control room at night.'],['paper','Paper','Warm and calm, serif headings and thin lines, like a printed page.'],['dash','Dashboard','Clean cards and clear lists, information first, like Unraid.'],['glass','Glass','Frosted panels floating over the artwork, soft and rounded.'],['compact','Compact','Flat and tight: more on every screen, light on older devices.']];
+const STYLES=[['cinema','Cinema','Dark and poster-first, like a streaming app: big artwork, quiet controls.'],['arr','Arr','Laid out like Sonarr and Radarr: a header bar, the sections down a dark sidebar, flat and dense.'],['neon','Neon','Near-black with glowing accent edges, like a control room at night.'],['paper','Paper','Warm and calm, serif headings and thin lines, like a printed page.'],['dash','Dashboard','Clean cards and clear lists, information first, like Unraid.'],['glass','Glass','Frosted panels floating over the artwork, soft and rounded.'],['compact','Compact','Flat and tight: more on every screen, light on older devices.'],['clay','Clay','Soft and puffy pastel surfaces, like modelling clay. Friendly and calm.'],['rangoli','Rangoli','Warm and festive: marigold, deep pink and peacock teal, with dotted borders like a courtyard on Diwali.'],['retro','Retro','An 80s video shop: a sunset over a grid, chunky titles, cards like VHS boxes.'],['pop','Pop','Like a comic page: thick outlines, hard shadows, bright colours. Loud and easy to read.']];
 const styleOf=()=>STYLES.some(x=>x[0]===UI.style)?UI.style:'cinema';
 function appearHtml(){
   return `<h3>Style</h3><div class="stp" id="stp">${STYLES.map(([k,n,d])=>`<button type="button" class="stc ${styleOf()===k?'on':''}" data-st="${k}" aria-pressed="${styleOf()===k}"><span class="stv" data-v="${k}"><i></i><i></i><i></i><b></b></span><span class="stn">${n}</span><small>${d}</small></button>`).join('')}</div>
@@ -1239,7 +1239,7 @@ function dashView(){
     <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span>${services.some(x=>x.type==='radarr'||x.type==='sonarr')?'<button id="sup" title="Something from the library you have not watched">🎲 Surprise me</button>':''}<button id="cz">${ic('set')}Customize</button></div>
     ${services.length?'':`<div class="panel"><b>Nothing connected yet</b><p class="mute">${me.role==='admin'?'Connect Sonarr, Radarr, qBittorrent or any other app to see it here.':'Ask the admin which apps you can use.'}</p>${me.role==='admin'?'<button class="primary" id="go">Connect an app</button>':''}</div>`}
     ${L.order.filter(k=>!L.hidden.includes(k)).map(k=>S[k]).join('')}`;
-  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();festivalRow();
+  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();festivalRow();if(!me.kids&&services.some(z=>z.type==='sonarr'||z.type==='radarr')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend','<div class="panel" id="pipeh" hidden style="margin-bottom:14px"></div>');pipePanel($('#pipeh'),{home:true})}}
   // The first week of a month: last month's report, for admins.
   if(me.role==='admin'&&new Date().getDate()<=7){const h=$('#m').firstElementChild,pm=new Date(new Date().getFullYear(),new Date().getMonth()-1,1);if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="rpgo"><span><small>${pm.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</small><b>Last month: added, watched, space, trackers and electricity</b></span>${ic('chev')}</button>`);$('#rpgo').onclick=()=>reportOpen(`${pm.getFullYear()}-${String(pm.getMonth()+1).padStart(2,'0')}`)}}
   if([10,11,0].includes(new Date().getMonth())&&services.some(x=>x.type==='tautulli')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="wrgo"><span><small>${wrapYear()} in review</small><b>Your year in Plex: hours, top shows and movies, longest binge</b></span>${ic('chev')}</button>`);$('#wrgo').onclick=()=>wrappedOpen()}}
@@ -2756,15 +2756,40 @@ async function trafficPanel(){
   const tip=tipEl();el.onmousemove=e=>{const r=e.target.closest('[data-tip]');if(!r){tip.hidden=true;return}tip.textContent=r.dataset.tip;tip.hidden=false;tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,e.clientX+12))+'px';tip.style.top=(e.clientY-36)+'px'};
   el.onmouseleave=()=>{tip.hidden=true};
 }
+// ---------- On the way to your library: every movie, show and episode Sonarr and Radarr are busy with, and where it
+// is now (searching, waiting, downloading, importing, stuck, missing, or just arrived). Opens the title's page.
+const PIPE_STAGE={problem:['Stuck','bad'],importing:['Importing','acc'],downloading:['Downloading','acc'],queued:['Waiting','warn'],searching:['Searching','warn'],missing:['Missing','bad'],done:['Just arrived','ok']};
+const pipePill=(st,x)=>{const [t,c]=PIPE_STAGE[st]||[st,''];return `<span class="pill ${c} pst-${st}"${x&&x.problem?` title="${esc(x.problem)}"`:''}>${T(t)}${st==='downloading'&&x&&x.progress?' '+Math.round(x.progress*100)+'%':''}${st==='downloading'&&x&&x.eta?` · ${esc(x.eta)}`:''}</span>`};
+let pipeShow='all';
+async function pipePanel(el,opts={}){
+  if(!el||me.kids)return el&&el.remove();
+  const draw=d=>{if(!document.contains(el))return;
+    const l=d.items.filter(x=>pipeShow==='all'?x.stage!=='done'||!opts.home:x.stage===pipeShow),n=d.counts,busy=PIPE_STAGES.filter(k=>n[k]);
+    if(opts.home){const on=['problem','importing','downloading','queued','searching'].filter(k=>n[k]);if(!on.length&&!n.missing){el.hidden=true;return}el.hidden=false;
+      el.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap"><b class="grow">${T('On the way to your library')}</b>${[...on,'missing'].filter(k=>n[k]).map(k=>`<span class="pill ${PIPE_STAGE[k][1]}">${n[k]} ${T(PIPE_STAGE[k][0]).toLowerCase()}</span>`).join('')}<button class="lnk" data-go>${T('See all')}</button></div>`;
+      el.querySelector('[data-go]').onclick=()=>goto('dl');return}
+    el.innerHTML=`<div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0" class="grow">${T('On the way to your library')}</h3><div class="seg" role="group" aria-label="${T('Show')}">${['all',...busy].map(k=>`<button type="button" data-ps="${k}" class="${pipeShow===k?'on':''}" aria-pressed="${pipeShow===k}">${k==='all'?T('All'):T(PIPE_STAGE[k][0])}${k==='all'?'':' '+n[k]}</button>`).join('')}</div></div>
+      <p class="mute" style="margin:6px 0 8px;font-size:13px">${T('Every movie, show and episode Sonarr and Radarr are busy with: searching, downloading, importing, stuck, or still missing. Tap one to open it.')}</p>
+      ${l.length?`<div class="ppl">${l.slice(0,60).map((x,i)=>`<button type="button" class="ppr" data-pi="${d.items.indexOf(x)}">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy">`:'<span class="cph sq"></span>'}<span class="grow ppm"><b>${esc(x.title)}</b>${x.year?` <span class="mute">${x.year}</span>`:''}
+        <span class="ppp">${x.parts.length?x.parts.map(p=>`<span>${pipePill(p.stage,p.stage===x.stage?x:null)} <span class="mute">${esc(p.line)}</span></span>`).join(''):pipePill(x.stage,x)}</span>
+        ${x.problem?`<span class="mute" style="color:var(--bad-t);font-size:12px">${esc(x.problem)}</span>`:''}${x.stage==='downloading'&&x.progress?`<span class="ppbar"><i style="width:${Math.round(x.progress*100)}%"></i></span>`:''}</span></button>`).join('')}</div>`
+        :`<p class="mute">${pipeShow==='all'?T('Nothing on the way right now.'):T('Nothing here right now.')}</p>`}`;
+    el.querySelectorAll('[data-ps]').forEach(b=>b.onclick=()=>{pipeShow=b.dataset.ps;draw(d)});
+    el.querySelectorAll('[data-pi]').forEach(b=>b.onclick=()=>{const x=d.items[+b.dataset.pi];openInLibrary({sid:x.sid,id:x.id,kind:x.kind==='tv'?'tv':'movie'})});
+  };
+  const load=async()=>{let d;try{d=await api('/api/pipeline')}catch{el.remove();return false}if(!document.contains(el))return false;if(!d.items.some(x=>x.stage===pipeShow))if(pipeShow!=='all')pipeShow='all';draw(d);return true};
+  if(!await load())return;const t=setInterval(async()=>{if(!document.contains(el)||!(await load()))clearInterval(t)},15000);
+}
+const PIPE_STAGES=['problem','importing','downloading','queued','searching','missing','done'];
 function dlView(){
   const s=first('torrent');if(!s)return noSvc('qBittorrent, ruTorrent or Deluge');
   const QB=s.type==='qbittorrent';
   const admin=me.role==='admin',act=b=>qbAct(s.id,b);
-  dlH.length=ulH.length=0;dlSel.clear();setTimeout(trafficPanel,0);
+  dlH.length=ulH.length=0;dlSel.clear();setTimeout(trafficPanel,0);setTimeout(()=>pipePanel($('#pipe')),0);
   $('#m').innerHTML=`<div class="panel"><div class="row" style="gap:30px;align-items:flex-end"><div><div class="mute">Download</div><b id="dv" style="font-size:28px;letter-spacing:-.03em;color:var(--link)">–</b></div>
     <div><div class="mute">Upload</div><b id="uv" style="font-size:22px;color:var(--ok-t)">–</b></div><span class="mute" id="pk" style="margin-left:auto"></span><span class="mute" id="fr"></span><span class="pill" id="vp">VPN</span></div>
     <div id="gr" style="margin-top:10px"></div><div class="row mute" style="justify-content:space-between"><span>2 minutes ago</span><span>now</span></div></div>
-    <div class="panel" id="trf" style="margin-top:14px"></div>
+    <div class="panel" id="trf" style="margin-top:14px"></div><div class="panel" id="pipe" style="margin-top:14px"></div>
     <div class="row" style="margin:14px 0">${QB?'<button id="alt">Speed limits</button>':''}<button id="pa">${ic('pause')}Pause all</button><button id="ra">${ic('play')}Resume all</button><button id="hs">${ic('hist')}History</button>
     ${admin?`<button id="rsb">Ratio and seeding</button>`:''}${admin&&QB?`<button id="lm">Speed limit settings</button><button id="cm">Categories and tags</button>`:''}${!QB?`<span class="mute" style="font-size:13px">${s.type==='deluge'?'Deluge':'ruTorrent'}: categories are its labels. Speed limits and schedules stay in its own page.</span>`:''}</div>
     <div class="row" style="margin-bottom:12px"><input id="sq" type="search" placeholder="Search torrents" aria-label="Search torrents" style="flex:1;min-width:150px">
@@ -3300,6 +3325,9 @@ async function seriesDialog(s,x,cb){
   o.addEventListener('click',e=>{if(e.target.closest('[data-x]'))o.close()});
   let d;try{d=await api(`/api/series/${s.id}/${x.id}`)}catch(e){o.querySelector('#sd').innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
   if(d.ids&&d.ids.tmdb)loadExtras(o.querySelector('#cx'),'tv',d.ids.tmdb);
+  // Where its episodes are on the way to the library (searching, downloading, importing, stuck), kept fresh while open.
+  let pip={eps:{},parts:[],stage:'done'};const pipLoad=()=>api(`/api/pipeline?sid=${encodeURIComponent(s.id)}&id=${x.id}`).then(r=>{const ch=JSON.stringify(r)!==JSON.stringify(pip);pip=r;if(ch&&document.contains(o))try{draw()}catch{}}).catch(()=>{});
+  if(!me.kids){pipLoad();const pt=setInterval(()=>document.contains(o)?pipLoad():clearInterval(pt),15000)}
   // Scores and Catch me up for a show in the library.
   let scH='';if(d.ids&&d.ids.tmdb){scoresFor('tv',d.ids.tmdb,d.ids.imdb).then(h=>{scH=h;if(h&&document.contains(o))try{draw()}catch{}});
     o.addEventListener('click',async e=>{const b=e.target.closest('#lcu');if(!b)return;b.disabled=true;try{catchUpShow(x.title,await api('/api/catchup?id='+d.ids.tmdb))}catch(y){toast(y.message,'bad')}b.disabled=false})}
@@ -3313,7 +3341,7 @@ async function seriesDialog(s,x,cb){
     <td class="aen">${e.num}</td>
     <td class="aet-t"><button type="button" class="aett lnk" data-eopen="${e.id}" title="${T('Open this episode')}">${esc(e.title||'To be announced')}</button>${e.path?`<div class="mute fpath" title="Where the file is saved">${ic('dl')}<span>${esc(e.path)}</span></div>`:''}${e.overview?`<div class="mute epo${me.spoilerFree?' spo':''}" data-eo title="${me.spoilerFree?T('Spoiler-free: tap to show'):'Tap to read all of it'}">${esc(e.overview)}</div>`:''}</td>
     <td class="aed mute">${e.date?esc(new Date(e.date).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})):''}${e.runtime?`<br><small>${e.runtime} min</small>`:''}</td>
-    <td class="aes">${e.has?`<span class="pill ok">${esc(e.quality||'Downloaded')}</span>`:e.aired?'<span class="pill bad">Missing</span>':'<span class="pill">Not aired</span>'}</td>
+    <td class="aes">${(ps=>ps&&ps.stage!=='done'&&ps.stage!=='missing'?pipePill(ps.stage,ps)+(ps.problem?`<div class="mute" style="font-size:12px;color:var(--bad-t)">${esc(ps.problem)}</div>`:''):'')(pip.eps[e.id])||(e.has?`<span class="pill ok">${esc(e.quality||'Downloaded')}</span>`:e.aired?'<span class="pill bad">Missing</span>':'<span class="pill">Not aired</span>')}</td>
     <td class="aea">${canAdd?`<button class="icon" data-es="${e.id}" aria-label="Search for episode ${e.num}" title="Search for this episode">${ic('find')}</button><button class="icon" data-ei="${e.id}" aria-label="${T('Choose a release')}: ${e.num}" title="${T('Choose a release (interactive search)')}">${ic('rel')}</button>`:''}${admin&&e.has?`<button class="icon" data-ed="${e.id}" aria-label="Delete the file of episode ${e.num}" title="Delete this episode's file from disk">${ic('trash')}</button>`:''}</td></tr>`;
   const draw=()=>{
     const tot=d.episodes.length,have=d.episodes.filter(q=>q.has).length,aired=d.episodes.filter(q=>q.aired||q.has).length;
@@ -3325,6 +3353,7 @@ async function seriesDialog(s,x,cb){
       facts:[(x.runtime?x.runtime+' min':''),(x.genres||[]).slice(0,3).join(', ')],
       labels:[[ic('tv'),T('Network'),x.maker],[ic('dl'),T('Path'),d.folder],[ic('box'),T('Size'),x.size?fmt(x.size):''],[ic('film'),T('Quality profile'),(x.profile||canAdd)?profPick(s,x):'','',1],
         [ic('info'),T('Status'),LSTAT[x.status]||x.status,x.status==='continuing'?'ok':x.status==='ended'?'bad':''],[ic('tv'),T('Episodes'),`${have} / ${tot}`,have>=aired&&aired?'ok':have<aired?'bad':'']],
+      extra:pip.parts&&pip.parts.some(q=>q.stage!=='done')?`<div class="ppp" style="margin:6px 0">${pip.parts.map(q=>`<span>${pipePill(q.stage,q.stage===pip.stage?pip:null)} <span class="mute">${esc(q.line)}</span></span>`).join('')}</div>`:'',
       ids:idChips(d.ids,arrBtn(s,arr)),sc:scH,cu:HAS_PLAYS()&&d.ids&&d.ids.tmdb,overview:x.overview})
     +`<h3 class="asec">${T('Seasons')}</h3>${nums.map(n=>{const st=stat(n),se=seas(n),isOpen=open.has(n),air=st.e.filter(q=>q.aired||q.has).length,cls=st.total&&st.have>=st.total?'ok':st.have<air?'bad':'acc';
       return `<section class="asn ${isOpen?'o':''}"><div class="asnh" data-sh="${n}"><span class="chev ${isOpen?'o':''}">${ic('chev')}</span>
@@ -3451,6 +3480,7 @@ function showDetail(x){
     ${x.about?`<h3 class="asec">About the series</h3><p class="mute">${esc(x.about)}</p>`:''}
     <div class="mute" id="st" role="status" style="margin:8px 0"></div><div id="rl"></div><div id="cx" style="min-width:0"></div></div>`;
   if(lib&&x.item&&x.item.tmdb)scoresFor('movie',x.item.tmdb,'').then(h=>{const m=o.querySelector('#msc');if(m&&h)m.innerHTML=h});
+  if(lib&&x.id&&!me.kids)api(`/api/pipeline?sid=${encodeURIComponent(x.sid)}&id=${x.id}`).then(r=>{const m=o.querySelector('#msc');if(m&&r.stage&&r.stage!=='done')m.insertAdjacentHTML('beforebegin',`<div class="ppp" style="margin:6px 0">${pipePill(r.stage,r)}${r.problem?` <span class="mute" style="color:var(--bad-t)">${esc(r.problem)}</span>`:''}</div>`)}).catch(()=>{});
   o.classList.add('ad');
   let close;
   if(document.querySelector('#app main')){mountPage(o);close=()=>o.close()}

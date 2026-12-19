@@ -97,7 +97,12 @@ function create(opts = {}) {
     if (!tv && p === '/api/v3/collection') return json(res, [{ id: 1, tmdbId: 10, title: 'Demo Saga', monitored: false, images: [], movies: [{ tmdbId: 5001, title: st.movies[0].title }, { tmdbId: 5002, title: st.movies[1].title }, { tmdbId: 6300, title: 'Demo Saga III' }] }]);
     if (p === '/api/v3/rootfolder') return json(res, [{ path: tv ? '/tv' : '/movies' }]);
     if (p === '/api/v3/indexer/testall' || p === '/api/v3/downloadclient/testall') return json(res, []);
-    if (p === '/api/v3/command' && m === 'POST') { if (data.name === 'ManualImport') (st.imports = st.imports || []).push({ app: type, ...data }); (st.cmds = st.cmds || []).push({ app: type, ...data }); return json(res, { id: 1, name: data.name }); }
+    // Running commands: searches started in the last minute are still going.
+    if (p === '/api/v3/command' && m === 'GET') return json(res, (st.cmds || []).filter(c => c.app === type).map((c, i) => ({ id: i + 1, name: c.name, status: Date.now() - (c.at || 0) < 60000 ? 'started' : 'completed', body: c })));
+    // What arrived in the last day: one episode and one movie, two hours ago.
+    if (p === '/api/v3/history/since') return json(res, tv ? [{ eventType: 'downloadFolderImported', date: new Date(now - 2 * 3600e3).toISOString(), seriesId: 1, episodeId: 1405, episode: { seasonNumber: 4, episodeNumber: 5, title: 'Episode 5' }, series: sonarrOut(a[0]) }]
+      : [{ eventType: 'downloadFolderImported', date: new Date(now - 2 * 3600e3).toISOString(), movieId: a[1] ? a[1].id : 1, movie: radarrOut(a[1] || a[0]) }]);
+    if (p === '/api/v3/command' && m === 'POST') { if (data.name === 'ManualImport') (st.imports = st.imports || []).push({ app: type, ...data }); (st.cmds = st.cmds || []).push({ app: type, at: Date.now(), ...data }); return json(res, { id: 1, name: data.name }); }
     // Below the quality their profile wants ("cutoff unmet"): two films, three episodes.
     if (p === '/api/v3/wanted/cutoff') {
       const q720 = { quality: { quality: { id: 4, name: 'HDTV-720p' } } };
@@ -114,8 +119,8 @@ function create(opts = {}) {
       return json(res, [{ ...file, movie: mv ? { id: mv.id, title: mv.title, year: mv.year } : null, rejections: mv ? file.rejections : [{ reason: 'Unknown Movie' }] }]);
     }
     if (p === '/api/v3/queue/details') return json(res, (st.queueDetails || []).filter(r => (q.get('movieId') && +r.movieId === +q.get('movieId')) || (q.get('seriesId') && +r.seriesId === +q.get('seriesId'))));
-    if (p === '/api/v3/queue') return json(res, { records: [{ id: 1, title: 'Harbor.Lights.S04E06', size: 1.4e9, sizeleft: 5e8, timeleft: '00:12:00', status: 'downloading', trackedDownloadStatus: 'ok', series: { title: 'Harbor Lights' }, movie: { title: 'Glass Meridian' } },
-      { id: 2, title: 'Stuck.Release.1080p', size: 2e9, sizeleft: 2e9, status: 'warning', trackedDownloadStatus: 'warning', statusMessages: [{ messages: ['No files found are eligible for import'] }], series: { title: 'Night Shift' } }].slice(0, tv ? 2 : 1).concat((st.importing || []).map((h, i) => ({ id: 90 + i, title: 'Importing', downloadId: h.toUpperCase(), trackedDownloadState: 'importPending' }))), totalRecords: 2 });
+    if (p === '/api/v3/queue') return json(res, { records: [{ id: 1, title: 'Harbor.Lights.S04E06', size: 1.4e9, sizeleft: 5e8, timeleft: '00:12:00', status: 'downloading', trackedDownloadStatus: 'ok', series: { title: 'Harbor Lights' }, movie: { title: 'Glass Meridian' }, seriesId: 1, episodeId: 1406, seasonNumber: 4, episode: { seasonNumber: 4, episodeNumber: 6, title: 'Episode 6' }, movieId: 1 },
+      { id: 2, title: 'Stuck.Release.1080p', size: 2e9, sizeleft: 2e9, status: 'warning', trackedDownloadStatus: 'warning', statusMessages: [{ messages: ['No files found are eligible for import'] }], series: { title: 'Night Shift' }, seriesId: 2, episodeId: 2101, episode: { seasonNumber: 1, episodeNumber: 1 } }].slice(0, tv ? 2 : 1).concat((st.importing || []).map((h, i) => ({ id: 90 + i, title: 'Importing', downloadId: h.toUpperCase(), trackedDownloadState: 'importPending' }))), totalRecords: 2 });
     if (p === '/api/v3/release' && m === 'GET') st.lastRelease = q.toString();
     if (p === '/api/v3/release') return json(res, [
       { guid: 'g1', indexerId: 1, title: 'Demo.Release.2024.1080p.WEB-DL.DDP5.1.H264-GRP', size: 4.2e9, seeders: 182, leechers: 9, indexer: 'DemoTracker', quality: { quality: { name: 'WEBDL-1080p' } }, age: 3, languages: [{ id: 1, name: 'English' }], infoUrl: 'https://tracker.example/details/12345', protocol: 'torrent', releaseGroup: 'GRP' },

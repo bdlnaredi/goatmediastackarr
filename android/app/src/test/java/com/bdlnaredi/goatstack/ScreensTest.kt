@@ -387,20 +387,44 @@ class ScreensTest {
         openFromMore("Monthly report"); waitFor("November 2026"); waitFor("Added: 4 movies, 31 episodes."); shot("96-monthly-report")
     }
 
-    @Test fun watchingExtras() {
+    @Test fun festivalRow() {
         connect()
         show()
         waitFor("Playing now")
         scrollTo("Diwali in 3 days"); waitFor("Festival of Lights"); shot("97-festival-row")
+    }
+
+    @Test fun scoresOnTitle() {
+        connect()
+        show()
+        waitFor("Playing now")
         tap("Discover"); waitFor("Quiet Orbit")
         compose.onAllNodesWithText("Quiet Orbit").onFirst().performClick(); waitFor("Some signals")
         waitFor("IMDb"); waitFor("8.4"); waitFor("91%"); shot("98-scores")
-        back()
-        openFromMore("Shared screens and seasons"); waitFor("Switch profile"); waitFor("Now: Diwali in 3 days.")
+    }
+
+    @Test fun watchSettingsPage() {
+        connect()
+        show()
+        waitFor("Playing now")
+        openFromMore("Shared screens and seasons"); waitFor("Kids profiles without a PIN too"); waitFor("Now: Diwali in 3 days.")
         scrollTo("Check now"); tap("Check now"); waitFor("Harbor Lights season 3"); shot("99-watch-settings")
-        back()
+    }
+
+    @Test fun switchProfilePage() {
+        connect()
+        show()
+        waitFor("Playing now")
         openFromMore("Switch profile"); waitFor("Who's watching?"); waitFor("Chhotu")
         tap("Ravi"); waitFor("PIN for Ravi"); shot("100-switch-profile")
+    }
+
+    @Test fun onTheWay() {
+        connect()
+        show()
+        waitFor("Playing now")
+        openFromMore("On the way"); waitFor("Night Shift"); waitFor("Stuck"); waitFor("No files found are eligible for import")
+        waitFor("Downloading 64%"); waitFor("S02E06–E08"); shot("101-on-the-way")
     }
 
     @Test fun version4Pages() {

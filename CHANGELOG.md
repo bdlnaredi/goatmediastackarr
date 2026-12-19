@@ -4,6 +4,9 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **On the way to your library** (Downloads, Home, and *On the way* in the app's menu). Every movie, show, season and episode that Sonarr and Radarr are busy with, and where it is now: *Searching*, *Waiting*, *Downloading* (how far, and how long is left), *Importing*, *Stuck* (with the reason), *Missing* (aired but not here, with nothing coming), or *Just arrived*. A show's page shows it for each episode too, and a movie's page for the movie.
+- **Four new styles** (Appearance): **Clay**, soft and puffy pastels; **Rangoli**, warm and festive with marigold, deep pink and peacock teal; **Retro**, an 80s video shop with a sunset over a grid; and **Pop**, a comic page with thick outlines and bright colours. The app has them too, as styles and colour themes.
+
 - **Tidier settings**. Download rules (and Account) fold each section to its name, like *Preferred audio language*, *Import finished downloads*, *Speed schedule* or *Seeding rules*: tap one to open it. *Find a setting* at the top shows only the sections that mention what you type, and *Open all* / *Close all* do what they say. The same in the app's Download rules.
 
 - **Scores** (title pages, web and app). IMDb, Rotten Tomatoes and Metacritic under each title. Add a free OMDb key (Settings → Lists) for every title; without one, movies in Radarr show the scores Radarr keeps. The library can be sorted by Rotten Tomatoes too.

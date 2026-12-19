@@ -306,6 +306,7 @@ fun HomeScreen() {
             }
         }
 
+        item(key = "pipeline") { PipelineCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         item(key = "festival") { FestivalRow() }
         item(key = "foryou") { Column { ForYouRows() } }
 

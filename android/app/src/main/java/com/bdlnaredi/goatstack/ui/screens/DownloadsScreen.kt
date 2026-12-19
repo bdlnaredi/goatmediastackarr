@@ -122,6 +122,8 @@ fun DownloadsScreen() {
 private fun TrafficCard(live: Pair<Long, Long>? = null) {
     val ctx = LocalCtx.current
     val g = LocalGoat.current
+    // Above the speeds: what is on its way to the library (searching, downloading, importing, stuck, missing).
+    PipelineCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
     var open by rememberSaveable { mutableStateOf(false) }
     val data = rememberLoad("traffic") { runCatching { ctx.api.get<com.bdlnaredi.goatstack.data.Traffic>("/api/traffic?days=7") }.getOrNull() }
     val t = data.value?.takeIf { it.days.isNotEmpty() }
