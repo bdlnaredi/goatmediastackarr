@@ -188,7 +188,29 @@ function create(o) {
     return get(url, opt, 'TMDB');
   }
 
-  return { list, warm, enabled, details, providers, providerList, findImdb, person, collection, recommendations, byMaker, LISTS, NAMES };
+  // Finding a title by its name (for AniList's planning list): the best match, nearest that year.
+  async function search(kind, q, year) {
+    const [url, opt] = tmdbAuth(`/search/${kind === 'tv' ? 'tv' : 'movie'}`, { query: String(q).slice(0, 200), ...(year ? { [kind === 'tv' ? 'first_air_date_year' : 'year']: String(year) } : {}) });
+    return (((await get(url, opt, 'TMDB')) || {}).results || []);
+  }
+  // One season of a show, with each episode's title and story (for "Catch me up").
+  async function season(id, n) {
+    const [url, opt] = tmdbAuth(`/tv/${posInt(id)}/season/${Math.max(0, Math.round(+n) || 0)}`);
+    return get(url, opt, 'TMDB');
+  }
+  // Keyword numbers for words (for festival rows), then titles with any of them.
+  async function keywords(words) {
+    const out = [];
+    for (const w of words.slice(0, 5)) { const [url, opt] = tmdbAuth('/search/keyword', { query: String(w) }); const r = ((await get(url, opt, 'TMDB').catch(() => null)) || {}).results || [];
+      const hit = r.find(k => String(k.name).toLowerCase() === String(w).toLowerCase()) || r[0]; if (hit && +hit.id > 0) out.push(+hit.id); }
+    return out;
+  }
+  async function byKeywords(kind, ids, lang) {
+    const [url, opt] = tmdbAuth(`/discover/${kind === 'tv' ? 'tv' : 'movie'}`, { with_keywords: ids.join('|'), sort_by: 'popularity.desc', 'vote_count.gte': '20', ...(lang ? { with_original_language: lang } : {}) });
+    return get(url, opt, 'TMDB');
+  }
+
+  return { list, warm, enabled, details, providers, search, season, keywords, byKeywords, providerList, findImdb, person, collection, recommendations, byMaker, LISTS, NAMES };
 }
 
 module.exports = { create, LISTS, NAMES };

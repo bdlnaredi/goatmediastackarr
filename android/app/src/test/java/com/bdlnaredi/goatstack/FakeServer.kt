@@ -58,6 +58,15 @@ class FakeServer(private val server: MockWebServer) : Dispatcher() {
             p == "/api/gaps" -> json("""{"auto":false,"shows":[{"sid":"s1","seriesId":7,"title":"Harbor Lights","year":2022,"tmdb":0,"ended":false,"poster":"/img/p5.png","seasons":[{"season":2,"kind":"gap","have":7,"aired":8,"missing":[{"id":71,"n":7}],"text":"S02: 1–6, 8 here, 7 missing"}]}]}""")
             p == "/api/gaps/search" -> json("""{"n":1}""")
             p == "/api/gaps/auto" -> json("""{"auto":true}""")
+            p == "/api/scores" -> json("""{"imdb":8.4,"imdbVotes":120345,"rt":91,"mc":77,"via":"omdb","omdb":true}""")
+            p == "/api/catchup" -> json("""{"last":{"season":1,"number":3,"title":"The Lighthouse"},"at":1765000000000,"ago":"3 weeks ago","recap":[{"season":1,"number":2,"title":"Fog","overview":"The fog rolls in."},{"season":1,"number":3,"title":"The Lighthouse","overview":"Mara climbs the tower."}],"next":{"season":1,"number":4,"title":"Low Tide"}}""")
+            p == "/api/festival" -> json("""{"on":true,"id":"diwali","name":"Diwali","emoji":"🪔","line":"Diwali in 3 days","have":[{"type":"movie","id":501,"title":"Festival of Lights","year":"2019","poster":"/img/p4.png","available":5,"inLib":true}],"more":[{"type":"movie","id":502,"title":"Diya","year":"2023","poster":"/img/p5.png"}]}""")
+            p == "/api/switch" && request.method == "GET" -> json("""{"on":true,"list":[{"id":"u2","name":"Ravi","kids":false,"pin":true},{"id":"u3","name":"Chhotu","kids":true,"pin":false}]}""")
+            p == "/api/switch" -> json("""{"user":{"id":"u2","name":"Ravi","role":"user"}}""")
+            p == "/api/watchsettings" -> json("""{"switcher":true,"kidsNoPin":true,"festivals":true,"newSeason":{"on":true,"auto":false},"festival":{"name":"Diwali","line":"Diwali in 3 days"}}""")
+            p == "/api/newseason/check" -> json("""{"found":[{"title":"Harbor Lights","season":3}]}""")
+            p == "/api/listsettings" -> json("""{"omdb":{"on":true,"hint":"••••ab12"},"anilist":"12345"}""")
+            p == "/api/me/spoilers" -> json("""{"spoilerFree":true}""")
             p == "/api/wheretowatch" -> json("""{"region":"IN","link":"","services":[{"id":8,"name":"Netflix","logo":""},{"id":122,"name":"JioHotstar","logo":""}],"mine":["Netflix"],"ask":true}""")
             p == "/api/logins" -> json("""{"list":[{"site":"torrentday.com","name":"TorrentDay","days":89,"url":"https://torrentday.com","last":${System.currentTimeMillis() - 85 * 86_400_000L},"left":4}],"suggest":[]}""")
             p == "/api/logins/done" -> json("""{"site":"torrentday.com","left":89}""")
@@ -151,7 +160,7 @@ class FakeServer(private val server: MockWebServer) : Dispatcher() {
         }
     }
 
-    private fun me() = """{"setup":false,"version":"0.3.0","goat":true,"plexLogin":true,"user":${if (signedIn) """{"id":"u1","name":"Ann","role":"${if (admin) "admin" else "user"}","lists":{"tmdb":true,"trakt":true},"plex":{"name":"ann.plex"},"avatar":"/img/p3.png","email":"ann@example.com","notify":"https://ntfy.sh/ann-goat"}""" else "null"}}"""
+    private fun me() = """{"setup":false,"version":"0.3.0","goat":true,"plexLogin":true,"user":${if (signedIn) """{"id":"u1","name":"Ann","role":"${if (admin) "admin" else "user"}","lists":{"tmdb":true,"trakt":true},"plex":{"name":"ann.plex"},"avatar":"/img/p3.png","email":"ann@example.com","notify":"https://ntfy.sh/ann-goat","switcher":true}""" else "null"}}"""
 
     private fun live(): String {
         val tops = (0..2).joinToString(",") { i -> """{"hash":"h$i","name":"${titles[i + 3]}.2026.2160p.WEB-DL","progress":${listOf(0.72, 0.31, 0.08)[i]},"speed":${listOf(9_400_000, 6_100_000, 2_800_000)[i]},"eta":${listOf(380, 1900, 5400)[i]},"size":${listOf(14_000_000_000, 6_500_000_000, 2_100_000_000)[i]}}""" }

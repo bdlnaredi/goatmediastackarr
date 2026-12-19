@@ -105,7 +105,7 @@ object LibCache {
 }
 
 private val SORTS = listOf("added" to "Newest added", "title" to "Name A–Z", "titleDesc" to "Name Z–A", "year" to "Newest year", "yearAsc" to "Oldest year",
-    "rating" to "Best rated", "size" to "Biggest", "missing" to "Most missing", "next" to "Next episode")
+    "rating" to "Best rated", "rt" to "Rotten Tomatoes", "size" to "Biggest", "missing" to "Most missing", "next" to "Next episode")
 private val SHOWS = listOf("" to "Everything", "missing" to "Missing something", "complete" to "Complete", "mon" to "Monitored", "unmon" to "Not monitored")
 private val STATUS = mapOf("continuing" to "Continuing", "ended" to "Ended", "upcoming" to "Upcoming", "released" to "Released", "inCinemas" to "In cinemas", "announced" to "Announced", "tba" to "To be announced", "deleted" to "Removed")
 
@@ -144,7 +144,7 @@ fun LibraryScreen() {
         val data = rememberLoad(cur.id) { LibCache.get(ctx, cur.id, fresh = true) }
         // Sort and filters as drop-down menus on one line (scrolls sideways when they do not fit).
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MenuChip(SORTS.filter { it.first != "next" || tvLib }, sort, { sort = it; page = 0 }, Icons.AutoMirrored.Rounded.Sort, "Sort")
+            MenuChip(SORTS.filter { (it.first != "next" || tvLib) && (it.first != "rt" || !tvLib) }, sort, { sort = it; page = 0 }, Icons.AutoMirrored.Rounded.Sort, "Sort")
             MenuChip(SHOWS, show, { show = it; page = 0 }, Icons.Rounded.FilterList, "Show")
             val all = data.value.orEmpty()
             val statuses = all.map { it.status }.filter { it.isNotBlank() }.distinct().sortedBy { STATUS[it] ?: it }
@@ -167,6 +167,7 @@ fun LibraryScreen() {
                     "year" -> l.sortedByDescending { it.year }
                     "yearAsc" -> l.sortedBy { if (it.year > 0) it.year else 9999 }
                     "rating" -> l.sortedByDescending { it.rating }
+                    "rt" -> l.sortedByDescending { it.rt }
                     "missing" -> l.sortedByDescending { it.missing }
                     "size" -> l.sortedByDescending { it.size }
                     "next" -> l.sortedBy { it.next.ifBlank { "9999" } }

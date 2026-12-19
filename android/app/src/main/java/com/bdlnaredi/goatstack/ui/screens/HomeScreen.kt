@@ -306,6 +306,7 @@ fun HomeScreen() {
             }
         }
 
+        item(key = "festival") { FestivalRow() }
         item(key = "foryou") { Column { ForYouRows() } }
 
         val reqs = requests.value.orEmpty()

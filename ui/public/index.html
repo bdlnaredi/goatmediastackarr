@@ -702,7 +702,8 @@ async function syncPanel(){
   const el=$('#syp');if(!el)return;let d;try{d=await api('/api/me/sync')}catch{el.remove();return}
   if(!document.contains(el))return;const t=d.trakt,l=d.letterboxd,when=x=>x?ago(x):'not yet';
   const rf=d.refract||{};
-  el.innerHTML=`<h3 style="margin-top:0">Trakt, Letterboxd and Refract</h3><p class="mute" style="margin-top:0">Your watchlist here follows them${d.auto?', and what lands on it is asked for straight away':''}. Checked every half hour.</p>
+  const al=d.anilist||{opts:{}};
+  el.innerHTML=`<h3 style="margin-top:0">Trakt, Letterboxd, Refract and AniList</h3><p class="mute" style="margin-top:0">Your watchlist here follows them${d.auto?', and what lands on it is asked for straight away':''}. Checked every half hour.</p>
     <div class="box"><div class="row" style="gap:10px"><b class="grow">Trakt</b>${t.connected?`<span class="pill ok">${esc(t.name||'Connected')}</span>`:''}</div>
       ${t.connected?`<div class="mute" style="font-size:13px;margin:4px 0">Last synced ${esc(when(t.last))}${t.counts?` · ${t.counts.added} in, ${t.counts.sent} out`:''}${t.histSent?` · ${t.histSent} plays sent`:''}${t.error?` · <span style="color:var(--bad-t)">${esc(t.error)}</span>`:''}</div>
         <label class="chk"><input type="checkbox" id="tw" ${t.opts.watchlist?'checked':''}>Watchlist, both ways</label><label class="chk"><input type="checkbox" id="th" ${t.opts.history?'checked':''}>What I finish in Plex goes to my Trakt history</label>
@@ -716,7 +717,13 @@ async function syncPanel(){
         <label class="chk"><input type="checkbox" id="rfh" ${rf.opts.history?'checked':''}>My Refract history counts as watched here</label><label class="chk"><input type="checkbox" id="rfs" ${rf.opts.send?'checked':''}>What I finish in Plex, Jellyfin and the app goes to Refract</label>
         <div class="row" style="margin-top:6px"><button id="rfnow">Sync now</button><button id="rfoff" class="danger">Disconnect</button></div>`
       :`<p class="mute" style="font-size:13px;margin:4px 0">Track what you watch on <a href="https://getrefract.app" target="_blank" rel="noopener">Refract</a>: make a personal key there (Settings → Developers → Personal keys, with history access) and paste it here.</p>
-        <form id="rff" class="row" style="gap:8px"><input name="k" placeholder="rfk_…" style="max-width:300px" autocomplete="off" spellcheck="false"><button class="primary">Connect</button></form>`}</div><div class="err" id="sye"></div>`;
+        <form id="rff" class="row" style="gap:8px"><input name="k" placeholder="rfk_…" style="max-width:300px" autocomplete="off" spellcheck="false"><button class="primary">Connect</button></form>`}</div>
+    ${al.can||al.connected?`<div class="box" style="margin-top:10px"><div class="row" style="gap:10px"><b class="grow">AniList</b>${al.connected?`<span class="pill ok">${esc(al.name||'Connected')}</span>`:''}</div>
+      ${al.connected?`<div class="mute" style="font-size:13px;margin:4px 0">Last synced ${esc(when(al.last))}${al.sent?` · ${al.sent} episodes marked`:''}${al.planned?` · ${al.planned} from your Planning list`:''}${al.error?` · <span style="color:var(--bad-t)">${esc(al.error)}</span>`:''}</div>
+        <label class="chk"><input type="checkbox" id="als" ${al.opts.send?'checked':''}>Anime I finish here is marked on my AniList</label><label class="chk"><input type="checkbox" id="alp" ${al.opts.plan?'checked':''}>My AniList "Planning" list joins my watchlist</label>
+        <div class="row" style="margin-top:6px"><button id="alnow">Sync now</button><button id="aloff" class="danger">Disconnect</button></div>`
+      :`<p class="mute" style="font-size:13px;margin:4px 0">1. <a href="${esc(al.url)}" target="_blank" rel="noopener">Open AniList and allow GoatMediaStackarr</a>. 2. AniList shows a long token: copy it and paste it here.</p>
+        <form id="alf" class="row" style="gap:8px"><input name="k" placeholder="Token from AniList" style="max-width:300px" autocomplete="off" spellcheck="false"><button class="primary">Connect</button></form>`}</div>`:''}<div class="err" id="sye"></div>`;
   const er=$('#sye'),opt=()=>api('/api/me/sync','PUT',{trakt:{watchlist:$('#tw').checked,history:$('#th').checked}}).then(()=>toast('Saved','ok')).catch(x=>er.textContent=x.message);
   if($('#tw')){$('#tw').onchange=opt;$('#th').onchange=opt}
   if($('#tnow'))$('#tnow').onclick=async()=>{const b=$('#tnow');b.disabled=true;b.textContent='Syncing…';try{const r=await api('/api/me/sync/now','POST');if(r.trakt||r.letterboxd)er.textContent=r.trakt||r.letterboxd;else toast('Synced','ok')}catch(x){er.textContent=x.message}syncPanel()};
@@ -736,6 +743,12 @@ async function syncPanel(){
   const ro=()=>api('/api/me/sync','PUT',{refractOpts:{history:$('#rfh').checked,send:$('#rfs').checked}}).then(()=>toast('Saved','ok')).catch(x=>er.textContent=x.message);
   if($('#rfh')){$('#rfh').onchange=ro;$('#rfs').onchange=ro}
   if($('#rfnow'))$('#rfnow').onclick=async()=>{const b=$('#rfnow');b.disabled=true;b.textContent='Syncing…';try{const r=await api('/api/me/sync/now','POST');if(r.refract)er.textContent=r.refract;else toast('Synced','ok')}catch(x){er.textContent=x.message}syncPanel();histPanel()};
+  if($('#alf'))$('#alf').onsubmit=async e=>{e.preventDefault();er.textContent='';const b=e.target.querySelector('button');b.disabled=true;
+    try{await api('/api/me/sync','PUT',{anilist:e.target.k.value.trim()});toast('AniList connected','ok');setTimeout(syncPanel,4000);syncPanel()}catch(x){er.textContent=x.message;b.disabled=false}};
+  const ao=()=>api('/api/me/sync','PUT',{anilistOpts:{send:$('#als').checked,plan:$('#alp').checked}}).then(()=>toast('Saved','ok')).catch(x=>er.textContent=x.message);
+  if($('#als')){$('#als').onchange=ao;$('#alp').onchange=ao}
+  if($('#alnow'))$('#alnow').onclick=async()=>{const b=$('#alnow');b.disabled=true;b.textContent='Syncing…';try{const r=await api('/api/me/sync/now','POST');if(r.anilist)er.textContent=r.anilist;else toast('Synced','ok')}catch(x){er.textContent=x.message}syncPanel()};
+  if($('#aloff'))$('#aloff').onclick=async()=>{if(!confirm('Disconnect AniList? Nothing is removed there.'))return;await api('/api/me/sync','PUT',{anilist:''}).catch(()=>{});syncPanel()};
   if($('#rfoff'))$('#rfoff').onclick=async()=>{if(!confirm('Disconnect Refract? Nothing is removed there, and what came in stays counted as watched here.'))return;await api('/api/me/sync','PUT',{refract:''}).catch(()=>{});syncPanel()};
 }
 // Account → Passkeys: the ones you have, add one on this device, remove one.
@@ -860,7 +873,7 @@ function invitePanel(){
       <label class="mute">${T('People')} <select name="max">${[[1,'1'],[5,'5'],[10,'10'],[0,'Any number']].map(([v,n])=>`<option value="${v}">${T(n)}</option>`).join('')}</select></label>
       <label class="mute">${T('They can')} <select name="pre"><option value="std">${T('Standard')}</option><option value="view">${T('View only')}</option></select></label>
       <label class="mute">Guest pass <select name="guest"><option value="0">No end</option>${[[1,'Their profile ends after a day'],[3,'…after a weekend (3 days)'],[7,'…after a week'],[30,'…after a month']].map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></label>
-      <label class="chk"><input type="checkbox" name="kids">${T('Kids profile')}</label><label class="mute">${T('up to age')} <select name="age">${[4,7,10,13,16].map(a=>`<option ${a===7?'selected':''}>${a}</option>`).join('')}</select></label></div>
+      <label class="chk"><input type="checkbox" name="kids">${T('Kids profile')}</label><label class="mute">${T('up to age')} <select name="age">${[4,7,10,13,16].map(a=>`<option value="${a}" ${a===7?'selected':''}>${ageLbl(a)}</option>`).join('')}</select></label></div>
       <div class="mute" style="margin-top:12px">${T('Apps they can open')}</div><div>${services.map(x=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-ia="${x.id}" ${['seerr','plex','jellyfin'].includes(x.type)?'checked':''}>${esc(x.name)}</label>`).join('')}</div>
       ${services.some(x=>x.type==='plex')?`<label class="chk" style="margin-top:12px"><input type="checkbox" name="viaplex" ${PLEXONLY?'checked disabled':''}>${T('Plex accounts only: they join with their Plex account (no password)')}${PLEXONLY?` <span class="mute">(${T('always, while Plex only is on')})</span>`:''}</label>`:''}
       ${services.some(x=>x.type==='plex')?`<div style="margin-top:12px"><label class="chk"><input type="checkbox" name="plexon">Share my Plex libraries with them (they give their Plex account's email; plex.tv sends them the invite)</label><div id="ivpl" class="mute" style="margin:4px 0 0 28px"></div></div>`:''}
@@ -930,7 +943,7 @@ function codeView(ticket){
     try{await api('/api/login/2fa','POST',{ticket,code:e.target.code.value.trim()});start()}
     catch(x){$('#e').textContent=x.message;if(/start again|expired|too many/i.test(x.message))setTimeout(()=>authView(false,false),1500)}};
 }
-const ICONS={lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',key:'<circle cx="7.5" cy="15.5" r="4"/><path d="m10.5 12.5 9-9M16 7l3 3M13.5 9.5l2 2"/>',rel:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',goat:'<path d="M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+const ICONS={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',server:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',key:'<circle cx="7.5" cy="15.5" r="4"/><path d="m10.5 12.5 9-9M16 7l3 3M13.5 9.5l2 2"/>',rel:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',goat:'<path d="M12 3 3 7.5l9 4.5 9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
  mb:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
  sub:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h3M13 11h4M7 15h5M15 15h2"/>',
  nzb:'<path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9H7z"/><path d="M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5"/>',
@@ -1055,8 +1068,8 @@ function render(){
   const so=async()=>{liveStop();await api('/api/logout','POST');me=null;start()};$('#out').onclick=so;
   $('#ap').onclick=appearance;$('#ap3').onclick=appearance;$('#qs2').onclick=quick;$('#wn').onclick=whatsNew;$('#wn2').onclick=whatsNew;
   $('#dm').onclick=()=>{const o=modal(`<div class="row" style="width:100%"><h2 style="margin:0;flex:1">Menu</h2><button data-x>Close</button></div>${groups.map(([g,l,gi])=>{const rest=l.filter(x=>!dockIds.includes(x[0]));return rest.length?`<div class="mg"><div class="mgh">${ic(gi)}${g}</div><div class="mlist">${rest.map(([k,n])=>`<a href="${pathOf(k)}" data-t="${k}" class="${tab===k?'on':''}"><i>${ic(k)}</i><span><b>${n}</b>${NAVD[k]?`<small>${NAVD[k]}</small>`:''}</span></a>`).join('')}</div></div>`:''}).join('')}
-    <div class="mg"><div class="mgh">${ic('usr')}You</div><div class="mlist"><button id="mw"><i>${ic('new')}</i><span><b>What's new</b><small>In this version</small></span></button><button id="mp"><i>${ic('pal')}</i><span><b>Appearance</b><small>Theme, colours, layout</small></span></button><button id="mo"><i>${ic('out')}</i><span><b>Sign out</b><small>${esc(me.name)}</small></span></button></div></div><p class="mute" style="margin:12px 0 0">GoatMediaStackarr ${esc(VER)}${APPMODE?' · Android app':''}</p>`);
-    o.querySelector('[data-x]').onclick=o.close;o.querySelectorAll('[data-t]').forEach(b=>b.onclick=e=>{if(newTabClick(e))return;e.preventDefault();o.close();tab=b.dataset.t;render()});o.querySelector('#mp').onclick=()=>{o.close();appearance()};o.querySelector('#mw').onclick=()=>{o.close();whatsNew()};o.querySelector('#mo').onclick=()=>{o.close();so()}};
+    <div class="mg"><div class="mgh">${ic('usr')}You</div><div class="mlist"><button id="mw"><i>${ic('new')}</i><span><b>What's new</b><small>In this version</small></span></button><button id="mp"><i>${ic('pal')}</i><span><b>Appearance</b><small>Theme, colours, layout</small></span></button>${me.switcher?`<button id="msw"><i>${ic('usr')}</i><span><b>Switch profile</b><small>Who's watching?</small></span></button>`:''}<button id="mo"><i>${ic('out')}</i><span><b>Sign out</b><small>${esc(me.name)}</small></span></button></div></div><p class="mute" style="margin:12px 0 0">GoatMediaStackarr ${esc(VER)}${APPMODE?' · Android app':''}</p>`);
+    o.querySelector('[data-x]').onclick=o.close;o.querySelectorAll('[data-t]').forEach(b=>b.onclick=e=>{if(newTabClick(e))return;e.preventDefault();o.close();tab=b.dataset.t;render()});o.querySelector('#mp').onclick=()=>{o.close();appearance()};if(o.querySelector('#msw'))o.querySelector('#msw').onclick=()=>{o.close();switchProfile()};o.querySelector('#mw').onclick=()=>{o.close();whatsNew()};o.querySelector('#mo').onclick=()=>{o.close();so()}};
 $('#rl').onclick=()=>{UI.rail=!UI.rail;saveUI()};$('#qs').onclick=quick;
   const pt=PICK[tab];
   if(pt&&ofType(pt).length>1){const cur=first(pt);document.querySelector('.ph').insertAdjacentHTML('beforeend',`<label class="pick mute">App <select id="pk2" aria-label="Which app">${ofType(pt).map(s=>`<option value="${s.id}" ${s.id===cur.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`);
@@ -1226,7 +1239,7 @@ function dashView(){
     <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span>${services.some(x=>x.type==='radarr'||x.type==='sonarr')?'<button id="sup" title="Something from the library you have not watched">🎲 Surprise me</button>':''}<button id="cz">${ic('set')}Customize</button></div>
     ${services.length?'':`<div class="panel"><b>Nothing connected yet</b><p class="mute">${me.role==='admin'?'Connect Sonarr, Radarr, qBittorrent or any other app to see it here.':'Ask the admin which apps you can use.'}</p>${me.role==='admin'?'<button class="primary" id="go">Connect an app</button>':''}</div>`}
     ${L.order.filter(k=>!L.hidden.includes(k)).map(k=>S[k]).join('')}`;
-  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();
+  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();festivalRow();
   // The first week of a month: last month's report, for admins.
   if(me.role==='admin'&&new Date().getDate()<=7){const h=$('#m').firstElementChild,pm=new Date(new Date().getFullYear(),new Date().getMonth()-1,1);if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="rpgo"><span><small>${pm.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</small><b>Last month: added, watched, space, trackers and electricity</b></span>${ic('chev')}</button>`);$('#rpgo').onclick=()=>reportOpen(`${pm.getFullYear()}-${String(pm.getMonth()+1).padStart(2,'0')}`)}}
   if([10,11,0].includes(new Date().getMonth())&&services.some(x=>x.type==='tautulli')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="wrgo"><span><small>${wrapYear()} in review</small><b>Your year in Plex: hours, top shows and movies, longest binge</b></span>${ic('chev')}</button>`);$('#wrgo').onclick=()=>wrappedOpen()}}
@@ -1426,13 +1439,30 @@ async function plexLink(){
       if(r&&r.linked){if(win&&!win.closed)try{win.close()}catch{}me=r.user||me;toast('Linked to '+r.name,'ok');return stAcct()}}
     st.textContent='';err.textContent='That took too long. Please try again.'}
   catch(x){if(win&&!win.closed)try{win.close()}catch{}st.textContent='';err.textContent=x.message}}
+// Switch profile ("Who's watching?"): the profiles this device may switch to; a PIN is asked for the ones that have one.
+async function switchProfile(){
+  let d;try{d=await api('/api/switch')}catch(x){toast(x.message,'bad');return}
+  const o=modal(`<h2 style="margin-top:0">Who's watching?</h2>${d.list.length?`<div class="swl">${d.list.map(u=>`<button type="button" class="swu" data-u="${esc(u.id)}"><span class="swa">${esc((u.name||'?')[0].toUpperCase())}</span><b>${esc(u.name)}</b><small class="mute">${u.kids?'Kids':''}${u.pin?(u.kids?' · ':'')+'PIN':''}</small></button>`).join('')}</div>`
+    :'<p class="mute">No other profile can be switched to here. A profile shows up once it has a PIN (Account, PIN)'+(me.role==='admin'?', or is a kids profile when you allow that in Settings, Users.':'.')+'</p>'}
+    <form id="swf" hidden style="margin-top:12px"><label class="mute">PIN for <b id="swn"></b><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" style="font-size:24px;letter-spacing:.4em;max-width:160px"></label><div class="row"><button class="primary">Switch</button></div></form>
+    <div class="err" id="swe"></div><div class="row" style="margin-top:12px"><button data-x>Cancel</button></div>`);
+  o.querySelector('[data-x]').onclick=o.close;let pick=null;const er=o.querySelector('#swe'),f=o.querySelector('#swf');
+  const go=async pin=>{er.textContent='';try{await api('/api/switch','POST',{id:pick.id,pin});o.close();toast('Hello, '+pick.name,'ok');setTimeout(()=>location.href='/',300)}catch(x){er.textContent=x.message;if(f.pin){f.pin.value='';f.pin.focus()}}};
+  o.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{pick=d.list.find(u=>u.id===b.dataset.u);if(!pick.pin)return go('');f.hidden=false;o.querySelector('#swn').textContent=pick.name;f.pin.focus()});
+  f.onsubmit=e=>{e.preventDefault();go(f.pin.value)};
+}
+// Kids ages with what they allow in India's (CBFC) and the US ratings.
+const ageLbl=a=>({4:'4 · U, G',7:'7 · U, UA 7+, PG',10:'10 · UA 7+, PG',13:'13 · UA 13+, PG-13',16:'16 · UA 16+, TV-14'})[a]||String(a);
 async function stAcct(){
+  foldify($('#m'),'acct','Find a setting: password, PIN, Trakt, email…');
   $('#m').innerHTML=`<div class="panel" style="max-width:560px"><h3 style="margin-top:0">Password</h3><form id="pf" style="max-width:360px;margin:0">
       <input name="old" type="password" placeholder="Current password" autocomplete="current-password" required><input name="new" type="password" placeholder="New password (8+ characters)" autocomplete="new-password" required>
       <input name="again" type="password" placeholder="New password again" autocomplete="new-password" required><div class="row"><button class="primary">Change password</button></div><div class="err" id="pe"></div></form></div>
     ${me.plex&&me.role!=='admin'?'':'<div class="panel" id="pkp" style="max-width:560px;margin-top:16px"></div>'}<div class="panel" id="pshp" style="max-width:560px;margin-top:16px"></div>
     <div class="panel" id="pinp" style="max-width:560px;margin-top:16px"></div><div class="panel" id="syp" style="max-width:560px;margin-top:16px"></div><div class="panel" id="hip" style="max-width:560px;margin-top:16px"></div><div class="panel" id="lgp" style="max-width:560px;margin-top:16px"></div>
     ${me.role==='admin'?`<div class="panel row" style="max-width:560px;margin-top:16px;gap:10px"><div class="grow"><h3 style="margin:0">Monthly report</h3><p class="mute" style="margin:4px 0 0">Each month: what was added and watched, space, trackers, bonus points and electricity. Sent on the 1st to the alert channels that have it ticked.</p></div><button id="rpac">Open</button></div>`:''}
+    <div class="panel" style="max-width:560px;margin-top:16px"><h3 style="margin-top:0">Spoiler-free</h3><label class="chk"><input type="checkbox" id="spf" ${me.spoilerFree?'checked':''}>Hide the story and pictures of episodes I have not watched yet</label>
+      <p class="mute" style="margin:2px 0 0;font-size:13px">They show again with a tap. "Catch me up" on a show's page still retells the ones you watched.</p>${me.switcher?`<div class="row" style="margin-top:10px"><button id="swp">${ic('usr')}Switch profile</button></div>`:''}</div>
     ${services.some(x=>x.type==='tautulli')?`<div class="panel row" style="max-width:560px;margin-top:16px;gap:10px"><div class="grow"><h3 style="margin:0">Year in review</h3><p class="mute" style="margin:4px 0 0">What you watched this year, your top shows and movies, and your requests.</p></div><button id="wrac">Open</button></div>`:''}
     <div class="panel" style="max-width:560px;margin-top:16px"><h3 style="margin-top:0">Phone messages for you</h3>
       <p class="mute">GoatMediaStackarr can message you when a request of yours is approved or ready to watch. Use an ntfy topic address (like https://ntfy.sh/my-topic) or a Discord webhook address.</p>
@@ -1461,6 +1491,8 @@ async function stAcct(){
   if($('#plu'))$('#plu').onclick=async()=>{if(!confirm('Unlink your Plex account? You then sign in with your password only.'))return;try{me=await api('/api/me/plex','DELETE');stAcct()}catch(x){toast(x.message,'bad')}};
   if($('#wrac'))$('#wrac').onclick=()=>wrappedOpen();
   if($('#rpac'))$('#rpac').onclick=()=>reportOpen();
+  $('#spf').onchange=async e=>{try{const r=await api('/api/me/spoilers','PUT',{on:e.target.checked});me.spoilerFree=r.spoilerFree;toast(r.spoilerFree?'Spoiler-free is on':'Spoiler-free is off','ok')}catch(x){toast(x.message,'bad')}};
+  if($('#swp'))$('#swp').onclick=switchProfile;
   pkPanel();syncPanel();pushPanel();histPanel();langPanel();
   $('#pf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),m=$('#pe');m.textContent='';
     if(f.new!==f.again){m.textContent='The new passwords do not match';return}
@@ -1677,7 +1709,36 @@ const PRESET={std:{add:true,control:true,remove:true,request:true},view:{add:fal
 const PERMS=[['add','Add downloads and things to the library'],['control','Pause, resume and organize downloads'],['remove','Remove downloads'],['request','Make requests']];
 const presetOf=u=>{if(!u.perms)return 'std';const v=PERMS.map(([k])=>u.perms[k]!==false);return v.every(Boolean)?'std':v.every(x=>!x)?'view':'custom'};
 
+// Long settings pages (Download rules, Account): every section folds to its name; a tap opens it, and "Find a
+// setting" shows only the sections that mention what is typed. Which ones are open is remembered in this browser.
+function foldify(root,key,hint){
+  if(!root)return;let open=new Set();try{open=new Set(JSON.parse(localStorage.getItem('fold:'+key)||'[]'))}catch{}
+  const save=()=>{try{localStorage.setItem('fold:'+key,JSON.stringify([...open]))}catch{}};
+  let q='',bar=null,pend=false;const here=()=>tab==='set'&&stSub===key;
+  const panels=()=>root.querySelectorAll(':scope > .panel:not(.row), :scope > div:not(.panel):not(.foldbar) > .panel:not(.row)');
+  const name=p=>{const h=p.querySelector('h3');return h?h.textContent.trim():''};
+  const apply=p=>{const n=name(p),hit=!q||p.textContent.toLowerCase().includes(q);p.hidden=!hit;p.classList.toggle('open',!!q&&hit||open.has(n));const hd=p.querySelector(':scope > .foldh');if(hd)hd.setAttribute('aria-expanded',p.classList.contains('open'))};
+  const wire=p=>{
+    if(p.querySelector(':scope > .foldh'))return;const h=p.querySelector('h3');if(!h){p.classList.remove('fold');return}
+    const head=[...p.children].find(c=>c===h||c.contains(h));if(!head)return;
+    p.classList.add('fold');head.classList.add('foldh');head.setAttribute('role','button');head.tabIndex=0;
+    const flip=e=>{if(e.type==='click'&&e.target.closest('input,select,button,a,label,textarea'))return;const n=name(p);open.has(n)?open.delete(n):open.add(n);save();apply(p)};
+    head.onclick=flip;head.onkeydown=e=>{if(e.target===head&&(e.key==='Enter'||e.key===' ')){e.preventDefault();flip(e)}};apply(p)};
+  const prep=()=>{
+    if(!here())return obs.disconnect();
+    {
+      if(!bar){bar=document.createElement('div');bar.className='foldbar';bar.innerHTML=`<input type="search" placeholder="${T(hint||'Find a setting')}" aria-label="${T('Find a setting')}"><button type="button" data-fo="1">${T('Open all')}</button><button type="button" data-fo="0">${T('Close all')}</button>`;
+        bar.querySelector('input').oninput=e=>{q=e.target.value.trim().toLowerCase();panels().forEach(apply)};
+        bar.querySelectorAll('[data-fo]').forEach(b=>b.onclick=()=>{panels().forEach(p=>{const n=name(p);if(n)b.dataset.fo==='1'?open.add(n):open.delete(n);apply(p)});save()})}
+      if(root.firstElementChild!==bar&&root.querySelector('.panel'))root.prepend(bar);
+      panels().forEach(wire);
+    }
+  };
+  // Sections are drawn (and drawn again) as their data comes: looked at once things settle.
+  const obs=new MutationObserver(()=>{if(pend)return;pend=true;setTimeout(()=>{pend=false;prep()},0)});obs.observe(root,{childList:true,subtree:true});prep();
+}
 async function stRules(){
+  foldify($('#m'),'rules','Find a setting: audio, seeding, speed…');
   const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
   $('#m').innerHTML=skel(3);
   let sch,rules,meta;
@@ -2402,6 +2463,22 @@ async function stAudit(){
   $('#aq').oninput=e=>{q=e.target.value;n=60;draw()};$('#aw').onchange=e=>{who=e.target.value;n=60;draw()};
   draw();
 }
+// Settings → Users: Switch profile on shared devices, the festival rows, and new-season alerts.
+async function watchSetPanel(){
+  const el=$('#wsp');if(!el)return;let c;try{c=await api('/api/watchsettings')}catch{el.remove();return}if(!document.contains(el))return;
+  el.innerHTML=`<h3 style="margin-top:0">Shared screens, festivals and new seasons</h3>
+    <label class="chk"><input type="checkbox" data-w="switcher" ${c.switcher?'checked':''}>Switch profile ("Who's watching?") on shared TVs and phones</label>
+    <p class="mute" style="margin:2px 0 6px 28px;font-size:13px">Anyone signed in can switch to a profile that has a PIN, by typing its PIN. Each person sets their PIN under Account.</p>
+    <label class="chk" style="margin-left:28px"><input type="checkbox" data-w="kidsNoPin" ${c.kidsNoPin?'checked':''}>Kids profiles without a PIN can be switched to as well</label>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" data-w="festivals" ${c.festivals?'checked':''}>Festival rows on Home (Diwali, Holi, Navratri, Eid, Christmas, New Year, Republic and Independence Day)</label>
+    <p class="mute" style="margin:2px 0 6px 28px;font-size:13px">${c.festival?`Now: <b>${esc(c.festival.line)}</b>. `:''}Movies for the festival that are here, and some to ask for. Needs a TMDB key (Settings, Lists).</p>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" data-n="on" ${c.newSeason.on?'checked':''}>Tell people when a show they watched gets a new season</label>
+    <label class="chk" style="margin-left:28px"><input type="checkbox" data-n="auto" ${c.newSeason.auto?'checked':''}>And download it: the new season is monitored in Sonarr and looked for</label>
+    <div class="row" style="margin-top:8px"><button id="nsck">Check for new seasons now</button><span class="mute" id="nsr" role="status"></span></div>`;
+  el.onchange=async()=>{const b={newSeason:{on:el.querySelector('[data-n=on]').checked,auto:el.querySelector('[data-n=auto]').checked}};el.querySelectorAll('[data-w]').forEach(x=>b[x.dataset.w]=x.checked);
+    try{await api('/api/watchsettings','PUT',b);me.switcher=b.switcher;toast('Saved','ok')}catch(x){toast(x.message,'bad')}};
+  el.querySelector('#nsck').onclick=async e=>{e.target.disabled=true;try{const r=await api('/api/newseason/check','POST');$('#nsr').textContent=r.found.length?r.found.map(x=>`${x.title} season ${x.season}`).join(', '):'Nothing new. (The first check only notes what each show has.)'}catch(x){toast(x.message,'bad')}e.target.disabled=false};
+}
 async function usrView(){
   try{users=await api('/api/users')}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
   if(tab!=='set'||stSub!=='users')return;
@@ -2421,7 +2498,7 @@ async function usrView(){
     <div class="row" style="margin-top:8px;gap:10px;align-items:flex-end"><label class="mute">Genres <input data-hx-g value="${esc(((px.hide||{}).genre||[]).join(', '))}" placeholder="Horror, Adult" style="min-width:170px"></label><label class="mute">Tags or labels <input data-hx-l value="${esc(((px.hide||{}).label||[]).join(', '))}" placeholder="Private" style="min-width:170px"></label><label class="mute">Content ratings <input data-hx-r value="${esc(((px.hide||{}).rating||[]).join(', '))}" placeholder="R, NC-17" style="min-width:150px"></label></div>
     <div class="mute" style="margin-top:12px">and can</div><div>${PERMS.map(([k,n])=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-pp="${k}" ${px.perms[k]?'checked':''}>${n}</label>`).join('')}</div>
     <div class="row"><button class="primary">Save</button><span class="mute">${px.linked?px.linked+' Plex profile'+(px.linked===1?'':'s')+' so far':''}</span></div><div class="err" id="pxe"></div>`:'<p class="mute" style="margin:0"><b>Add your Plex server first</b> (Settings, then Apps) so GoatMediaStackarr can check who has access.</p>'}</form>`;
-  $('#m').innerHTML=pxPanel+`<div class="panel" style="margin-bottom:16px"><h3 style="margin-top:0">Add a profile</h3><form id="uf" style="margin:0;max-width:420px"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password (8+ characters)" required>
+  $('#m').innerHTML=pxPanel+'<div class="panel" id="wsp" style="margin-bottom:16px"></div>'+`<div class="panel" style="margin-bottom:16px"><h3 style="margin-top:0">Add a profile</h3><form id="uf" style="margin:0;max-width:420px"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password (8+ characters)" required>
       <input name="email" type="email" placeholder="Email for password recovery (optional)" autocomplete="off"><select name="role" aria-label="Role"><option value="user">User</option><option value="admin">Admin</option></select><div class="row"><button class="primary">${ic('rq')}Add profile</button></div><div class="err" id="ue"></div></form></div>${invitePanel()}<div class="panel" style="margin-bottom:16px" id="t2p"></div>
     ${users.map(u=>`<div class="panel" style="margin-bottom:14px" data-u="${u.id}"><div class="row"><b style="font-size:16px">${esc(u.name)}</b><span class="pill ${u.role==='admin'?'acc':''}">${u.role==='admin'?'Admin':'User'}</span>${u.id===me.id?'<span class="pill">You</span>':''}${u.twofa?'<span class="pill ok">2FA</span>':''}${u.plex?`<span class="pill acc">Plex: ${esc(u.plex.name)}</span>`:''}${u.plex&&u.libs?`<span class="pill ${u.libs.limited?'warn':'ok'}" title="Checked each time they sign in with Plex">${u.libs.limited?(u.libs.of?u.libs.n+' of '+u.libs.of+' libraries':'Libraries not checked yet'):'All libraries'}</span>`:''}<span class="grow"></span>${u.twofa&&u.id!==me.id?'<button data-t2>Turn off 2FA</button>':''}
       <button data-rp>Reset password</button>${u.id!==me.id?'<button class="danger" data-del>Delete</button>':''}</div>
@@ -2430,7 +2507,7 @@ async function usrView(){
       ${u.role==='user'?`<div class="row" style="margin-top:10px"><label class="mute">Plex name <input data-pn value="${esc(u.plex?u.plex.name:u.plexName||'')}" placeholder="Their Plex username" ${u.plex?'readonly':''} style="min-width:230px"></label>${u.plex?'<button data-pu>Unlink</button>':'<button data-ps>Save</button>'}</div>`:''}
       ${u.plex?`<div class="mute" style="margin-top:14px">Also hide from this profile</div><div class="row" style="margin-top:8px;gap:10px;align-items:flex-end"><label class="mute">Genres <input data-hp-g value="${esc(((u.hide||{}).genre||[]).join(', '))}" placeholder="Horror, Adult" style="min-width:170px"></label><label class="mute">Tags or labels <input data-hp-l value="${esc(((u.hide||{}).label||[]).join(', '))}" placeholder="Private" style="min-width:170px"></label><label class="mute">Content ratings <input data-hp-r value="${esc(((u.hide||{}).rating||[]).join(', '))}" placeholder="R, NC-17" style="min-width:150px"></label></div><div class="row" style="margin-top:6px"><button data-hs>Save</button><span class="mute" style="font-size:13px">${u.restr?'Restrictions found in Plex: '+esc(Object.entries(u.restr).map(([k,v])=>({contentRating:'only ratings','contentRating!':'not ratings',label:'only tags','label!':'not tags'})[k]+' '+v.join(', ')).join('; ')):'No restrictions found in Plex. They are read each time this person signs in.'}</span></div>`:''}
       <label class="chk" style="margin-top:10px"><input type="checkbox" data-r2 ${u.require2fa?'checked':''}>${T('Require two-step sign-in')}${u.twofa?'':` <span class="mute">(${T('not set up yet')})</span>`}</label>
-      ${u.role==='user'?`<div class="row" style="margin-top:12px"><label class="chk"><input type="checkbox" data-kd ${u.kids?'checked':''}>Kids profile</label><label class="mute">up to age <select data-ka aria-label="Age">${[4,7,10,13,16].map(a=>`<option value="${a}" ${(u.kids?u.kids.age:7)===a?'selected':''}>${a}</option>`).join('')}</select></label></div>
+      ${u.role==='user'?`<div class="row" style="margin-top:12px"><label class="chk"><input type="checkbox" data-kd ${u.kids?'checked':''}>Kids profile</label><label class="mute">up to age <select data-ka aria-label="Age">${[4,7,10,13,16].map(a=>`<option value="${a}" ${(u.kids?u.kids.age:7)===a?'selected':''}>${ageLbl(a)}</option>`).join('')}</select></label><span class="mute" style="font-size:12px">Indian ratings count too (U, UA 7+, UA 13+, UA 16+, A). In Plex, set the library's certification country to India to get them.</span></div>
       <p class="mute" style="margin:4px 0 0;font-size:13px">A simpler look with only what is already here and rated for that age (titles without a rating are left out). No searching, discovering or requesting.</p>
       <div class="row" style="margin-top:10px;gap:8px 12px;flex-wrap:wrap"><label class="chk"><input type="checkbox" data-bd ${u.bedtime?'checked':''}>Bedtime</label><label class="mute">from <input type="time" data-bf value="${esc((u.bedtime||{}).from||'21:00')}" style="width:auto"></label><label class="mute">to <input type="time" data-bt value="${esc((u.bedtime||{}).to||'07:00')}" style="width:auto"></label><label class="chk"><input type="checkbox" data-bs ${(u.bedtime||{}).school?'checked':''}>School nights only</label></div>
       <div class="row" style="margin-top:8px;gap:8px 12px;flex-wrap:wrap"><label class="chk"><input type="checkbox" data-sc ${u.screen?'checked':''}>Screen time a day</label><label class="mute">school days <input type="number" min="0" step="15" data-scs value="${(u.screen||{}).school||120}" style="width:80px"> min</label><label class="mute">weekends <input type="number" min="0" step="15" data-scw value="${(u.screen||{}).weekend||240}" style="width:80px"> min</label>${u.screenToday&&u.screenToday.limit?`<span class="pill">${u.screenToday.used} of ${u.screenToday.limit} min today</span>`:''}</div>
@@ -2448,7 +2525,7 @@ async function usrView(){
       <p class="mute" style="margin:4px 0 0;font-size:13px">What they may stream from Plex and Jellyfin each month. Empty uses the default from Settings, Limits; 0 means no limit. At the limit their streams are stopped until the 1st.</p>`:'<p class="mute" style="margin:12px 0 0">Admins can open every app and do everything.</p>'}</div>`).join('')}`;
   if($('#pxf')&&px.servers.length)$('#pxf').onsubmit=async e=>{e.preventDefault();const f=e.target,v=new FormData(f);$('#pxe').textContent='';
     try{await api('/api/plexsettings','PUT',{on:f.on.checked,only:!!(f.only&&f.only.checked),sid:v.get('sid'),auto:v.get('auto')==='1',access:[...f.querySelectorAll('[data-pa]:checked')].map(c=>c.dataset.pa),perms:Object.fromEntries([...f.querySelectorAll('[data-pp]')].map(c=>[c.dataset.pp,c.checked])),hide:{genre:f.querySelector('[data-hx-g]').value,label:f.querySelector('[data-hx-l]').value,rating:f.querySelector('[data-hx-r]').value}});toast('Saved','ok');if(f.on.checked&&!PLEXLOGIN)PLEXLOGIN=true;usrView()}catch(x){$('#pxe').textContent=x.message}};
-  inviteWire();tfaPolicyPanel();
+  inviteWire();tfaPolicyPanel();watchSetPanel();
   $('#uf').onsubmit=async e=>{e.preventDefault();$('#ue').textContent='';try{await api('/api/users','POST',Object.fromEntries(new FormData(e.target)));toast('Profile added','ok');usrView()}catch(x){$('#ue').textContent=x.message}};
   const put=async(id,b)=>{try{await api('/api/users/'+id,'PUT',b);toast('Saved','ok');return true}catch(x){toast(x.message,'bad');return false}};
   document.querySelectorAll('[data-du]').forEach(async el=>{const id=el.closest('[data-u]').dataset.u;try{const u=await api(`/api/users/${id}/usage`),gb=b=>(b/1e9).toFixed(b>=1e11?0:1)+' GB';
@@ -2509,6 +2586,14 @@ let sel='',found=null;
 // Add: one search box for shows and movies. By default it asks Sonarr and Radarr together and shows both, each marked
 // Show or Movie; the list next to it searches only shows, only movies, or one app (a second Radarr for 4K, say).
 let findSel='all',findShow='all';
+// Voice search: a microphone next to a search box, where the browser can listen (Chrome, Edge, Safari). The words
+// heard are typed in and searched for. India's English is listened for first, then Hindi words are fine too.
+function voiceBtn(form){const SR=window.SpeechRecognition||window.webkitSpeechRecognition,inp=form&&form.querySelector('input[name=term]');if(!SR||!inp)return;
+  inp.insertAdjacentHTML('afterend',`<button type="button" class="mic" title="${T('Search by voice')}" aria-label="${T('Search by voice')}">${ic('mic')}</button>`);
+  const b=inp.nextElementSibling;let r=null;
+  b.onclick=()=>{if(r){r.stop();return}r=new SR();r.lang=navigator.language&&/^(en|hi)/.test(navigator.language)?navigator.language:'en-IN';r.interimResults=true;r.maxAlternatives=1;
+    b.classList.add('on');r.onresult=e=>{const t=[...e.results].map(x=>x[0].transcript).join(' ');inp.value=t;if(e.results[e.results.length-1].isFinal){r.stop();form.requestSubmit()}};
+    r.onerror=e=>{if(e.error==='not-allowed')toast(T('Allow the microphone for this site to search by voice'),'bad')};r.onend=()=>{b.classList.remove('on');r=null};try{r.start()}catch{b.classList.remove('on');r=null}}}
 function findView(){
   const opts=services.filter(s=>['sonarr','radarr'].includes(s.type));
   if(!opts.length){$('#m').innerHTML='<div class="box">Add a Sonarr or Radarr service first.</div>';return}
@@ -2519,6 +2604,7 @@ function findView(){
   $('#m').innerHTML=`<form id="f" class="row fsr" style="display:flex;flex-wrap:wrap"><input name="term" type="search" placeholder="${T('Search for a show or movie')}" style="flex:1;min-width:200px" required autofocus>
     <select id="sv" aria-label="${T('Search in')}">${choices.map(([v,n])=>`<option value="${esc(v)}" ${v===findSel?'selected':''}>${esc(n)}</option>`).join('')}</select><button class="primary">${ic('find')}${T('Search')}</button></form>
     <div class="err" id="e"></div><div id="r"></div>`;
+  voiceBtn($('#f'));
   $('#sv').onchange=e=>{findSel=e.target.value;const t=$('#f').term.value.trim();if(t)$('#f').requestSubmit()};
   $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';$('#r').innerHTML=`<p class="mute">${T('Searching…')}</p>`;
     const term=e.target.term.value.trim();
@@ -3214,6 +3300,9 @@ async function seriesDialog(s,x,cb){
   o.addEventListener('click',e=>{if(e.target.closest('[data-x]'))o.close()});
   let d;try{d=await api(`/api/series/${s.id}/${x.id}`)}catch(e){o.querySelector('#sd').innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
   if(d.ids&&d.ids.tmdb)loadExtras(o.querySelector('#cx'),'tv',d.ids.tmdb);
+  // Scores and Catch me up for a show in the library.
+  let scH='';if(d.ids&&d.ids.tmdb){scoresFor('tv',d.ids.tmdb,d.ids.imdb).then(h=>{scH=h;if(h&&document.contains(o))try{draw()}catch{}});
+    o.addEventListener('click',async e=>{const b=e.target.closest('#lcu');if(!b)return;b.disabled=true;try{catchUpShow(x.title,await api('/api/catchup?id='+d.ids.tmdb))}catch(y){toast(y.message,'bad')}b.disabled=false})}
   const nums=[...new Set([...d.seasons.map(q=>q.n),...d.episodes.map(q=>q.season)])].sort((a,b)=>(a===0)-(b===0)||b-a);
   const open=new Set(nums.filter(n=>n>0).slice(0,1));
   const seas=n=>d.seasons.find(q=>q.n===n)||{n,monitored:false};
@@ -3222,7 +3311,7 @@ async function seriesDialog(s,x,cb){
   // An episode: a row of the season's table, like Sonarr's (monitored, number, title, air date, status, actions).
   const row=e=>`<tr><td class="aem"><label class="tgl" title="Monitor this episode"><input type="checkbox" data-em="${e.id}" ${e.monitored?'checked':''} ${canAdd?'':'disabled'} aria-label="Monitor episode ${e.num}"></label></td>
     <td class="aen">${e.num}</td>
-    <td class="aet-t"><button type="button" class="aett lnk" data-eopen="${e.id}" title="${T('Open this episode')}">${esc(e.title||'To be announced')}</button>${e.path?`<div class="mute fpath" title="Where the file is saved">${ic('dl')}<span>${esc(e.path)}</span></div>`:''}${e.overview?`<div class="mute epo" data-eo title="Tap to read all of it">${esc(e.overview)}</div>`:''}</td>
+    <td class="aet-t"><button type="button" class="aett lnk" data-eopen="${e.id}" title="${T('Open this episode')}">${esc(e.title||'To be announced')}</button>${e.path?`<div class="mute fpath" title="Where the file is saved">${ic('dl')}<span>${esc(e.path)}</span></div>`:''}${e.overview?`<div class="mute epo${me.spoilerFree?' spo':''}" data-eo title="${me.spoilerFree?T('Spoiler-free: tap to show'):'Tap to read all of it'}">${esc(e.overview)}</div>`:''}</td>
     <td class="aed mute">${e.date?esc(new Date(e.date).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})):''}${e.runtime?`<br><small>${e.runtime} min</small>`:''}</td>
     <td class="aes">${e.has?`<span class="pill ok">${esc(e.quality||'Downloaded')}</span>`:e.aired?'<span class="pill bad">Missing</span>':'<span class="pill">Not aired</span>'}</td>
     <td class="aea">${canAdd?`<button class="icon" data-es="${e.id}" aria-label="Search for episode ${e.num}" title="Search for this episode">${ic('find')}</button><button class="icon" data-ei="${e.id}" aria-label="${T('Choose a release')}: ${e.num}" title="${T('Choose a release (interactive search)')}">${ic('rel')}</button>`:''}${admin&&e.has?`<button class="icon" data-ed="${e.id}" aria-label="Delete the file of episode ${e.num}" title="Delete this episode's file from disk">${ic('trash')}</button>`:''}</td></tr>`;
@@ -3236,7 +3325,7 @@ async function seriesDialog(s,x,cb){
       facts:[(x.runtime?x.runtime+' min':''),(x.genres||[]).slice(0,3).join(', ')],
       labels:[[ic('tv'),T('Network'),x.maker],[ic('dl'),T('Path'),d.folder],[ic('box'),T('Size'),x.size?fmt(x.size):''],[ic('film'),T('Quality profile'),(x.profile||canAdd)?profPick(s,x):'','',1],
         [ic('info'),T('Status'),LSTAT[x.status]||x.status,x.status==='continuing'?'ok':x.status==='ended'?'bad':''],[ic('tv'),T('Episodes'),`${have} / ${tot}`,have>=aired&&aired?'ok':have<aired?'bad':'']],
-      ids:idChips(d.ids,arrBtn(s,arr)),overview:x.overview})
+      ids:idChips(d.ids,arrBtn(s,arr)),sc:scH,cu:HAS_PLAYS()&&d.ids&&d.ids.tmdb,overview:x.overview})
     +`<h3 class="asec">${T('Seasons')}</h3>${nums.map(n=>{const st=stat(n),se=seas(n),isOpen=open.has(n),air=st.e.filter(q=>q.aired||q.has).length,cls=st.total&&st.have>=st.total?'ok':st.have<air?'bad':'acc';
       return `<section class="asn ${isOpen?'o':''}"><div class="asnh" data-sh="${n}"><span class="chev ${isOpen?'o':''}">${ic('chev')}</span>
         <label class="tgl" title="Monitor this season"><input type="checkbox" data-sm="${n}" ${se.monitored?'checked':''} ${canAdd?'':'disabled'} aria-label="Monitor season ${n}"></label>
@@ -3277,7 +3366,7 @@ async function seriesDialog(s,x,cb){
       try{await api('/api/auto','POST',{sid:s.id,id:ep.id});toast(`${T('Searching for')} S${z2(ep.season)}E${z2(ep.num)}${ep.title?' · '+ep.title:''}`,'ok')}catch(ex){toast(ex.message,'bad')}
       setTimeout(()=>{es.disabled=false;es.classList.remove('busy')},4000);return}
     // An episode's title opens its own page (its file, subtitles, details).
-    const eo2=e.target.closest('[data-eopen]');if(eo2){const ep=d.episodes.find(q=>q.id===+eo2.dataset.eopen);showDetail({title:x.title,sub:`S${z2(ep.season)}E${z2(ep.num)} ${ep.title}`,date:ep.date,poster:x.poster,overview:ep.overview,about:x.overview,sid:s.id,id:ep.id});return}
+    const eo2=e.target.closest('[data-eopen]');if(eo2){const ep=d.episodes.find(q=>q.id===+eo2.dataset.eopen);showDetail({title:x.title,sub:`S${z2(ep.season)}E${z2(ep.num)} ${ep.title}`,date:ep.date,poster:x.poster,overview:ep.overview,spoil:true,about:x.overview,sid:s.id,id:ep.id});return}
     if(sx){sx.disabled=true;try{await api('/api/auto','POST',{sid:s.id,id:x.id,scope:'series'});toast('Searching for missing episodes','ok')}catch(ex){toast(ex.message,'bad')}sx.disabled=false}
     if(sa){const v=sa.dataset.sa==='1';sa.disabled=true;let ok=true;
       for(const n of nums){if(!ok)break;ok=await post({kind:'season',id:x.id,season:n,monitored:v});if(ok){seas(n).monitored=v;d.episodes.forEach(q=>{if(q.season===n)q.monitored=v})}}
@@ -3294,9 +3383,11 @@ function arrHead(h){
     ${h.poster?`<img class="ahp" src="${esc(h.poster)}" alt="">`:''}
     <div class="ahm"><div class="aht">${h.mon||''}<h2>${esc(h.title||'')}${h.year?` <span>${esc(h.year)}</span>`:''}</h2></div>
       ${(h.facts||[]).filter(Boolean).length?`<div class="ahf">${h.facts.filter(Boolean).map(esc).join('<i>·</i>')}</div>`:''}
-      ${lab?`<div class="ahl">${lab}</div>`:''}${h.extra||''}${h.ids||''}
-      ${h.overview!=null?`<p class="aho">${esc(h.overview||T('No description available yet.'))}</p>`:''}</div></div>`;
+      ${lab?`<div class="ahl">${lab}</div>`:''}${h.extra||''}${h.ids||''}${h.sc?`<div class="scbox">${h.sc}</div>`:''}${h.cu?`<div class="row" style="margin:6px 0"><button type="button" id="lcu">${ic('play')}${T('Catch me up')}</button></div>`:''}
+      ${h.overview!=null?`<p class="aho${h.spoil&&me.spoilerFree&&h.overview?' spo':''}"${h.spoil&&me.spoilerFree&&h.overview?` title="${T('Spoiler-free: tap to show')}"`:''}>${esc(h.overview||T('No description available yet.'))}</p>`:''}</div></div>`;
 }
+// Spoiler-free: a hidden story shows when tapped.
+document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('.spo');if(x)x.classList.add('shown')});
 // The quality profile as a label that can be changed in place (for whoever may change the library): a list of the
 // app's profiles; picking one changes it in Sonarr or Radarr.
 const profPick=(s,x)=>can('add')?`<select class="alsel" data-qp aria-label="${T('Quality profile')}"><option value="${+x.profileId||''}">${esc(x.profile||T('Choose'))}</option></select>`:esc(x.profile||'');
@@ -3352,13 +3443,14 @@ function showDetail(x){
   const tools=[lib&&can('add')&&`<button id="rfm">${ic('refresh')}<span>${T('Refresh')}</span></button>`,canSearch&&`<button id="au">${ic('find')}<span>${x.scope==='series'?T('Search missing'):T('Search')}</span></button>`,canSearch&&x.scope!=='series'&&`<button id="in">${ic('rel')}<span>${T('Interactive search')}</span></button>`,
     x.arr&&x.arr.replace(/^<a class="pill acc"/,'<a class="btn"').replace(/>(Sonarr|Radarr) (<svg[\s\S]*?<\/svg>)<\/a>$/,'>$2<span>$1</span></a>'),x.sid&&x.id&&!me.kids&&`<button id="rpb" title="Tell the admin it will not play, has the wrong language, a bad copy…">${ic('chat')}<span>${T('Report a problem')}</span></button>`,
     x.del&&`<button id="rm" class="danger">${ic('trash')}<span>${T('Remove')}</span></button>`].filter(Boolean).join('');
-  o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(x.title)}">${arrHead({title:x.title,year:yr,poster:x.poster,fanart:x.fanart,back:true,tools,
+  o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(x.title)}">${arrHead({title:x.title,year:yr,poster:x.poster,fanart:x.fanart,back:true,tools,spoil:x.spoil,
     mon:x.mon?`<label class="tgl" title="${T('Monitored')}"><input type="checkbox" id="mon" ${x.mon.monitored?'checked':''} ${can('add')?'':'disabled'} aria-label="${T('Monitored')}"></label>`:'',
     facts:[yr?'':x.sub,x.date?new Date(x.date).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}):'',x.meta],
     labels:lib&&x.item?[[ic('home'),T('Studio'),x.item.maker],[ic('film'),T('Quality profile'),(x.item.profile||can('add'))?profPick(lib,x.item):'','',1]]:[],
-    extra:`${x.sid&&x.id&&x.scope!=='series'?'<div id="fs" class="ahl" role="status"></div>':''}${x.sid&&x.id&&ofType('bazarr').length?'<div id="sbz" class="sbz"></div>':''}`,overview:x.overview})}
+    extra:`${x.sid&&x.id&&x.scope!=='series'?'<div id="fs" class="ahl" role="status"></div>':''}${x.sid&&x.id&&ofType('bazarr').length?'<div id="sbz" class="sbz"></div>':''}${lib&&x.item&&x.item.tmdb?'<div id="msc"></div>':''}`,overview:x.overview})}
     ${x.about?`<h3 class="asec">About the series</h3><p class="mute">${esc(x.about)}</p>`:''}
     <div class="mute" id="st" role="status" style="margin:8px 0"></div><div id="rl"></div><div id="cx" style="min-width:0"></div></div>`;
+  if(lib&&x.item&&x.item.tmdb)scoresFor('movie',x.item.tmdb,'').then(h=>{const m=o.querySelector('#msc');if(m&&h)m.innerHTML=h});
   o.classList.add('ad');
   let close;
   if(document.querySelector('#app main')){mountPage(o);close=()=>o.close()}
@@ -3963,6 +4055,14 @@ function collectionsPage(sid){
     o.querySelector('#cq').oninput=draw;draw();
   }).catch(e=>{o.querySelector('#cpl').innerHTML=`<div class="err">${esc(e.message)}</div>`});
 }
+// ---------- Festival rows on Home: around Diwali, Holi, Navratri, Eid, Christmas and the national days, movies for it
+// that are here, and (for those who can ask) some to request.
+async function festivalRow(){
+  let d;try{d=await api('/api/festival')}catch{return}
+  if(!d.on||tab!=='dash'||(!d.have.length&&!d.more.length))return;const h=$('#m').firstElementChild;if(!h)return;
+  h.insertAdjacentHTML('afterend',`<section class="fest" id="fest"><h3>${esc(d.emoji)} ${esc(d.line)}</h3>${d.have.length?posterRow(T('Here to watch'),d.have):''}<div id="fsm">${d.more.length?posterRow(T('To ask for'),d.more):''}</div></section>`);
+  const el=$('#fest');el.querySelectorAll('.cn-rs').forEach((row,ri)=>{const l=ri===0&&d.have.length?d.have:d.more;row.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const x=l[b.dataset.t];titlePage(x.type,x.id,x)})});
+}
 // ---------- For you: "Because you watched …" rows on the dashboard.
 async function forYou(el){
   if(!el)return;
@@ -4003,6 +4103,7 @@ function titlePage(type,id,seed){
       ${!t.seerr&&!t.library?`<p class="mute">${T('Requests need Seerr, and it is not set up on this server.')}</p>`:''}${canAsk?'<div class="mute rqest" id="tqs"></div>':''}<div class="err" id="tqe"></div>${t.collection?`<button class="colb" id="tcol">${t.collection.poster?`<img src="${esc(t.collection.poster)}" alt="">`:''}<span><small class="mute">${T('Part of')}</small><b>${esc(t.collection.name)}</b><small class="mute">${T('See every film in it')}</small></span>${ic('chev')}</button>`:''}</div></div><div id="tpx" style="margin-top:10px"></div>`;
     titleExtras(o.querySelector('#tpx'),t);
     streamChips(o.querySelector('#tpb .chips'),t.type,t.id);
+    titleScores(o.querySelector('#tpb .chips'),t);if(tv&&HAS_PLAYS())catchUpBtn(o.querySelector('#tpb .chips'),t);
     if(o.querySelector('#tqs'))reqEstimate(o.querySelector('#tqs'),t.type,t.id,[]);
     if(tv&&can('request'))titleEpisodes(o.querySelector('#tpb'),t);
     const tl=o.querySelector('#tl');if(tl)tl.onclick=()=>openInLibrary(t.library);
@@ -4127,6 +4228,23 @@ async function reqChoices(sid,type){
 // requesting or downloading one the house already has on a service it pays for.
 const streamInfo=(type,id)=>api(`/api/wheretowatch?type=${type==='tv'?'tv':'movie'}&id=${+id}`).catch(()=>null);
 async function streamOk(type,id){if(!(+id>0))return true;const v=await streamInfo(type,id);return !v||!v.ask||confirm(`${v.mine.join(', ')} already has this. Get it anyway?`)}
+// Scores: IMDb, Rotten Tomatoes and Metacritic, under the title (kept for this visit).
+const SC_CACHE=new Map();
+async function scoresFor(type,id,imdb){const k=type+':'+id;if(SC_CACHE.has(k))return SC_CACHE.get(k);let v={};try{v=await api(`/api/scores?type=${type}&id=${id}&imdb=${encodeURIComponent(imdb||'')}`)}catch{}
+  const h=v.imdb||v.rt||v.mc?`<div class="scs">${v.imdb?`<${imdb?`a href="https://www.imdb.com/title/${esc(imdb)}/" target="_blank" rel="noopener"`:'span'} class="sc imdb" title="IMDb${v.imdbVotes?', '+v.imdbVotes.toLocaleString()+' votes':''}"><b>IMDb</b> ${v.imdb.toFixed(1)}</${imdb?'a':'span'}>`:''}${v.rt?`<span class="sc ${v.rt>=60?'fresh':'rotten'}" title="Rotten Tomatoes critics"><b>${v.rt>=60?'🍅':'🤢'}</b> ${v.rt}%</span>`:''}${v.mc?`<span class="sc mc" title="Metacritic"><b>MC</b> ${v.mc}</span>`:''}</div>`:'';
+  SC_CACHE.set(k,h);return h}
+async function titleScores(after,t){if(!after)return;const h=await scoresFor(t.type,t.id,(t.ids||{}).imdb);if(h&&document.contains(after))after.insertAdjacentHTML('afterend',h)}
+// Catch me up: the last episodes this person watched of a show, retold (only ones they watched: nothing ahead).
+const HAS_PLAYS=()=>services.some(x=>['tautulli','jellyfin','emby'].includes(x.type));
+function catchUpBtn(after,t){if(!after)return;after.insertAdjacentHTML('afterend',`<div class="row" style="margin:6px 0"><button id="tcu">${ic('play')}${T('Catch me up')}</button></div>`);
+  const b=document.getElementById('tcu');b.onclick=async()=>{b.disabled=true;let d;try{d=await api('/api/catchup?id='+t.id)}catch(x){toast(x.message,'bad');b.disabled=false;return}b.disabled=false;catchUpShow(t.title,d)}}
+function catchUpShow(title,d){
+  const z=n=>String(n).padStart(2,'0'),code=e=>`S${z(e.season)}E${z(e.number)}`;
+  const o=modal(`<h2 style="margin-top:0">${T('Catch me up')}: ${esc(title)}</h2>${d.none?`<p class="mute">${T('You have not watched this show here yet (or not in the last year).')}</p>`
+    :`<p>${T('You stopped at')} <b>${code(d.last)}</b>${d.last.title?' · '+esc(d.last.title):''} <span class="mute">(${esc(d.ago)})</span>.</p>
+      ${d.recap.map(e=>`<div class="box" style="margin-top:8px"><b>${code(e)}${e.title?' · '+esc(e.title):''}</b><p style="margin:4px 0 0">${esc(e.overview||T('No story written for this one.'))}</p></div>`).join('')}
+      ${d.next?`<p style="margin-top:12px">${T('Next up')}: <b>${code(d.next)}</b>${d.next.title?' · '+esc(d.next.title):''}</p>`:`<p class="mute" style="margin-top:12px">${T('That was the last episode out so far.')}</p>`}`}
+    <div class="row" style="margin-top:12px"><button data-x>${T('Close')}</button></div>`);o.querySelector('[data-x]').onclick=o.close}
 async function streamChips(after,type,id){const v=await streamInfo(type,id);if(!v||!v.services.length||!after||!document.contains(after))return;
   after.insertAdjacentHTML('afterend',`<div class="strc"><span class="mute">${T('Streams on')}:</span>${v.services.map(x=>`<span title="${esc(x.name)}${v.mine.includes(x.name)?' (yours)':''}">${x.logo?`<img src="${esc(x.logo)}" alt="${esc(x.name)}" class="${v.mine.includes(x.name)?'mine':''}">`:`<span class="pill">${esc(x.name)}</span>`}</span>`).join('')}${v.mine.length?`<span class="pill ok">${T('On your')} ${esc(v.mine.join(', '))}</span>`:''}</div>`)}
 async function requestWith(body){if(!(await streamOk(body.mediaType,body.mediaId)))return null;const opts=await reqChoices(body.sid,body.mediaType);if(opts===null)return null;const r=await api('/api/requests','POST',opts?{...body,opts}:body);
@@ -4155,7 +4273,8 @@ function discOpen(x){
 }
 const SL_SRC=[['trakt','Trakt','Client ID','Sign in at trakt.tv, open Settings, then Your API Apps, then New Application. Any name works, and urn:ietf:wg:oauth:2.0:oob is fine for the redirect address. Copy the Client ID.'],
   ['tmdb','TMDB','API key or Read Access Token','Sign in at themoviedb.org, open Settings, then API. Copy the API Key, or the longer API Read Access Token. Either works.'],
-  ['tvdb','TheTVDB','API key','Make one at thetvdb.com/api-information. TheTVDB may ask for a small subscription for personal use. It has Popular and Anticipated shows, and Popular movies.']];
+  ['tvdb','TheTVDB','API key','Make one at thetvdb.com/api-information. TheTVDB may ask for a small subscription for personal use. It has Popular and Anticipated shows, and Popular movies.'],
+  ['omdb','OMDb: IMDb and Rotten Tomatoes scores','API key','Not a list: the IMDb, Rotten Tomatoes and Metacritic scores on each title page. Get a free key at omdbapi.com/apikey.aspx (1,000 lookups a day; the email has the key). Without one, movies in Radarr still show the scores Radarr keeps.']];
 // The friends' status page: on or off, its name, a message on top, and which apps it shows.
 async function stStatus(){
   let c;try{c=await api('/api/statuspage')}catch(e){$('#m').innerHTML=`<div class="panel err">${esc(e.message)}</div>`;return}
@@ -4175,13 +4294,16 @@ async function stStatus(){
 async function stLists(){
   let c;try{c=await api('/api/listsettings')}catch(e){$('#m').innerHTML=`<div class="panel err">${esc(e.message)}</div>`;return}
   $('#m').innerHTML=`<p class="mute" style="max-width:640px">Add a free key from any of these sites and a <b>Discover</b> tab appears with their Trending, Popular and Anticipated lists. Keys stay on your server. Trakt has no pictures of its own, so they come from TMDB (if you add a key) or from Seerr.</p>`+SL_SRC.map(([k,n,lab,help])=>`<div class="panel" style="max-width:640px;margin-top:14px"><div class="row"><h3 style="margin:0" class="grow">${n}</h3>${c[k].on?`<span class="pill ok">Saved ${esc(c[k].hint)}</span>`:'<span class="pill">Not set</span>'}</div>
-    <p class="mute">${help}</p><form data-k="${k}" style="margin:0"><input name="v" placeholder="${c[k].on?'Paste a new '+lab+' to replace it':lab}" autocomplete="off" spellcheck="false" aria-label="${n} ${lab}"><div class="row"><button class="primary">Save</button>${c[k].on?'<button type="button" data-rm="'+k+'">Remove</button>':''}</div></form></div>`).join('')+'<div class="err" id="le"></div>';
+    <p class="mute">${help}</p><form data-k="${k}" style="margin:0"><input name="v" placeholder="${c[k].on?'Paste a new '+lab+' to replace it':lab}" autocomplete="off" spellcheck="false" aria-label="${n} ${lab}"><div class="row"><button class="primary">Save</button>${c[k].on?'<button type="button" data-rm="'+k+'">Remove</button>':''}</div></form></div>`).join('')+`<div class="panel" style="max-width:640px;margin-top:14px"><div class="row"><h3 style="margin:0" class="grow">AniList (anime)</h3>${c.anilist?`<span class="pill ok">Client ${esc(c.anilist)}</span>`:'<span class="pill">Not set</span>'}</div>
+    <p class="mute">Lets each person connect their AniList (Account, Trakt, Letterboxd…): the anime they finish here is marked there, and their "Planning" list joins their watchlist. Make an app at anilist.co, Settings, Developer, Create new client, with the Redirect URL <code>https://anilist.co/api/v2/oauth/pin</code>. Copy its ID (a number).</p>
+    <form id="anif" style="margin:0"><input name="v" value="${esc(c.anilist||'')}" placeholder="Client ID" inputmode="numeric" autocomplete="off" aria-label="AniList client ID"><div class="row"><button class="primary">Save</button>${c.anilist?'<button type="button" id="anirm">Remove</button>':''}</div></form></div><div class="err" id="le"></div>`;
   const put=async b=>{try{const r=await api('/api/listsettings','PUT',b);me.lists=r;toast('Saved','ok');stLists()}catch(e){$('#le').textContent=e.message}};
   // The Trakt app's secret, so each person can connect their own Trakt (Account → Trakt and Letterboxd).
   if(c.trakt.on){const tf=document.querySelector('form[data-k="trakt"]');if(tf)tf.insertAdjacentHTML('afterend',`<form id="tsec" style="margin:8px 0 0"><p class="mute" style="margin:0 0 6px">To let people connect their own Trakt (their watchlist both ways, and what they watch in Plex to their Trakt history), also paste the app's <b>Client Secret</b>. In the Trakt app, set the Redirect URI to <code>urn:ietf:wg:oauth:2.0:oob</code>.</p><input name="v" placeholder="${c.traktSecret?'Saved. Paste a new Client Secret to replace it':'Client Secret'}" autocomplete="off" spellcheck="false" aria-label="Trakt Client Secret"><div class="row"><button class="primary">Save secret</button>${c.traktSecret?'<button type="button" id="tsecrm">Remove</button>':''}</div></form>`);
     const ts=$('#tsec');if(ts){ts.onsubmit=e=>{e.preventDefault();const v=ts.v.value.trim();if(v)put({traktSecret:v})};const rm=$('#tsecrm');if(rm)rm.onclick=()=>put({traktSecret:''})}}
   document.querySelectorAll('form[data-k]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const v=f.v.value.trim();if(!v){$('#le').textContent='Paste the key first.';return}put({[f.dataset.k]:v})});
   document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>put({[b.dataset.rm]:''}));
+  $('#anif').onsubmit=e=>{e.preventDefault();put({anilist:e.target.v.value.trim()})};if($('#anirm'))$('#anirm').onclick=()=>put({anilist:''});
 }
 // A conversation on a request or a problem report, between the person who made it and the admins.
 function talk(kind,x,after){
@@ -4197,6 +4319,7 @@ function rqView(){
   const sid=sv[0].id;let found=[];
   $('#m').innerHTML=`<form id="f" style="display:flex;gap:8px"><input name="term" placeholder="Search a movie or show to request" style="flex:1" required><button class="primary">Search</button></form>
     <div class="err" id="e"></div><div id="r"></div><h2 class="sec">${admin?'All requests':'Your requests'}</h2><div id="q"></div><div id="rpt"></div>`;
+  voiceBtn($('#f'));
   const loadQ=async()=>{try{const [l,vt,lim]=await Promise.all([api('/api/requests?others=1'),api('/api/requests/voting').catch(()=>({on:false})),api('/api/me/limits').catch(()=>({none:true}))]);if(tab!=='rq')return;
     // Family voting: what is most wanted comes first; someone else's open request has "I want this too".
     const vote=x=>vt.on&&(x.status==='pending'||x.status==='approved')&&!['available','declined'].includes(x.stage)?`<button class="sugv rqv${x.voted?' on':''}" ${x.mine?'disabled title="You asked for it: your vote counts"':`data-vt="${x.id}" aria-pressed="${!!x.voted}" title="${x.voted?'Take back your vote':'I want this too'}"`}>${ic('up1')}<b>${x.wants||1}</b></button>`:'';
@@ -4261,7 +4384,7 @@ const LIB_PERS=[60,120,240,480,1000];
 let libSel='',libData=[],libPage=0,libPick=false,libTicked=new Set(),libCur=[],libProf=[];
 const LB={q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:'',sort:'title',dir:1,view:'grid',open:false};
 const LSTAT={continuing:'Continuing',ended:'Ended',upcoming:'Upcoming',released:'Released',inCinemas:'In cinemas',announced:'Announced',tba:'To be announced',deleted:'Removed'};
-const LSORT={title:['Name',1],year:['Year',-1],added:['Date added',-1],size:['Size on disk',-1],missing:['Most missing',-1],rating:['Rating',-1],runtime:['Runtime',-1],next:['Next episode',1]};
+const LSORT={title:['Name',1],year:['Year',-1],added:['Date added',-1],size:['Size on disk',-1],missing:['Most missing',-1],rating:['Rating',-1],rt:['Rotten Tomatoes',-1],runtime:['Runtime',-1],next:['Next episode',1]};
 const SHOWS={all:'Everything',missing:'Missing files',complete:'Complete',mon:'Monitored',unmon:'Not monitored'};
 const sortTitle=t=>String(t).replace(/^(the|a|an)\s+/i,'');
 const LIB_PROFS={};
@@ -4278,7 +4401,7 @@ function libView(){
   $('#m').innerHTML=`<div class="row" style="margin-bottom:10px"><select id="sv" aria-label="App">${both?`<option value="all" ${ALL()?'selected':''}>${T('Shows and movies')}</option>`:''}${opts.map(s=>`<option value="${s.id}" ${s.id===libSel?'selected':''}>${esc(s.name)}${both?' ('+T(s.type==='sonarr'?'shows':'movies')+')':''}</option>`).join('')}</select>
     ${ALL()?`<div class="seg" id="lk" role="group" aria-label="Shows or movies"><button data-k="">All <span class="mute" data-n=""></span></button><button data-k="tv">Shows <span class="mute" data-n="tv"></span></button><button data-k="movie">Movies <span class="mute" data-n="movie"></span></button></div>`:''}
     <input id="lq" type="search" placeholder="Search title, genre or ${ALL()?'network or studio':tv()?'network':'studio'}" aria-label="Search the library" value="${esc(LB.q)}" style="flex:1;min-width:150px">
-    <select id="sb" aria-label="Sort by">${Object.entries(LSORT).filter(([k])=>k!=='next'||tv()).map(([k,v])=>`<option value="${k}" ${k===LB.sort?'selected':''}>${v[0]}</option>`).join('')}</select>
+    <select id="sb" aria-label="Sort by">${Object.entries(LSORT).filter(([k])=>(k!=='next'||tv())&&(k!=='rt'||!tv())).map(([k,v])=>`<option value="${k}" ${k===LB.sort?'selected':''}>${v[0]}</option>`).join('')}</select>
     <button class="icon" id="sd" title="Change sort direction"></button>
     <button id="fb">${ic('set')}Filters <span class="pill acc" id="fc" hidden></span></button>
     <div class="seg" id="vw"><button data-v="grid">Posters</button><button data-v="list">List</button></div>${tv()||ALL()?'':`<button id="lcol">${ic('film')}Collections</button>`}${can('add')||admin?'<button id="pk" aria-pressed="false">Select</button>':''}</div>
@@ -4302,7 +4425,7 @@ function libView(){
     LB.yf&&['yf','From '+LB.yf],LB.yt&&['yt','Until '+LB.yt],LB.rmin&&['rmin','Rating '+LB.rmin+'+']].filter(Boolean);
   const paint=()=>{
     const t=tv(),q=LB.q.trim().toLowerCase(),l=libData.filter(x=>pass(x,q)),cs=chips();
-    const f={title:(a,b)=>sortTitle(a.title).localeCompare(sortTitle(b.title)),year:(a,b)=>(a.year||0)-(b.year||0),added:(a,b)=>(Date.parse(a.added)||0)-(Date.parse(b.added)||0),size:(a,b)=>a.size-b.size,missing:(a,b)=>a.missing-b.missing,rating:(a,b)=>a.rating-b.rating,runtime:(a,b)=>a.runtime-b.runtime}[LB.sort];
+    const f={title:(a,b)=>sortTitle(a.title).localeCompare(sortTitle(b.title)),year:(a,b)=>(a.year||0)-(b.year||0),added:(a,b)=>(Date.parse(a.added)||0)-(Date.parse(b.added)||0),size:(a,b)=>a.size-b.size,missing:(a,b)=>a.missing-b.missing,rating:(a,b)=>a.rating-b.rating,rt:(a,b)=>(a.rt||0)-(b.rt||0),runtime:(a,b)=>a.runtime-b.runtime}[LB.sort];
     if(LB.sort==='next')l.sort((a,b)=>!a.next&&!b.next?0:!a.next?1:!b.next?-1:(Date.parse(a.next)-Date.parse(b.next))*LB.dir);
     else l.sort((a,b)=>f(a,b)*LB.dir||sortTitle(a.title).localeCompare(sortTitle(b.title)));
     $('#sd').textContent=LB.dir===1?'↑':'↓';$('#sd').setAttribute('aria-label',LB.dir===1?'Sorted ascending, switch to descending':'Sorted descending, switch to ascending');

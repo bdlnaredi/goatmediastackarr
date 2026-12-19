@@ -198,6 +198,12 @@ class AppState(val store: Store) {
         freshSignIn = true; refresh()
     }
 
+    /** Switch profile ("Who's watching?"): this phone becomes that profile (its PIN when it has one). */
+    suspend fun switchTo(id: String, pin: String) {
+        api.post<LoginReply>("/api/switch", buildJsonObject { put("id", id); put("pin", pin) })
+        freshSignIn = true; refresh()
+    }
+
     /** Passkey sign-in (Android's Credential Manager), then load the profile it signed in to. */
     suspend fun passkeySignIn(context: android.content.Context) { Passkeys.signIn(context, api); freshSignIn = true; refresh() }
 

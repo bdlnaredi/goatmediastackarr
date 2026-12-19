@@ -154,6 +154,7 @@ fun SearchScreen() {
         Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { ctx.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = g.text) }
             GoatField(term, { term = it }, "Search shows and movies", Icons.Rounded.Search, ime = ImeAction.Search, onDone = { query = term.trim() }, modifier = Modifier.weight(1f))
+            VoiceButton { term = it; query = it }
         }
         Spacer(Modifier.height(10.dp))
         val modes = buildList { if (seerr != null) add("request" to "Request"); if (canAdd) add("add" to "Add to library") }

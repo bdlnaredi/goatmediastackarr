@@ -378,13 +378,29 @@ class ScreensTest {
         waitFor("Streams on"); waitFor("Netflix (yours)"); shot("93-streams-on")
         back()
         openFromMore("Download rules"); waitFor("Download rules")
-        scrollTo("Tracker log-in reminders"); waitFor("TorrentDay"); waitFor("4 days left (every 89 days)"); shot("94-login-reminders")
+        scrollTo("Tracker log-in reminders"); tap("Tracker log-in reminders"); waitFor("TorrentDay"); waitFor("4 days left (every 89 days)"); shot("94-login-reminders")
         tap("I logged in")
         compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/logins/done") } }
-        scrollTo("Freeleech hunter"); waitFor("Freeleech now"); waitFor("98% of the 50 newest free · 6 taken"); shot("95-freeleech")
-        scrollTo("Electricity"); waitFor("This month so far: 13.2 units, ₹105.6 (about ₹190.1 for the month)")
+        scrollTo("Freeleech hunter"); tap("Freeleech hunter"); waitFor("Freeleech now"); waitFor("98% of the 50 newest free · 6 taken"); shot("95-freeleech")
+        scrollTo("Electricity"); tap("Electricity"); waitFor("This month so far: 13.2 units, ₹105.6 (about ₹190.1 for the month)")
         back()
         openFromMore("Monthly report"); waitFor("November 2026"); waitFor("Added: 4 movies, 31 episodes."); shot("96-monthly-report")
+    }
+
+    @Test fun watchingExtras() {
+        connect()
+        show()
+        waitFor("Playing now")
+        scrollTo("Diwali in 3 days"); waitFor("Festival of Lights"); shot("97-festival-row")
+        tap("Discover"); waitFor("Quiet Orbit")
+        compose.onAllNodesWithText("Quiet Orbit").onFirst().performClick(); waitFor("Some signals")
+        waitFor("IMDb"); waitFor("8.4"); waitFor("91%"); shot("98-scores")
+        back()
+        openFromMore("Shared screens and seasons"); waitFor("Switch profile"); waitFor("Now: Diwali in 3 days.")
+        scrollTo("Check now"); tap("Check now"); waitFor("Harbor Lights season 3"); shot("99-watch-settings")
+        back()
+        openFromMore("Switch profile"); waitFor("Who's watching?"); waitFor("Chhotu")
+        tap("Ravi"); waitFor("PIN for Ravi"); shot("100-switch-profile")
     }
 
     @Test fun version4Pages() {

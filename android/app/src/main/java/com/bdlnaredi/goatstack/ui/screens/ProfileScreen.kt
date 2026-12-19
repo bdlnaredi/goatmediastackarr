@@ -160,7 +160,8 @@ fun ProfileScreen(uid: String?) {
             // An admin sets bedtime for someone else's profile; your own: player languages and what you watched elsewhere.
             other.value?.let { o -> if (ctx.user.admin && o.role != "admin") item("bed") { BedtimeCard(o, other.reload) } }
             other.value?.let { o -> if (ctx.user.admin && o.role != "admin") item("screen") { ScreenTimeCard(o, other.reload) } }
-            if (own) { item("langs") { PlayerLangsCard() }; item("cinema") { CinemaCard() }; item("hist") { WatchedElsewhereCard() } }
+            other.value?.let { o -> if (ctx.user.admin && o.kids != null) item("kidsage") { KidsAgeCard(o, other.reload) } }
+            if (own) { item("langs") { PlayerLangsCard() }; item("cinema") { CinemaCard() }; item("hist") { WatchedElsewhereCard() }; item("spoil") { SpoilerCard() }; item("anilist") { AniListCard() } }
         }
     }
 }

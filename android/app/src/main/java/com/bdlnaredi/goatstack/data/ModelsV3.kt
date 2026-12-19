@@ -13,7 +13,9 @@ data class TitleInfo(
     val cast: List<CastMember> = emptyList(), val seasons: List<TitleSeason> = emptyList(), val trailer: String = "",
     val seerr: String = "", val available: Int = 0, val library: LibLink? = null, val request: ReqState? = null,
     val similar: List<MediaCard> = emptyList(), val watch: Boolean = false, val collection: CollRef? = null, val maker: Maker? = null,
+    val ids: TitleIds? = null,
 )
+@Serializable data class TitleIds(val imdb: String = "", val tmdb: Long = 0)
 /** The studio (movies) or network (shows) a title comes from. */
 @Serializable data class Maker(val id: Long = 0, val name: String = "", val kind: String = "")
 @Serializable data class CollRef(val id: Long = 0, val name: String = "", val poster: String = "")

@@ -1,6 +1,17 @@
 package com.bdlnaredi.goatstack.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -61,8 +72,16 @@ fun DownloadRulesScreen() {
         try { ctx.api.send("PUT", path, body); toast(tr("Saved")) } catch (e: Exception) { toast(e.message ?: "Could not save") }
         reload()
     }
+    var find by rememberSaveable { mutableStateOf("") }
+    androidx.compose.runtime.CompositionLocalProvider(LocalFind provides find) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item { BackPage("Download rules", "Each one can be switched on or off") }
+        item { BackPage("Download rules", "Tap a section to open it") }
+        item("find") {
+            androidx.compose.material3.OutlinedTextField(find, { find = it }, placeholder = { Text(tr("Find a setting: audio, seeding, speed…")) }, singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = g.muted) },
+                trailingIcon = { if (find.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { find = "" }) { Icon(Icons.Rounded.Close, tr("Clear"), tint = g.muted) } },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+        }
         item("ratio") { RatioKeeperPart() }
         if (ctx.user.admin) { item("logins") { LoginsPart() }; item("freeleech") { FreeleechPart() }; item("energy") { EnergyPart() } }
         item {
@@ -137,15 +156,28 @@ fun DownloadRulesScreen() {
             }
         }
     }
+    }
 }
 
+/** What is typed in "Find a setting": only the sections that mention it show, opened. */
+private val LocalFind = androidx.compose.runtime.compositionLocalOf { "" }
+
+/** One section: its name and a line about it; tapped, it opens (each one remembered on this phone while the app runs). */
 @Composable
 private fun Part(title: String, text: String, content: @Composable () -> Unit) {
     val g = LocalGoat.current
-    GoatCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Text(tr(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = g.text)
-        Text(tr(text), style = MaterialTheme.typography.bodySmall, color = g.muted, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-        content()
+    val find = LocalFind.current.trim().lowercase()
+    if (find.isNotEmpty() && find !in tr(title).lowercase() && find !in tr(text).lowercase()) return
+    var open by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
+    val shown = open || find.isNotEmpty()
+    GoatCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), onClick = if (shown && find.isEmpty()) null else ({ open = true })) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable(enabled = find.isEmpty()) { open = !open }) {
+            Text(tr(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = g.text, modifier = Modifier.weight(1f))
+            Icon(if (shown) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (shown) "Close" else "Open", tint = g.muted)
+        }
+        Text(tr(text), style = MaterialTheme.typography.bodySmall, color = g.muted, maxLines = if (shown) Int.MAX_VALUE else 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = if (shown) 8.dp else 0.dp))
+        if (shown) content()
     }
 }
 

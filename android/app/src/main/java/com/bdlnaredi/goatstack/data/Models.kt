@@ -50,6 +50,8 @@ data class User(
     val screen: ScreenTime? = null, val screenToday: ScreenToday? = null,
     /** The app's player: sound languages to start with (first the video has) and subtitles ("" = off). */
     val audioLangs: List<String> = emptyList(), val subLang: String = "",
+    /** Spoiler-free: the story and pictures of episodes not watched yet are hidden. switcher: Switch profile is on. */
+    val spoilerFree: Boolean = false, val switcher: Boolean = false,
 ) {
     val admin get() = role == "admin"
     // Same rule as the server: an admin can do everything; otherwise only what is not switched off.
@@ -114,6 +116,8 @@ data class LibItem(
     val genres: List<String> = emptyList(), val maker: String = "", val profile: String = "", val added: String = "",
     val rating: Double = 0.0, val runtime: Int = 0, val cert: String = "", val seasons: Int = 0, val have: Int = 0,
     val total: Int = 0, val next: String = "", val tmdb: Long = 0, val slug: String = "", val folder: String = "",
+    /** Rotten Tomatoes (critics, %), for movies. */
+    val rt: Int = 0,
 )
 
 @Serializable

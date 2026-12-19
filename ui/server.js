@@ -194,7 +194,7 @@ const APP_HASHES = APP_CERTS.map(x => Buffer.from(x.replace(/:/g, ''), 'hex').to
 const rpOf = req => String((TRUST && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim().replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
 const tfaRequired = u => !!u && (u.require2fa || tfaPolicy() === 'everyone' || (tfaPolicy() === 'admins' && u.role === 'admin')) && !(u.plex && u.role !== 'admin');
 const need2fa = u => tfaRequired(u) && !(u.totp && u.totp.on) && !(u.passkeys || []).length;
-const pubUser = u => ({ pin: !!u.pin, passkeys: (u.passkeys || []).length, email: u.email || '', weekly: !u.noWeekly, readyMail: !!u.readyMail, quiet: u.quiet || null, need2fa: need2fa(u), require2fa: !!u.require2fa, tfaRequired: tfaRequired(u), twofa: !!(u.totp && u.totp.on), id: u.id, name: u.name, role: u.role, access: u.access, perms: u.perms || null, notify: u.notify || '', dash: u.dash || null, reqLimit: u.reqLimit || null, autoApprove: !!u.autoApprove, plex: u.plex ? { name: u.plex.name } : null, hide: cleanHide(u.hide), restr: u.plexRules ? Object.fromEntries(['contentRating', 'contentRating!', 'label', 'label!'].filter(k => (u.plexRules[k] || []).length).map(k => [k, u.plexRules[k]])) : null, libs: u.plex ? { n: ((u.plexLibs || {}).mine || []).length, of: ((u.plexLibs || {}).all || []).length, limited: libLimited(u) } : null, plexName: u.plexName || '', lists: lists.enabled(), avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : '', dataLimit: u.dataLimit || 0, streamLimit: u.streamLimit == null ? null : u.streamLimit, kids: u.kids ? { age: u.kids.age } : null, bedtime: BED.clean(u.bedtime), bedNow: BED.isNow(u.bedtime), screen: ST.clean(u.screen), screenToday: u.screen && u.role !== 'admin' ? screenOf(u) : null, limits: limitsOf(u), guestUntil: u.guestUntil || 0, guestEnded: !!u.guestEnded, audioLangs: u.audioLangs || [], subLang: u.subLang || '', seenCount: Object.keys(u.seen || {}).length });
+const pubUser = u => ({ pin: !!u.pin, spoilerFree: !!u.spoilerFree, switcher: !!wsCfg().switcher, passkeys: (u.passkeys || []).length, email: u.email || '', weekly: !u.noWeekly, readyMail: !!u.readyMail, quiet: u.quiet || null, need2fa: need2fa(u), require2fa: !!u.require2fa, tfaRequired: tfaRequired(u), twofa: !!(u.totp && u.totp.on), id: u.id, name: u.name, role: u.role, access: u.access, perms: u.perms || null, notify: u.notify || '', dash: u.dash || null, reqLimit: u.reqLimit || null, autoApprove: !!u.autoApprove, plex: u.plex ? { name: u.plex.name } : null, hide: cleanHide(u.hide), restr: u.plexRules ? Object.fromEntries(['contentRating', 'contentRating!', 'label', 'label!'].filter(k => (u.plexRules[k] || []).length).map(k => [k, u.plexRules[k]])) : null, libs: u.plex ? { n: ((u.plexLibs || {}).mine || []).length, of: ((u.plexLibs || {}).all || []).length, limited: libLimited(u) } : null, plexName: u.plexName || '', lists: lists.enabled(), avatar: u.avatar ? `/api/avatar/${u.id}?v=${u.avatar.v}` : '', dataLimit: u.dataLimit || 0, streamLimit: u.streamLimit == null ? null : u.streamLimit, kids: u.kids ? { age: u.kids.age } : null, bedtime: BED.clean(u.bedtime), bedNow: BED.isNow(u.bedtime), screen: ST.clean(u.screen), screenToday: u.screen && u.role !== 'admin' ? screenOf(u) : null, limits: limitsOf(u), guestUntil: u.guestUntil || 0, guestEnded: !!u.guestEnded, audioLangs: u.audioLangs || [], subLang: u.subLang || '', seenCount: Object.keys(u.seen || {}).length });
 // What the folders the apps report mean, in words (these are the container's own folders).
 const DISK_NAMES = { '/media': 'Media library', '/data': 'Media library', '/downloads': 'Downloads', '/config': 'App data', '/': 'Container (Docker image)' };
 const DISK_ORDER = ['Media library', 'Downloads', '', 'App data', 'Container (Docker image)'];
@@ -284,7 +284,7 @@ function libItem(s, x, prof) {
   return { id: x.id, tmdb: +x.tmdbId > 0 ? +x.tmdbId : 0, title: x.title, year: x.year, poster: img.remoteUrl || x.remotePoster, fanart: mediaUrl(s, x, 'fanart').url, overview: (x.overview || '').slice(0, 600),
     size: tv ? st.sizeOnDisk || 0 : x.sizeOnDisk || 0, missing: tv ? Math.max(0, (st.episodeCount || 0) - (st.episodeFileCount || 0)) : (x.monitored && !x.hasFile ? 1 : 0),
     monitored: !!x.monitored, status: x.status || '', genres: (x.genres || []).slice(0, 6), maker: (tv ? x.network : x.studio) || '', profile: prof[x.qualityProfileId] || '', profileId: +x.qualityProfileId || 0,
-    added: x.added || '', rating, runtime: x.runtime || 0, cert: x.certification || '', slug: cut(String(x.titleSlug || ''), 200), folder: cut(String(x.path || ''), 400),
+    added: x.added || '', rating, rt: tv ? 0 : Math.round(+((rt.rottenTomatoes || {}).value) || 0), runtime: x.runtime || 0, cert: x.certification || '', slug: cut(String(x.titleSlug || ''), 200), folder: cut(String(x.path || ''), 400),
     seasons: tv ? st.seasonCount || 0 : 0, have: tv ? st.episodeFileCount || 0 : (x.hasFile ? 1 : 0), total: tv ? st.episodeCount || 0 : 1, next: tv ? x.nextAiring || '' : '' };
 }
 const inlibAgain = {};
@@ -696,7 +696,7 @@ const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil',
   mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
   pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
 const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
-const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power'), ST = require('./lib/screentime'), FL = require('./lib/freeleech'), ENERGY = require('./lib/energy');
+const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power'), ST = require('./lib/screentime'), FL = require('./lib/freeleech'), ENERGY = require('./lib/energy'), FEST = require('./lib/festivals'), ANI = require('./lib/anilist'), CATCH = require('./lib/catchup');
 const diskKey = d => d.path + '|' + d.total;
 async function diskSampleTick() {
   const seen = {}, now = Date.now();
@@ -1103,7 +1103,8 @@ const mayImg = (u, svc, p) => !ownNames(u) || (imgOk.get(u.id + '|' + svc) || ne
 const RATING_AGE = { g: 0, 'tv-y': 0, 'tv-g': 0, u: 0, 'tv-y7': 7, 'tv-y7-fv': 7, pg: 7, 'tv-pg': 7, 'pg-13': 13, 'tv-14': 14, r: 17, 'nc-17': 18, 'tv-ma': 17, x: 18, nr: 99, unrated: 99,
   '12a': 12, ua: 12, 'u/a': 12, 'ua 7+': 7, 'ua 13+': 13, 'ua 16+': 16, a: 18, s: 18, fsk0: 0, 'fsk 0': 0, 'fsk 6': 6, 'fsk 12': 12, 'fsk 16': 16, 'fsk 18': 18, l: 0, al: 0, tp: 0, e: 0 };
 const ratingAge = r => {
-  const v = String(r || '').trim().toLowerCase().replace(/^(us|gb|in|de|uk)[:/ ]+/, ''); if (!v) return null;
+  // India's CBFC writes them many ways: "UA 13+", "U/A 13+", "UA13", "UA (13+)", "India: U".
+  const v = String(r || '').trim().toLowerCase().replace(/^(us|gb|in|india|de|uk)[:/ -]+/, '').replace(/[()]/g, '').replace(/^u\s*\/?\s*a\s*(\d)/, 'ua $1').replace(/\s*\+$/, '+').replace(/\s+/g, ' ').trim(); if (!v) return null;
   if (v in RATING_AGE) return RATING_AGE[v];
   const n = v.match(/(\d{1,2})\s*\+?$/) || v.match(/^(\d{1,2})/); return n ? Math.min(99, +n[1]) : null;
 };
@@ -3980,6 +3981,132 @@ async function reportTick() {
   notify('monthly', `GoatMediaStackarr: ${v.name}`, text.split('\n').slice(1).join('\n')).catch(() => {});
 }
 
+// ---------- Scores: IMDb, Rotten Tomatoes and Metacritic for a title. Through OMDb (a free key, Settings → Lists),
+// else from Radarr for movies in the library (it keeps IMDb, Rotten Tomatoes and Metacritic). Kept for days.
+const omdbKey = () => String((((db.settings || {}).lists || {}).omdb || {}).key || '');
+const OMDB = () => String(process.env.OMDB_URL || 'https://www.omdbapi.com').replace(/\/+$/, '');
+function scoresFromOmdb(d) {
+  const n = v => { const x = parseFloat(String(v || '').replace(/,/g, '')); return isFinite(x) ? x : 0; }, r = d.Ratings || [];
+  const rt = r.find(x => /rotten/i.test(x.Source)), mc = r.find(x => /metacritic/i.test(x.Source));
+  return { imdb: n(d.imdbRating), imdbVotes: Math.round(n(d.imdbVotes)), rt: rt ? Math.round(n(rt.Value)) : 0, mc: mc ? Math.round(n(mc.Value)) : Math.round(n(d.Metascore)), via: 'omdb' };
+}
+async function scoresOf(type, id, imdb) {
+  return swr(`scores:${type}:${id}`, 3 * DAY, 14 * DAY, async () => {
+    // No IMDb number given: Radarr or Sonarr knows it for what is in the library.
+    if (omdbKey() && !/^tt\d{5,10}$/.test(imdb || '')) { const idx = await libIndex().catch(() => null), e = idx && idx[type === 'tv' ? 'tv' : 'movie'].get(+id), s = e && db.services.find(x => x.id === e.sid);
+      if (s) imdb = String(((await ext(s, `/api/v3/${type === 'tv' ? 'series' : 'movie'}/${e.id}`).catch(() => null)) || {}).imdbId || ''); }
+    if (omdbKey() && /^tt\d{5,10}$/.test(imdb || '')) {
+      const r = await fetch(`${OMDB()}/?apikey=${encodeURIComponent(omdbKey())}&i=${imdb}`, { signal: AbortSignal.timeout(12000) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401 || /invalid api key/i.test(d.Error || '')) throw Object.assign(new Error('OMDb did not accept the key (Settings, Lists)'), { code: 400 });
+      if (d.Response !== 'False') return scoresFromOmdb(d);
+    }
+    if (type === 'movie') {
+      const idx = await libIndex().catch(() => null), e = idx && idx.movie.get(+id), s = e && db.services.find(x => x.id === e.sid);
+      if (s) { const x = await ext(s, '/api/v3/movie/' + e.id).catch(() => null), rt = (x && x.ratings) || {};
+        const v = k => +((rt[k] || {}).value) || 0;
+        if (x) return { imdb: v('imdb'), imdbVotes: +((rt.imdb || {}).votes) || 0, rt: Math.round(v('rottenTomatoes')), mc: Math.round(v('metacritic')), via: 'radarr' }; }
+    }
+    if (DEMO) return { imdb: 6 + (id % 35) / 10, imdbVotes: 1000 + id * 7, rt: 55 + (id % 45), mc: 45 + (id % 50), via: 'demo' };
+    return { imdb: 0, rt: 0, mc: 0, via: '' };
+  });
+}
+
+// ---------- Catch me up: the last episodes someone watched of a show, retold before they carry on.
+async function showEpisodes(tmdb) {
+  return swr('showeps:' + tmdb, 6 * 3600e3, 3 * DAY, async () => {
+    const idx = await libIndex().catch(() => null), e = idx && idx.tv.get(+tmdb), s = e && db.services.find(x => x.id === e.sid);
+    if (s) { const l = await ext(s, '/api/v3/episode?seriesId=' + e.id).catch(() => null);
+      if (Array.isArray(l) && l.some(x => x.overview)) return l.map(x => ({ season: +x.seasonNumber, number: +x.episodeNumber, title: cut(x.title || '', 200), overview: cut(x.overview || '', 1500), date: String(x.airDate || x.airDateUtc || '').slice(0, 10) })); }
+    if (!listKeys().tmdb) return [];
+    const d = await lists.details('tv', tmdb).catch(() => null), out = [];
+    for (const sn of ((d && d.seasons) || []).map(x => +(x.season_number != null ? x.season_number : x.seasonNumber)).filter(n => n > 0).slice(0, 40)) {
+      const x = await lists.season(tmdb, sn).catch(() => null);
+      for (const ep of (x && x.episodes) || []) out.push({ season: +ep.season_number, number: +ep.episode_number, title: cut(ep.name || '', 200), overview: cut(ep.overview || '', 1500), date: String(ep.air_date || '') });
+    }
+    return out;
+  });
+}
+async function catchUp(u, tmdb) {
+  const plays = await recentPlays(u, Date.now() - 400 * DAY).catch(() => []), last = CATCH.where(plays, tmdb);
+  if (!last) return { none: true };
+  const eps = await showEpisodes(tmdb).catch(() => []), r = CATCH.recap(eps, last, 3);
+  return { last: { season: last.season, number: last.number, title: (eps.find(e => e.season === last.season && e.number === last.number) || {}).title || '' }, at: last.at, ago: CATCH.since(last.at), ...r };
+}
+
+// ---------- New seasons: Sonarr learns of one (from TheTVDB), so the people who watched the show hear about it, and
+// (when turned on) the season is monitored and looked for, to download as soon as it is out.
+const wsCfg = () => ({ switcher: false, kidsNoPin: false, festivals: true, ...((db.settings || {}).watch || {}) });
+const nsCfg = () => ({ on: false, auto: false, ...((db.settings || {}).newSeason || {}) });
+async function seasonTick(force) {
+  const c = nsCfg(); if (!c.on && !force) return [];
+  if (!force && Date.now() - (mon.seasonAt || 0) < 6 * 3600e3) return []; mon.seasonAt = Date.now();
+  const known = db.seasonKnown || (db.seasonKnown = {}), found = [];
+  for (const s of db.services.filter(x => x.type === 'sonarr' && x.url && x.apiKey)) {
+    const l = await ext(s, '/api/v3/series').catch(() => null); if (!Array.isArray(l)) continue;
+    for (const x of l) {
+      const nums = (x.seasons || []).map(y => +y.seasonNumber).filter(n => n > 0); if (!nums.length) continue;
+      const k = s.id + ':' + x.id, mx = Math.max(...nums);
+      if (known[k] == null) { known[k] = mx; continue; }   // first look: only remembered
+      if (mx > known[k]) { known[k] = mx; found.push({ s, x, season: mx }); }
+    }
+  }
+  save();
+  const lib = found.length ? await libTitles().catch(() => []) : [];
+  for (const { s, x, season } of found) {
+    let auto = false;
+    if (c.auto) { try {
+      const ser = await ext(s, '/api/v3/series/' + x.id); for (const y of ser.seasons || []) if (+y.seasonNumber === season) y.monitored = true;
+      await ext(s, '/api/v3/series/' + x.id, { method: 'PUT', body: JSON.stringify(ser) });
+      await ext(s, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'SeasonSearch', seriesId: x.id, seasonNumber: season }) }); auto = true;
+    } catch (e) { console.log('[seasons] ' + x.title + ': ' + e.message); } }
+    const tm = +x.tmdbId || 0, who = new Set();
+    for (const u of db.users) {
+      if (tm && ((db.requests || []).some(r => r.uid === u.id && r.mediaType === 'tv' && +r.mediaId === tm) || (db.watchlist || []).some(w => w.uid === u.id && w.type === 'tv' && +w.id === tm))) { who.add(u); continue; }
+      if (tm && (await seenSet(u, lib).catch(() => new Set())).has('tv:' + tm)) who.add(u);
+    }
+    const body = auto ? `It will be downloaded as soon as it is out${x.nextAiring ? ' (' + String(x.nextAiring).slice(0, 10) + ')' : ''}.` : 'A new season was announced.';
+    for (const u of who) notifyUser(u, `Season ${season} of ${x.title}`, body, 'newseason', tm ? `title:tv:${tm}` : '');
+    feed('@admins', 'info', `Season ${season} of ${x.title}`, body + (who.size ? ` Told ${who.size} ${who.size === 1 ? 'person' : 'people'} who watched it.` : ''), tm ? `title:tv:${tm}` : '');
+    notify('newSeason', `Season ${season} of ${x.title}`, body).catch(() => {});
+    audit('system', 'New season found', `${x.title} season ${season}${auto ? ', monitored and searched' : ''}`);
+  }
+  return found.map(f => ({ title: f.x.title, season: f.season }));
+}
+
+// ---------- AniList: anime someone finishes here is marked on their AniList; their "planning" list joins their
+// watchlist here. Only shows Sonarr has as anime.
+const aniApp = () => String((((db.settings || {}).lists || {}).anilist || {}).id || '');
+async function syncAniList(u) {
+  const al = u.anilist; if (!al || !al.token) return;
+  const c = ANI.create(al.token), o = al.opts || {};
+  if (o.send !== false) {
+    const since = al.sentAt || Date.now() - 14 * DAY, plays = await recentPlays(u, since), idx = await libIndex().catch(() => null), best = new Map();
+    for (const p of plays) if (p.type === 'episode') { const k = p.show + ':' + p.season; if (!best.has(k) || best.get(k).number < p.number) best.set(k, p); }
+    for (const p of best.values()) {
+      const e = idx && idx.tv.get(+p.show), s = e && db.services.find(x => x.id === e.sid); if (!s) continue;
+      const ser = await swr(`stype:${s.id}:${e.id}`, DAY, 7 * DAY, () => ext(s, '/api/v3/series/' + e.id)).catch(() => null);
+      if (!ser || ser.seriesType !== 'anime') continue;
+      const eps = await showEpisodes(+p.show).catch(() => []), first = eps.find(x => x.season === p.season && x.number === 1);
+      const m = ANI.pickSeason(await c.search(ser.title), ser.title, p.season, first && +String(first.date).slice(0, 4)); if (!m) continue;
+      const cur = await c.entry(m.id, al.id); if (cur && (cur.progress >= p.number || cur.status === 'COMPLETED')) continue;
+      await c.progress(m.id, p.number, m.episodes); al.sent = (al.sent || 0) + 1;
+    }
+    al.sentAt = Date.now();
+  }
+  if (o.plan !== false && listKeys().tmdb) {
+    const done = new Set(al.done || []), have = new Set((db.watchlist || []).filter(w => w.uid === u.id).map(w => wlKey(w.type, w.id))); let added = 0;
+    for (const m of (await c.planning(al.id)).slice(0, 200)) {
+      if (done.has(m.id)) continue; done.add(m.id);
+      const title = (m.title || {}).english || (m.title || {}).romaji, kind = m.format === 'MOVIE' ? 'movie' : 'tv', year = (m.startDate || {}).year;
+      const hit = (await lists.search(kind, title, year).catch(() => []))[0] || (year ? (await lists.search(kind, title).catch(() => []))[0] : null); if (!hit) continue;
+      if (!have.has(wlKey(kind, +hit.id))) { await botApi(u, 'POST', '/api/watchlist', { type: kind, id: +hit.id, title: hit.title || hit.name || title, year: String(hit.release_date || hit.first_air_date || '').slice(0, 4) }).catch(() => {}); added++; }
+    }
+    al.done = [...done].slice(-3000); al.planned = (al.planned || 0) + added;
+  }
+  al.last = Date.now(); al.error = ''; save();
+}
+
 // ---------- Ratio keeper (lib/ratiokeeper.js): every tracker's upload and download are counted, its standing worked
 // out, and (when chosen) Prowlarr is set per tracker: freeleech only while its ratio is close to the minimum, and a
 // lower priority the worse it stands. Torrents of a tracker that needs upload are not removed by the seeding goals.
@@ -4139,7 +4266,7 @@ async function monitor() {
     if (recyCfg().on && !recyRun && Date.now() - ((db.recyLast || {}).at || 0) > 86400e3) recySync('schedule');
     if (seedCfg().on && Date.now() - (mon.seedT || 0) >= SEED_MS) { mon.seedT = Date.now(); await safe(() => seedCheck(false)); }
     if (rkCfg().on && Date.now() - (mon.ratioT || 0) >= RK_MS) { mon.ratioT = Date.now(); await safe(() => ratioTick()); }
-    if (Date.now() - (mon.minuteT || 0) >= 60000) { mon.minuteT = Date.now(); await safe(() => guestTick()); await safe(() => gapsTick()); await safe(() => leavingTick()); await safe(() => powerTick()); await safe(() => energyTick()); await safe(() => loginTick()); await safe(() => flTick()); await safe(() => reportTick()); }
+    if (Date.now() - (mon.minuteT || 0) >= 60000) { mon.minuteT = Date.now(); await safe(() => guestTick()); await safe(() => gapsTick()); await safe(() => leavingTick()); await safe(() => powerTick()); await safe(() => energyTick()); await safe(() => loginTick()); await safe(() => flTick()); await safe(() => reportTick()); await safe(() => seasonTick()); }
     for (const s of db.services.filter(x => x.type === 'unraid')) await safe(async () => {
       const k = (await gql(s, '{ array { capacity { kilobytes { used total } } } }')).array.capacity.kilobytes, pct = +k.used / +k.total * 100, lim = a.diskPct || 90;
       if (pct >= lim && !mon.disk[s.id]) { mon.disk[s.id] = 1; feed('@admins', 'problem', 'Array almost full', pct.toFixed(0) + '% of the array is used', 'unraid'); await notify('disk', 'Array almost full', pct.toFixed(0) + '% of the array is used'); }
@@ -4816,7 +4943,9 @@ const goatServer = http.createServer(async (req, res) => {
       const t = me.trakt || {}, l = me.letterboxd || {};
       return send(res, 200, { trakt: { can: !!(traktApp().id && traktApp().secret), connected: !!t.token, name: t.name || '', last: t.last || 0, error: t.error || '', counts: t.counts || null, histSent: t.histSent || 0, opts: { watchlist: (t.opts || {}).watchlist !== false, history: (t.opts || {}).history !== false } },
         letterboxd: { user: l.user || '', last: l.last || 0, error: l.error || '', count: l.count || 0, added: l.added || 0 },
-        refract: (rf => ({ connected: !!rf.key, name: rf.name || '', last: rf.last || 0, error: rf.error || '', got: rf.got || 0, sent: rf.sent || 0, opts: { history: (rf.opts || {}).history !== false, send: (rf.opts || {}).send !== false } }))(me.refract || {}), auto: !!(db.settings.watchlist || {}).auto });
+        refract: (rf => ({ connected: !!rf.key, name: rf.name || '', last: rf.last || 0, error: rf.error || '', got: rf.got || 0, sent: rf.sent || 0, opts: { history: (rf.opts || {}).history !== false, send: (rf.opts || {}).send !== false } }))(me.refract || {}),
+        anilist: (al => ({ can: !!aniApp(), url: aniApp() ? ANI.authUrl(aniApp()) : '', connected: !!al.token, name: al.name || '', last: al.last || 0, error: al.error || '', sent: al.sent || 0, planned: al.planned || 0, opts: { send: (al.opts || {}).send !== false, plan: (al.opts || {}).plan !== false } }))(me.anilist || {}),
+        auto: !!(db.settings.watchlist || {}).auto });
     }
     if (p === '/api/me/sync' && m === 'PUT') {
       const b = await readBody(req);
@@ -4833,11 +4962,23 @@ const goatServer = http.createServer(async (req, res) => {
           audit(me.name, 'Connected Refract', me.refract.name);
         }
       }
+      // AniList: the token AniList showed after allowing the app, or '' to disconnect; and what to sync.
+      if (typeof b.anilist === 'string') {
+        const tk = b.anilist.trim().replace(/^.*access_token=/, '').replace(/&.*$/, '');
+        if (!tk) { if (me.anilist) audit(me.name, 'Disconnected AniList', ''); delete me.anilist; }
+        else {
+          if (!/^[\w.\-]{20,3000}$/.test(tk)) return send(res, 400, { error: 'Paste the whole token AniList showed (a long line of letters and numbers).' });
+          let who; try { who = await ANI.create(tk).me(); } catch (e) { return send(res, 400, { error: e.message }); }
+          if (!who || !who.id) return send(res, 400, { error: 'AniList did not know that token' });
+          me.anilist = { token: tk, id: +who.id, name: cut(String(who.name || ''), 60), opts: { send: true, plan: true } }; audit(me.name, 'Connected AniList', me.anilist.name);
+        }
+      }
+      if (b.anilistOpts && me.anilist) me.anilist.opts = { send: b.anilistOpts.send !== false, plan: b.anilistOpts.plan !== false };
       if (b.refractOpts && me.refract) me.refract.opts = { history: b.refractOpts.history !== false, send: b.refractOpts.send !== false };
       if (b.letterboxd !== undefined) { const nm = String(b.letterboxd || '').trim().replace(/^https?:\/\/(www\.)?letterboxd\.com\//i, '').replace(/\/.*$/, '');
         if (nm && !/^[\w-]{2,40}$/.test(nm)) return send(res, 400, { error: 'That does not look like a Letterboxd name' });
         me.letterboxd = nm ? { ...(me.letterboxd && me.letterboxd.user === nm ? me.letterboxd : {}), user: nm } : undefined; }
-      save(); if (b.letterboxd || (typeof b.refract === 'string' && b.refract.trim())) syncAll(me).catch(() => {});
+      save(); if (b.letterboxd || (typeof b.refract === 'string' && b.refract.trim()) || (typeof b.anilist === 'string' && b.anilist.trim())) syncAll(me).catch(() => {});
       return send(res, 200, {});
     }
     if (p === '/api/me/sync/trakt/start' && m === 'POST') {
@@ -4860,7 +5001,7 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, { state: 'ok', name: me.trakt.name });
     }
     if (p === '/api/me/sync/trakt' && m === 'DELETE') { delete me.trakt; traktPending.delete(me.id); save(); return send(res, 200, {}); }
-    if (p === '/api/me/sync/now' && m === 'POST') { try { await syncAll(me); } catch {} const t = me.trakt || {}, l = me.letterboxd || {}; return send(res, 200, { trakt: t.error || '', letterboxd: l.error || '', refract: (me.refract || {}).error || '' }); }
+    if (p === '/api/me/sync/now' && m === 'POST') { try { await syncAll(me); } catch {} const t = me.trakt || {}, l = me.letterboxd || {}; return send(res, 200, { trakt: t.error || '', letterboxd: l.error || '', refract: (me.refract || {}).error || '', anilist: (me.anilist || {}).error || '' }); }
     // The welcome page after joining with an invite: what was set up for them and how to start.
     if (p === '/api/welcome' && m === 'GET') {
       const w = me.welcome; if (!w) return send(res, 200, { show: false });
@@ -5531,7 +5672,10 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/media/item' && m === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams, sv = db.services.find(x => x.id === q.get('sid') && isMS(x) && allowed(x)), key = cut(String(q.get('key') || ''), 80);
       if (!sv || !key) return send(res, 400, { error: 'Pick a title on Plex or Jellyfin' });
-      try { return send(res, 200, await mediaItem(me, sv, key, String(q.get('season') || ''))); } catch (e) { return send(res, e.code || 502, { error: e.message || 'Could not read that title' }); }
+      try { let it = await mediaItem(me, sv, key, String(q.get('season') || ''));
+        // Spoiler-free: the story and pictures of episodes not watched yet stay hidden.
+        if (me.spoilerFree && it && q.get('spoil') !== '1') { if (it.kind === 'episode') it = CATCH.hideEp(it); if (Array.isArray(it.episodes)) it.episodes = it.episodes.map(CATCH.hideEp); }
+        return send(res, 200, it); } catch (e) { return send(res, e.code || 502, { error: e.message || 'Could not read that title' }); }
     }
     // Offline sync: the next episodes of a show this person has not watched, for the phone to keep saved.
     if (p === '/api/offline/next' && m === 'GET') {
@@ -7154,6 +7298,49 @@ const goatServer = http.createServer(async (req, res) => {
     }
     // Screen time left today (for the app's banner).
     if (p === '/api/me/screen' && m === 'GET') return send(res, 200, me.screen && me.role !== 'admin' ? { on: true, ...screenOf(me) } : { on: false });
+    // Scores: IMDb, Rotten Tomatoes and Metacritic.
+    if (p === '/api/scores' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, type = q.get('type') === 'tv' ? 'tv' : 'movie', id = Math.round(+q.get('id')), imdb = String(q.get('imdb') || '');
+      if (!(id > 0)) return send(res, 400, { error: 'Bad request' });
+      try { return send(res, 200, { ...(await scoresOf(type, id, imdb)), omdb: !!omdbKey() }); } catch (e) { return send(res, e.code || 502, { error: e.message }); }
+    }
+    // Catch me up: where this person is in a show, and the last few episodes retold.
+    if (p === '/api/catchup' && m === 'GET') {
+      const id = Math.round(+new URL(req.url, 'http://x').searchParams.get('id'));
+      if (!(id > 0)) return send(res, 400, { error: 'Bad request' });
+      return send(res, 200, await catchUp(me, id));
+    }
+    // Spoiler-free mode, for this profile.
+    if (p === '/api/me/spoilers' && m === 'PUT') { me.spoilerFree = !!(await readBody(req)).on || undefined; save(); return send(res, 200, { spoilerFree: !!me.spoilerFree }); }
+    // The festival row on Home: the festival of these days, its movies here and some to ask for.
+    if (p === '/api/festival' && m === 'GET') {
+      const f = wsCfg().festivals ? FEST.current(process.env.FEST_DATE ? new Date(process.env.FEST_DATE + 'T12:00:00') : new Date()) : null;
+      if (!f) return send(res, 200, { on: false });
+      const d = await swr('fest:' + f.id, 12 * 3600e3, 7 * DAY, async () => {
+        if (!listKeys().tmdb) return [];
+        const ids = await lists.keywords(f.keywords); if (!ids.length) return [];
+        const l = await Promise.all([f.lang ? lists.byKeywords('movie', ids, f.lang).catch(() => null) : null, lists.byKeywords('movie', ids).catch(() => null)]);
+        const seen = new Set(); return l.flatMap(x => (x && x.results) || []).filter(x => !seen.has(x.id) && seen.add(x.id)).slice(0, 40);
+      }).catch(() => []);
+      const idx = await libIndex().catch(() => null), cards = d.map(x => mediaCard(x, idx, 'movie')).filter(x => x && kidCard(idx, x)).map(({ votes, date, ...x }) => x);
+      const have = cards.filter(x => x.available), more = me.kids ? [] : cards.filter(x => !x.available);
+      return send(res, 200, { on: true, id: f.id, name: f.name, emoji: f.emoji, line: FEST.line(f), date: f.date, have: have.slice(0, 20), more: more.slice(0, 20), tmdb: !!listKeys().tmdb });
+    }
+    // Switch profile ("Who's watching?"), on a shared TV or phone: to a profile with a PIN (its PIN asked), or to a
+    // kids profile (no PIN needed, when the admin allows that). Turned on by an admin.
+    if (p === '/api/switch' && m === 'GET') {
+      if (!wsCfg().switcher) return send(res, 200, { on: false, list: [] });
+      return send(res, 200, { on: true, list: db.users.filter(u => u.id !== me.id && !guestOver(u) && (u.pin || (u.kids && wsCfg().kidsNoPin))).map(u => ({ id: u.id, name: u.name, kids: !!u.kids, pin: !!u.pin })) });
+    }
+    if (p === '/api/switch' && m === 'POST') {
+      if (!wsCfg().switcher) return send(res, 403, { error: 'Switching profiles is turned off (an admin turns it on in Settings, Users).' });
+      const b = await readBody(req), t = db.users.find(u => u.id === b.id && u.id !== me.id);
+      if (!t || guestOver(t) || !(t.pin || (t.kids && wsCfg().kidsNoPin))) return send(res, 404, { error: 'That profile cannot be switched to here' });
+      if ((sess.switchBad || 0) >= 5 && Date.now() - (sess.switchAt || 0) < 600e3) return send(res, 429, { error: 'Wrong PIN 5 times. Try again in 10 minutes.' });
+      if (t.pin && !same(hash(String(b.pin || ''), t.pin.salt), t.pin.hash)) { sess.switchBad = (sess.switchBad || 0) + 1; sess.switchAt = Date.now(); saveSess(); return send(res, 400, { error: `Wrong PIN for ${t.name}` }); }
+      sessions.delete(th(token)); audit(t.name, 'Switched profile', 'from ' + me.name);
+      return login(res, t, 'switch');
+    }
     if (p === '/api/power/wake-info' && m === 'GET') { const c = powerCfg(); return send(res, 200, { mac: c.mac || '', on: !!c.mac }); }
     if (me.role !== 'admin') return send(res, 403, { error: 'Admins only' });
     // Streaming services, the settings: the country, and the services the house pays for.
@@ -7627,9 +7814,19 @@ const goatServer = http.createServer(async (req, res) => {
     }
     const SCOPES = ['apps', 'traffic', 'downloads', 'upcoming', 'watching'], LOOKS = ['auto', 'dark', 'light'];
     const linkScopes = b => Object.fromEntries(SCOPES.map(k => [k, k === 'apps' ? b[k] !== false : !!b[k]]));
+    // Switch profile, festival rows and new-season alerts.
+    if (p === '/api/watchsettings' && m === 'GET') return send(res, 200, { ...wsCfg(), newSeason: nsCfg(), festival: (f => f ? { name: f.name, line: FEST.line(f) } : null)(FEST.current()) });
+    if (p === '/api/watchsettings' && m === 'PUT') {
+      const b = await readBody(req), c = wsCfg();
+      for (const k of ['switcher', 'kidsNoPin', 'festivals']) if (typeof b[k] === 'boolean') c[k] = b[k];
+      db.settings.watch = c;
+      if (b.newSeason) db.settings.newSeason = { on: !!b.newSeason.on, auto: !!b.newSeason.auto };
+      save(); audit(me.name, 'Changed watching settings', JSON.stringify(b).slice(0, 200)); return send(res, 200, { ...wsCfg(), newSeason: nsCfg() });
+    }
+    if (p === '/api/newseason/check' && m === 'POST') return send(res, 200, { found: await seasonTick(true) });
     if (p === '/api/listsettings' && m === 'GET') {
       const k = listKeys(), hint = v => v ? '\u2022\u2022\u2022\u2022' + v.slice(-4) : '';
-      return send(res, 200, { traktSecret: !!traktApp().secret, trakt: { on: !!k.trakt, hint: hint(k.trakt) }, tmdb: { on: !!k.tmdb, hint: hint(k.tmdb) }, tvdb: { on: !!k.tvdb, hint: hint(k.tvdb) } });
+      return send(res, 200, { traktSecret: !!traktApp().secret, trakt: { on: !!k.trakt, hint: hint(k.trakt) }, tmdb: { on: !!k.tmdb, hint: hint(k.tmdb) }, tvdb: { on: !!k.tvdb, hint: hint(k.tvdb) }, omdb: { on: !!omdbKey(), hint: hint(omdbKey()) }, anilist: aniApp() });
     }
     if (p === '/api/listsettings' && m === 'PUT') {
       const b = await readBody(req), cur = (db.settings.lists = db.settings.lists || {}), field = { trakt: 'id', tmdb: 'key', tvdb: 'key' }, changed = [];
@@ -7643,6 +7840,11 @@ const goatServer = http.createServer(async (req, res) => {
       // The Trakt app's secret: needed only for people to connect their own Trakt (watchlist and history sync).
       if (typeof b.traktSecret === 'string') { const v = b.traktSecret.trim(); if (v && !/^[\w.\-]{8,2000}$/.test(v)) return send(res, 400, { error: 'That does not look like a Trakt client secret.' });
         if (v) { if (!cur.trakt) return send(res, 400, { error: 'Add the Trakt client ID too.' }); cur.trakt.secret = v; } else if (cur.trakt) delete cur.trakt.secret; changed.push('Trakt secret ' + (v ? 'saved' : 'removed')); }
+      // OMDb (IMDb and Rotten Tomatoes scores) and the AniList app (its client number, for people to connect AniList).
+      if (typeof b.omdb === 'string') { const v = b.omdb.trim(); if (v && !/^[\w]{6,40}$/.test(v)) return send(res, 400, { error: 'That does not look like an OMDb key (8 letters and numbers).' });
+        if (v) cur.omdb = { key: v }; else delete cur.omdb; swrDrop('scores:'); changed.push('OMDb ' + (v ? 'saved' : 'removed')); }
+      if (b.anilist !== undefined) { const v = String(b.anilist || '').trim(); if (v && !/^\d{1,10}$/.test(v)) return send(res, 400, { error: 'The AniList client ID is a number (AniList, Settings, Developer).' });
+        if (v) cur.anilist = { id: v }; else delete cur.anilist; changed.push('AniList ' + (v ? 'saved' : 'removed')); }
       save(); audit(me.name, 'Changed Discover list keys', changed.join(', ')); return send(res, 200, lists.enabled());
     }
     if (p === '/api/plexsettings' && m === 'GET') {
@@ -8458,6 +8660,7 @@ async function syncAll(only) {
       if (u.trakt && u.trakt.token) await syncTrakt(u).catch(e => { u.trakt.error = e.message; save(); });
       if (u.letterboxd && u.letterboxd.user) await syncLetterboxd(u).catch(e => { u.letterboxd.error = e.message; save(); });
       if (u.refract && u.refract.key) await syncRefract(u).catch(e => { u.refract.error = e.message; save(); });
+      if (u.anilist && u.anilist.token) await syncAniList(u).catch(e => { u.anilist.error = e.message; save(); });
     }
   } finally { if (!only) syncBusy = false; }
 }

@@ -4,6 +4,18 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Tidier settings**. Download rules (and Account) fold each section to its name, like *Preferred audio language*, *Import finished downloads*, *Speed schedule* or *Seeding rules*: tap one to open it. *Find a setting* at the top shows only the sections that mention what you type, and *Open all* / *Close all* do what they say. The same in the app's Download rules.
+
+- **Scores** (title pages, web and app). IMDb, Rotten Tomatoes and Metacritic under each title. Add a free OMDb key (Settings → Lists) for every title; without one, movies in Radarr show the scores Radarr keeps. The library can be sorted by Rotten Tomatoes too.
+- **Catch me up** (a show's page). The last few episodes you watched, retold in a line or two each, and which one is next (its title only), so you can carry on after a break. From Tautulli or Jellyfin.
+- **Spoiler-free** (Account, or your profile in the app). The story and pictures of episodes you have not watched yet are hidden; a tap shows them.
+- **New seasons** (Settings → Users, or *Shared screens and seasons* in the app). When Sonarr learns a show has a new season, the people who watched it (or asked for it, or keep it on their watchlist) hear about it. It can also be monitored and looked for straight away. A new alert, *New season of a show*, for your channels.
+- **Indian ratings for kids profiles**. U, UA 7+, UA 13+, UA 16+ and A are understood however they are written ("U/A 13+", "UA13", "UA (13+)"), and the age choices say which ratings each allows. In Plex, set a library's certification country to India to get them.
+- **Festival rows on Home**. Around Diwali, Holi, Navratri, Eid, Christmas, New Year, Republic Day and Independence Day: movies for the festival that are here, and some to ask for. Can be turned off in Settings → Users.
+- **Switch profile** ("Who's watching?") on shared TVs and phones. An admin turns it on (Settings → Users); then anyone can switch to a profile that has a PIN by typing its PIN, and to kids profiles without one if allowed. Five wrong PINs pause it for 10 minutes.
+- **Voice search**. A microphone next to the search box in the app and on the web page (Chrome, Edge, Safari).
+- **AniList** (Account → Trakt, Letterboxd, Refract and AniList). Anime you finish is marked on your AniList, and your *Planning* list joins your watchlist. An admin adds an AniList app first (Settings → Lists).
+
 ## v1.0.44.6 — 2026-12-18
 
 - **Freeleech hunter** (Settings → Download rules). When a private tracker makes everything free to download (it does not count against your ratio), GoatMediaStackarr notices it from the tracker's newest releases, checked every 30 minutes through Prowlarr. It then looks on that tracker for everything still wanted (missing episodes, one search per season, and missing movies) and hands the free releases to Sonarr and Radarr, which take the ones they want. You hear when an event starts, and how many were taken.

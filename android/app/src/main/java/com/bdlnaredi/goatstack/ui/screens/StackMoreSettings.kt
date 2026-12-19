@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Groups
@@ -307,12 +309,14 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             if (has("unraid")) Dest(Icons.Rounded.Storage, "Unraid", "Array, disks, containers") { ctx.go("unraid") } else null,
             Dest(Icons.Rounded.BarChart, "Monthly report", "Added, watched, space, trackers, electricity") { ctx.go("report") },
             Dest(Icons.Rounded.Group, "Users", "Who can sign in") { ctx.go("users") },
+            Dest(Icons.Rounded.Tv, "Shared screens and seasons", "Switch profile, festivals, new seasons, scores, AniList") { ctx.go("watchsettings") },
             Dest(Icons.Rounded.Notifications, "Alerts", "Channels, triggers and newsletters") { ctx.go("alerts") },
             Dest(Icons.Rounded.Description, "Logs", "What every app is writing") { ctx.go("logs") },
             if (ctx.me.goat) Dest(Icons.Rounded.MoveDown, "Bring in your setup", "From the apps you use now") { ctx.go("import") } else null,
         ),
         "You" to listOfNotNull(
             Dest(Icons.Rounded.Person, "Profile", "Picture, space and watch time") { ctx.profile() },
+            if (ctx.user.switcher) Dest(Icons.Rounded.SwitchAccount, "Switch profile", "Who's watching?") { ctx.go("switch") } else null,
             Dest(Icons.Rounded.Settings, "Settings", "Style, theme, account, devices") { ctx.go("settings") },
             Dest(Icons.Rounded.AutoAwesome, "What's new", "Changes in each version") { ctx.go("whatsnew") },
             Dest(Icons.Rounded.Quiz, "FAQ", "Answers to common questions") { ctx.go("faq") },

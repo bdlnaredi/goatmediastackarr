@@ -36,6 +36,7 @@ const EVENTS = {
   monthly: { name: 'Monthly report', group: 'Newsletters', params: [] },
   freeleech: { name: 'Freeleech on a tracker', group: 'Downloads', params: [] },
   trackerLogin: { name: 'Time to log in to a tracker', group: 'Server', params: [] },
+  newSeason: { name: 'New season of a show', group: 'Requests', params: [] },
 };
 const KEYS = Object.keys(EVENTS);
 const COMMON = ['subject', 'message', 'event', 'app_name', 'datestamp', 'timestamp'];

@@ -4,7 +4,10 @@ import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -66,7 +69,7 @@ import kotlinx.serialization.json.put
 @Serializable
 data class MediaSeason(val key: String = "", val title: String = "", val n: Int = 0, val left: Int? = null)
 @Serializable
-data class MediaEp(val key: String = "", val title: String = "", val sub: String = "", val thumb: String = "", val duration: Long = 0, val progress: Double = 0.0, val watched: Boolean = false)
+data class MediaEp(val key: String = "", val title: String = "", val sub: String = "", val thumb: String = "", val duration: Long = 0, val progress: Double = 0.0, val watched: Boolean = false, val spoiler: Boolean = false)
 @Serializable
 data class MediaNext(val key: String = "", val title: String = "", val sub: String = "")
 @Serializable
@@ -74,7 +77,7 @@ data class MediaItem(val sid: String = "", val app: String = "", val appName: St
     val year: Int = 0, val summary: String = "", val thumb: String = "", val duration: Long = 0, val progress: Double = 0.0, val watched: Boolean = false,
     val genres: List<String> = emptyList(), val rating: String = "", val studio: String = "", val showKey: String = "", val season: String? = null,
     val seasons: List<MediaSeason> = emptyList(), val episodes: List<MediaEp> = emptyList(), val next: MediaNext? = null, val may: Boolean = false,
-    val machine: String = "", val server: String = "")
+    val machine: String = "", val server: String = "", val spoiler: Boolean = false)
 
 /** Where a title opens in Plex (its web app, or the Plex app if it is set to open those links) or in Jellyfin's page. */
 internal fun mediaWebLink(apiBase: String, media: Service, key: String, machine: String, server: String): String? = when {
@@ -115,7 +118,9 @@ fun MediaItemScreen(sid: String, key: String, seen: Double = 0.0) {
     val toast = toaster()
     val media = services().firstOrNull { it.id == sid }
     var season by remember(key) { mutableStateOf("") }
-    val data = rememberLoad(sid, key, season) { ctx.api.get<MediaItem>("/api/media/item?sid=$sid&key=" + java.net.URLEncoder.encode(key, "UTF-8") + if (season.isNotEmpty()) "&season=$season" else "") }
+    // Spoiler-free: a hidden story is shown when tapped (asked for again, unhidden).
+    var reveal by remember(key) { mutableStateOf(false) }
+    val data = rememberLoad(sid, key, season, reveal) { ctx.api.get<MediaItem>("/api/media/item?sid=$sid&key=" + java.net.URLEncoder.encode(key, "UTF-8") + (if (season.isNotEmpty()) "&season=$season" else "") + if (reveal) "&spoil=1" else "") }
     var quality by remember { mutableStateOf("720") }
     var keepN by remember { mutableIntStateOf(2) }
     var busy by remember { mutableStateOf(false) }
@@ -202,6 +207,10 @@ fun MediaItemScreen(sid: String, key: String, seen: Double = 0.0) {
                     }
                 }
                 if (x.summary.isNotBlank()) item(key = "sum") { Text(x.summary, style = MaterialTheme.typography.bodyMedium, color = g.text) }
+                if (x.spoiler) item(key = "spoil") {
+                    Text("Story hidden (spoiler-free). Tap to show it.", style = MaterialTheme.typography.bodyMedium, color = g.muted,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(g.muted.copy(alpha = 0.12f)).clickable { reveal = true }.padding(12.dp))
+                }
                 if (x.seasons.isNotEmpty()) {
                     item(key = "seasons") {
                         Column {

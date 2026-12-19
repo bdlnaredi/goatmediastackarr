@@ -150,6 +150,7 @@ private fun TitleBody(t: TitleInfo, requested: Boolean, onAsk: (TitleInfo) -> Un
                     t.genres.take(4).forEach { Badge(it, g.muted) }
                 }
                 StreamingRow(t.type, t.id)
+                ScoresRow(t)
                 if (t.tagline.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(t.tagline, style = MaterialTheme.typography.titleSmall, fontStyle = FontStyle.Italic, color = g.primary) }
                 Spacer(Modifier.height(12.dp))
                 Text(t.overview.ifBlank { "No story written for this one yet." }, style = MaterialTheme.typography.bodyMedium, color = g.text.copy(alpha = 0.85f))
@@ -162,6 +163,7 @@ private fun TitleBody(t: TitleInfo, requested: Boolean, onAsk: (TitleInfo) -> Un
                         runCatching { uri.openUri("https://www.youtube.com/watch?v=${t.trailer}") }
                     })
                 }
+                CatchUpButton(t, Modifier.padding(top = 10.dp))
                 if (t.collection != null) CollectionButton(t, Modifier.padding(top = 12.dp))
                 if (t.seerr.isEmpty() && t.library == null) Text("Requests need Seerr, and it is not set up on this server.", style = MaterialTheme.typography.bodySmall, color = g.muted, modifier = Modifier.padding(top = 8.dp))
             }
