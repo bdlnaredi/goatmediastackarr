@@ -1,0 +1,100 @@
+/* GoatMediaStackarr motion (motion.js): html[data-motion] is full, gentle or off. Nothing here changes layout. */
+:root{--ease-out:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.34,1.56,.64,1)}
+html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after{animation-duration:0s!important;transition-duration:0s!important}
+html:not([data-motion=off]){scroll-behavior:smooth}
+
+/* Page changes (View Transitions): the old page fades out a little up, the new one rises in. */
+::view-transition-old(root){animation:mvt-out .18s var(--ease-out) both}
+::view-transition-new(root){animation:mvt-in .32s var(--ease-out) both}
+@keyframes mvt-out{to{opacity:0;transform:translateY(-6px)}}
+@keyframes mvt-in{from{opacity:0;transform:translateY(10px)}}
+html[data-motion=gentle]::view-transition-old(root),html[data-motion=gentle]::view-transition-new(root){animation-duration:.15s}
+html[data-motion=off]::view-transition-old(root),html[data-motion=off]::view-transition-new(root){animation:none}
+
+/* Rising in, one after another */
+html:not([data-motion=off]) .rv:not(.in){opacity:0;transform:translateY(14px) scale(.985)}
+html:not([data-motion=off]) .rv{transition:opacity .45s var(--ease-out),transform .55s var(--ease-out);transition-delay:calc(var(--rvi,0) * 35ms)}
+html[data-motion=gentle] .rv:not(.in){transform:none}
+html[data-motion=gentle] .rv{transition-duration:.25s;transition-delay:0s}
+tbody>tr.rv:not(.in){transform:none}
+
+/* The bar at the top while the server answers */
+#mbar{position:fixed;left:0;top:0;height:3px;width:0;z-index:1000;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 40%,#fff),var(--accent));background-size:200% 100%;
+  box-shadow:0 0 10px var(--accent),0 0 4px var(--accent)}
+#mbar.go{opacity:1;width:82%;transition:width 8s cubic-bezier(.1,.6,.2,1),opacity .2s;animation:mbar 1.2s linear infinite}
+#mbar.end{opacity:0;width:100%;transition:width .2s ease,opacity .35s .15s}
+@keyframes mbar{to{background-position:-200% 0}}
+
+/* Ripple */
+.rplh{overflow:hidden}
+.rpl{position:absolute;border-radius:50%;pointer-events:none;background:currentColor;opacity:.18;transform:scale(0);animation:rpl .6s var(--ease-out) forwards}
+@keyframes rpl{to{transform:scale(1);opacity:0}}
+
+/* Light under the pointer on cards */
+html[data-motion=full] .glow{background-image:radial-gradient(420px circle at var(--mx) var(--my),color-mix(in srgb,var(--accent) 9%,transparent),transparent 60%)}
+
+/* Lifts on hover */
+html[data-motion=full] :is(.tile,.card,.uc):hover{transform:translateY(-3px)}
+html:not([data-motion=off]) :is(.tile,.card,.uc){transition:transform .25s var(--ease-out),box-shadow .25s var(--ease-out),border-color .2s}
+html:not([data-motion=off]) button,html:not([data-motion=off]) .btn{transition:transform .12s var(--ease-out),background-color .2s,box-shadow .2s,border-color .2s,color .2s}
+html[data-motion=full] button:not(.lnk):not(:disabled):active,html[data-motion=full] .btn:active{transform:scale(.97)}
+html:not([data-motion=off]) .pill{transition:background-color .3s,color .3s}
+
+/* Dialogs and toasts */
+html:not([data-motion=off]) .ov{animation:mov .2s ease both}
+html:not([data-motion=off]) .ov .dlg{animation:mdlg .38s var(--ease-spring) both}
+html:not([data-motion=off]) .ov.pg .dlg{animation:mpg .34s var(--ease-out) both}
+@keyframes mov{from{opacity:0}}
+@keyframes mdlg{from{opacity:0;transform:translateY(16px) scale(.96)}}
+@keyframes mpg{from{opacity:0;transform:translateX(26px)}}
+html:not([data-motion=off]) .toast.tin{animation:mtoast .45s var(--ease-spring) both}
+@keyframes mtoast{from{opacity:0;transform:translateX(40px) scale(.95)}}
+
+/* Back to top */
+#mtop{position:fixed;right:20px;bottom:84px;z-index:19;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;
+  background:var(--accent);color:#111;border:0;box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(16px) scale(.8);pointer-events:none;transition:opacity .25s,transform .3s var(--ease-spring)}
+#mtop.on{opacity:1;transform:none;pointer-events:auto}
+@media(max-width:860px){#mtop{bottom:96px;right:14px}}
+
+/* Pull to refresh */
+#mpull{position:fixed;left:50%;top:0;z-index:30;width:42px;height:42px;margin-left:-21px;border-radius:50%;display:grid;place-items:center;
+  background:var(--s1);color:var(--accent);box-shadow:0 6px 18px rgba(0,0,0,.25);transform:translateY(calc(var(--pd,0px) - 50px)) rotate(calc(var(--pd,0px) * 3));opacity:0;pointer-events:none}
+#mpull.on{opacity:1}#mpull.ready{color:var(--ok-t,#3fb950)}
+#mpull.spin{opacity:1;transform:translateY(24px);transition:transform .2s}#mpull.spin svg{animation:mspin .7s linear infinite}
+@keyframes mspin{to{transform:rotate(360deg)}}
+
+/* Skeletons shimmer */
+html:not([data-motion=off]) .skel,html:not([data-motion=off]) .sk{background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.12) 50%,transparent 70%);background-size:200% 100%;animation:mshim 1.3s linear infinite}
+@keyframes mshim{to{background-position:-200% 0}}
+
+/* Posters: a slow zoom of the picture on hover */
+html[data-motion=full] .cn-card .cn-pw img{transition:transform .5s var(--ease-out)}
+html[data-motion=full] .cn-card:hover .cn-pw img{transform:scale(1.06)}
+
+/* Progress bars grow smoothly */
+html:not([data-motion=off]) :is(.ppbar i,.bar i,progress){transition:width .6s var(--ease-out)}
+
+/* ---------- Aurora: the new look. Slow moving light behind frosted cards, gradient titles, a glowing accent. ---------- */
+:root[data-style=aurora]{--bg:#070814;--s1:rgba(20,22,42,.62);--s2:rgba(34,37,66,.66);--line:rgba(255,255,255,.09);--glass:rgba(20,22,42,.6);--glass2:rgba(26,28,52,.78);--text:#eef0ff;--mute:#a1a6c8;--r1:16px;--r2:22px;color-scheme:dark}
+:root[data-style=aurora][data-theme=light]{--bg:#f4f5ff;--s1:rgba(255,255,255,.66);--s2:rgba(240,242,255,.75);--line:rgba(30,40,90,.1);--glass:rgba(255,255,255,.62);--glass2:rgba(255,255,255,.82);--text:#161a33;--mute:#5d6386;color-scheme:light}
+[data-style=aurora] body::before{content:'';position:fixed;inset:-20vmax;z-index:-1;pointer-events:none;filter:blur(60px) saturate(140%);opacity:.75;
+  background:radial-gradient(35vmax 30vmax at 20% 20%,color-mix(in srgb,var(--accent) 70%,transparent),transparent 70%),radial-gradient(40vmax 30vmax at 80% 10%,#6d5cff,transparent 70%),
+  radial-gradient(35vmax 35vmax at 70% 80%,#16c7c0,transparent 70%),radial-gradient(30vmax 25vmax at 15% 85%,#ff4f9a,transparent 70%);animation:aur 26s ease-in-out infinite alternate;display:block}
+:root[data-style=aurora][data-theme=light] body::before{opacity:.35}
+@keyframes aur{0%{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(4vmax,-3vmax,0) rotate(8deg) scale(1.08)}100%{transform:translate3d(-3vmax,3vmax,0) rotate(-6deg) scale(1.02)}}
+[data-style=aurora] #amb{display:none}
+[data-style=aurora] :is(.panel,.tile,.card,.uc,.dlg,.np){background:var(--glass);border:1px solid var(--line);border-radius:22px;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:0 1px 0 rgba(255,255,255,.07) inset,0 18px 50px -20px rgba(0,0,0,.6)}
+[data-style=aurora] :is(h1,.gh){background:linear-gradient(100deg,var(--text) 10%,color-mix(in srgb,var(--accent) 80%,#fff) 55%,#a99bff 90%);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.035em}
+[data-style=aurora] button.primary{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#a99bff));color:#0b0b18;border:0;border-radius:14px;box-shadow:0 8px 24px -8px var(--accent)}
+[data-style=aurora] button:not(.primary):not(.lnk):not(.sw):not(.ngh):not(.cn-card):not(.nv){border-radius:14px;background:var(--s2);border:1px solid var(--line)}
+[data-style=aurora] .side{background:var(--glass);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-right:1px solid var(--line)}
+[data-style=aurora] .nv.on{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 26%,transparent),transparent);border-radius:12px;box-shadow:inset 3px 0 0 var(--accent)}
+[data-style=aurora] :is(.cn-pw,.pw){border-radius:16px;box-shadow:0 14px 34px -14px rgba(0,0,0,.7)}
+[data-style=aurora] .pill{border-radius:999px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+[data-style=aurora] :is(input,select,textarea){border-radius:12px;background:var(--s2);border:1px solid var(--line)}
+html[data-motion=off][data-style=aurora] body::before{animation:none}
+.stv[data-v=aurora]{background:radial-gradient(50% 60% at 20% 20%,#ffb938,transparent 70%),radial-gradient(50% 60% at 85% 15%,#6d5cff,transparent 70%),radial-gradient(50% 60% at 70% 90%,#16c7c0,transparent 70%),#070814}
+.stv[data-v=aurora] i{top:14px;height:48px;width:25%;border-radius:12px;background:rgba(20,22,42,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.stv[data-v=aurora] i:nth-child(1){left:7%}.stv[data-v=aurora] i:nth-child(2){left:38%}.stv[data-v=aurora] i:nth-child(3){left:69%}
+.stv[data-v=aurora] b{display:none}

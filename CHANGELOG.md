@@ -4,6 +4,9 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **A new look: Aurora**, now the default for anyone who has not picked a style. Slow-moving coloured light behind frosted cards, glowing titles and a glowing accent. Your own style choice stays as it is (Appearance).
+- **Motion everywhere** (Appearance → Motion: Full, Gentle or Off). Pages slide in when you change tab, cards and rows rise in one after another as a page opens and as you scroll to them, buttons ripple where you press them, a soft light follows the pointer across cards, posters zoom gently on hover, and dialogs and messages spring in. A thin bar at the top shows when the server is still answering. A *back to top* button appears far down a page, and on a phone you can pull down at the top of a page to load it again. "Reduce motion" on your device turns it off by itself.
+
 - **On the way to your library** (Downloads, Home, and *On the way* in the app's menu). Every movie, show, season and episode that Sonarr and Radarr are busy with, and where it is now: *Searching*, *Waiting*, *Downloading* (how far, and how long is left), *Importing*, *Stuck* (with the reason), *Missing* (aired but not here, with nothing coming), or *Just arrived*. A show's page shows it for each episode too, and a movie's page for the movie.
 - **Four new styles** (Appearance): **Clay**, soft and puffy pastels; **Rangoli**, warm and festive with marigold, deep pink and peacock teal; **Retro**, an 80s video shop with a sunset over a grid; and **Pop**, a comic page with thick outlines and bright colours. The app has them too, as styles and colour themes.
 
