@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
@@ -51,8 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.bdlnaredi.goatstack.data.MediaCard
 import com.bdlnaredi.goatstack.data.TitleInfo
@@ -184,6 +181,7 @@ fun SwitchProfileScreen() {
         try { ctx.app.switchTo(u.id, p) } catch (e: Exception) { err = e.message ?: "That did not work"; pin = "" }
         busy = false
     }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         BackPage("Who's watching?", "Switch profile on this phone")
         com.bdlnaredi.goatstack.ui.LoadView(data) { d ->
@@ -208,20 +206,32 @@ fun SwitchProfileScreen() {
             }
         }
     }
+    // The PIN on a number pad over the page (four digits switch straight away).
     pick?.let { u ->
-        AlertDialog(onDismissRequest = { pick = null },
-            title = { Text("PIN for ${u.name}") },
-            text = {
-                Column {
-                    OutlinedTextField(pin, { v -> pin = v.filter { it.isDigit() }.take(4); if (pin.length == 4) go(u, pin) }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        placeholder = { Text("4 digits") })
-                    if (err.isNotEmpty()) Text(err, color = g.bad, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+        Box(Modifier.fillMaxSize().background(g.bg.copy(alpha = 0.97f)).clickable(enabled = true) {}, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                Text("PIN for ${u.name}", style = MaterialTheme.typography.headlineSmall, color = g.text)
+                Row(Modifier.padding(vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    repeat(4) { i -> Box(Modifier.size(14.dp).clip(CircleShape).background(if (i < pin.length) g.text else g.muted.copy(alpha = 0.3f))) }
                 }
-            },
-            confirmButton = { TextButton(enabled = pin.length == 4 && !busy, onClick = { go(u, pin) }) { Text("Switch") } },
-            dismissButton = { TextButton(onClick = { pick = null }) { Text("Cancel") } })
+                Text(err.ifEmpty { " " }, color = g.bad, style = MaterialTheme.typography.bodySmall)
+                for (row in listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("x", "0", "<"))) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                        for (k in row) Box(Modifier.size(64.dp).clip(CircleShape).background(g.card).clickable(enabled = !busy) {
+                            when (k) {
+                                "x" -> { pick = null; pin = ""; err = "" }
+                                "<" -> pin = pin.dropLast(1)
+                                else -> { err = ""; pin = (pin + k).take(4); if (pin.length == 4) go(u, pin) }
+                            }
+                        }, contentAlignment = Alignment.Center) {
+                            Text(when (k) { "x" -> "✕"; "<" -> "⌫"; else -> k }, style = MaterialTheme.typography.titleLarge, color = g.text)
+                        }
+                    }
+                }
+            }
+        }
     }
+}
 }
 
 @Composable

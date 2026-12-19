@@ -152,7 +152,7 @@ class ScreensTest {
         openFromMore("Requests"); waitFor("Waiting for an admin"); waitFor("Family voting"); shot("09-requests"); back()
         openFromMore("Upcoming"); waitFor("Being downloaded"); shot("10-upcoming"); back()
         openFromMore("Stack"); waitFor("VPN connected"); shot("11-stack"); back()
-        openFromMore("Settings"); waitFor("Appearance"); shot("12-settings")
+        openFromMore("Settings"); waitFor("Dark and poster-first"); shot("12-settings")
         scrollTo("Light and warm"); tap("Paper"); settle(500); shot("13-settings-paper")
         back(); tap("Home"); waitFor("Playing now"); shot("14-home-paper")
         for (t in listOf("midnight", "aurora", "ember")) {
@@ -265,7 +265,7 @@ class ScreensTest {
         scrollTo("Taking the most space"); shot("38-profile-more"); back()
         openFromMore("Users"); waitFor("Streaming in"); waitFor("grandma.plex"); shot("43-users-streaming")
         tap("Ravi"); waitFor("Streaming limit"); shot("39-profile-admin"); scrollTo("Space limit"); shot("44-profile-admin-space"); back(); back()
-        openFromMore("Settings"); waitFor("Appearance")
+        openFromMore("Settings"); waitFor("Dark and poster-first")
         scrollTo("Poster size"); shot("40-settings-phone")
         scrollTo("Signed-in devices"); shot("41-settings-account")
         tap("Signed-in devices"); waitFor("Chrome on Windows"); shot("42-devices"); back()
@@ -456,7 +456,7 @@ class ScreensTest {
         compose.waitUntil(10_000) { fake.calls.any { it.startsWith("POST /api/rss/download") } }
         back()
         // Admins link their Plex account here before they can sign in with Plex.
-        openFromMore("Settings"); waitFor("Appearance"); scrollTo("Sign in with Plex"); waitFor("Linked to ann.plex"); shot("53-settings-plex")
+        openFromMore("Settings"); waitFor("Dark and poster-first"); scrollTo("Sign in with Plex"); waitFor("Linked to ann.plex"); shot("53-settings-plex")
         assertTrue("calls the pretend server does not know: ${fake.misses}", fake.misses.isEmpty())
     }
 
