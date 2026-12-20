@@ -362,7 +362,7 @@ fun WatchSettingsScreen() {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     GoatCard(Modifier.fillMaxWidth()) {
-                        ToggleLine("Switch profile", "\"Who's watching?\" on shared TVs and phones: to a profile with a PIN, by typing its PIN.", c.switcher) { save(c.copy(switcher = it)) }
+                        ToggleLine("Switch profile", "\"Who's watching?\" on shared TVs and phones: to a profile with a PIN, by typing its PIN. Never to admins or profiles with two-step sign-in.", c.switcher) { save(c.copy(switcher = it)) }
                         ToggleLine("Kids profiles without a PIN too", "No PIN needed to switch to them", c.kidsNoPin, enabled = c.switcher) { save(c.copy(kidsNoPin = it)) }
                     }
                 }

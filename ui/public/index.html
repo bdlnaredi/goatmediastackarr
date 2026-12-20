@@ -2471,7 +2471,7 @@ async function watchSetPanel(){
   const el=$('#wsp');if(!el)return;let c;try{c=await api('/api/watchsettings')}catch{el.remove();return}if(!document.contains(el))return;
   el.innerHTML=`<h3 style="margin-top:0">Shared screens, festivals and new seasons</h3>
     <label class="chk"><input type="checkbox" data-w="switcher" ${c.switcher?'checked':''}>Switch profile ("Who's watching?") on shared TVs and phones</label>
-    <p class="mute" style="margin:2px 0 6px 28px;font-size:13px">Anyone signed in can switch to a profile that has a PIN, by typing its PIN. Each person sets their PIN under Account.</p>
+    <p class="mute" style="margin:2px 0 6px 28px;font-size:13px">Anyone signed in can switch to a profile that has a PIN, by typing its PIN. Each person sets their PIN under Account. Admins, and profiles with two-step sign-in or passkeys, are never offered: switching would get round their protection.</p>
     <label class="chk" style="margin-left:28px"><input type="checkbox" data-w="kidsNoPin" ${c.kidsNoPin?'checked':''}>Kids profiles without a PIN can be switched to as well</label>
     <label class="chk" style="margin-top:10px"><input type="checkbox" data-w="festivals" ${c.festivals?'checked':''}>Festival rows on Home (Diwali, Holi, Navratri, Eid, Christmas, New Year, Republic and Independence Day)</label>
     <p class="mute" style="margin:2px 0 6px 28px;font-size:13px">${c.festival?`Now: <b>${esc(c.festival.line)}</b>. `:''}Movies for the festival that are here, and some to ask for. Needs a TMDB key (Settings, Lists).</p>
