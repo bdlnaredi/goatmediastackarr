@@ -3844,6 +3844,8 @@ async function flTick(force) {
   const c = flCfg(); if ((!c.on && !force) || flBusy) return;
   if (!force && Date.now() - (flTick.at || 0) < 10 * 60e3) return; flTick.at = Date.now();
   const pr = prowlarrOf(); if (!pr) return;
+  // Not while the disk guard has downloads paused for lack of space: nothing new would fit.
+  if (db.diskPaused && !force) return;
   flBusy = true;
   try {
     const { list } = await rkIndexers(); const now = Date.now(), S = flState(), log = db.flLog || (db.flLog = []);
@@ -4036,6 +4038,15 @@ async function catchUp(u, tmdb) {
 
 // ---------- New seasons: Sonarr learns of one (from TheTVDB), so the people who watched the show hear about it, and
 // (when turned on) the season is monitored and looked for, to download as soon as it is out.
+// Switch profile: who may be switched to. Never an admin, a profile with two-step sign-in or passkeys (switching
+// would get round them), a guest whose pass is over, or someone who must set up two-step sign-in. A kids profile
+// without a PIN only from a grown-up's profile (so a kid at their screen-time limit cannot hop to a sibling).
+const switchBad = new Map();
+function switchable(from, t) {
+  if (!t || t.role === 'admin' || guestOver(t) || (t.totp && t.totp.on) || (t.passkeys || []).length || need2fa(t)) return false;
+  if (t.pin) return true;
+  return !!(t.kids && wsCfg().kidsNoPin && !from.kids);
+}
 const wsCfg = () => ({ switcher: false, kidsNoPin: false, festivals: true, ...((db.settings || {}).watch || {}) });
 const nsCfg = () => ({ on: false, auto: false, ...((db.settings || {}).newSeason || {}) });
 async function seasonTick(force) {
@@ -4054,8 +4065,10 @@ async function seasonTick(force) {
   save();
   const lib = found.length ? await libTitles().catch(() => []) : [];
   for (const { s, x, season } of found) {
+    // A show that is on the "leaving soon" list (about to be deleted for space) is only told about, not downloaded.
+    const leaving = (db.leaving || []).some(l => l.key === 'tv:' + (+x.tmdbId || 0)) && !(db.keep || {})['tv:' + (+x.tmdbId || 0)];
     let auto = false;
-    if (c.auto) { try {
+    if (c.auto && !leaving && !db.diskPaused) { try {
       const ser = await ext(s, '/api/v3/series/' + x.id); for (const y of ser.seasons || []) if (+y.seasonNumber === season) y.monitored = true;
       await ext(s, '/api/v3/series/' + x.id, { method: 'PUT', body: JSON.stringify(ser) });
       await ext(s, '/api/v3/command', { method: 'POST', body: JSON.stringify({ name: 'SeasonSearch', seriesId: x.id, seasonNumber: season }) }); auto = true;
@@ -5113,7 +5126,8 @@ const goatServer = http.createServer(async (req, res) => {
     const allowed = s => svcOk(me, s);
     // Anything that changes things (adding, removing, monitoring, requesting) makes the kept lists be fetched fresh next time.
     if (m !== 'GET' && p.startsWith('/api/')) { swrDrop('lib:'); swrDrop('look:'); swrDrop('seerr:'); if (p.startsWith('/api/services')) libIdx.t = 0; }
-    const can = k => me.role === 'admin' || (!(me.kids && k === 'request') && (!me.perms || me.perms[k] !== false));
+    // Kids profiles only watch: no adding, controlling, removing or requesting, whatever their other permissions say.
+    const can = k => me.role === 'admin' || (!me.kids && (!me.perms || me.perms[k] !== false));
     const deny = (k, what) => can(k) ? false : (send(res, 403, { error: `Your profile cannot ${what}.` }), true);
     // Kids profiles: only what is already here and rated for their age; no finding new things.
     const kidCard = (idx, c) => !me.kids || !!(c && idx && (e => e && kidsOk(me, e.cert))(idx[c.type === 'tv' ? 'tv' : 'movie'].get(+c.id)));
@@ -5556,6 +5570,7 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, out.slice(0, 300));
     }
     if ((r = p.match(/^\/api\/rss\/(\w+)\/(refresh|read)$/)) && m === 'POST') {
+      if (deny('control', 'control downloads')) return;
       const s = rssOf(r[1]), b = await readBody(req); if (!s) return send(res, 404, { error: 'Not found' });
       if (r[2] === 'refresh') await qb(s, '/api/v2/rss/refreshItem', { itemPath: cut(b.path, 300) });
       else await qb(s, '/api/v2/rss/markAsRead', { itemPath: cut(b.path, 300), ...(b.id ? { articleId: cut(b.id, 300) } : {}) });
@@ -5744,6 +5759,8 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/play' && m === 'POST') {
       const b = await readBody(req), sv = db.services.find(x => x.id === b.sid && isMS(x) && allowed(x)), q = String(b.q || 'orig');
       if (!sv || !b.key || !(q in OFF_Q)) return send(res, 400, { error: 'Pick a movie or episode on Plex or Jellyfin' });
+      // Daily screen time: nothing more to save for later once today's time is used up.
+      if (screenOver(me)) return send(res, 403, { error: screenMsg(me), screen: true });
       if (BED.isNow(me.bedtime)) return send(res, 403, { error: `It is bedtime: nothing plays ${BED.until(me.bedtime)}. Sleep well!`, bedtime: true });
       if (screenOver(me)) return send(res, 403, { error: screenMsg(me), screen: true });
       if (!(await offlineMay(me, sv, String(b.key)).catch(() => false))) return send(res, 403, { error: 'Playing in the app is not available for this title on your profile. Open it in Plex or Jellyfin.' });
@@ -6640,6 +6657,7 @@ const goatServer = http.createServer(async (req, res) => {
       return res.end(Buffer.from(await x.arrayBuffer()));
     }
     if ((r = p.match(/^\/api\/(?:jellyfin|emby)\/(\w+)\/terminate$/)) && m === 'POST') {
+      if (adminOnly()) return;   // as with Plex: only an admin stops someone's stream
       const s = svcOf(r[1], 'jellyfin'), b = await readBody(req); if (!s || !/^[0-9a-fA-F-]{8,64}$/.test(b.session || '')) return send(res, 400, { error: 'Bad request' });
       // The reason first, as a message on their screen (Plex shows its own), then stop.
       if (b.reason) await jfGet(s, `/Sessions/${b.session}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: 'GoatMediaStackarr', Text: cut(b.reason, 200), TimeoutMs: 10000 }) }).catch(() => {});
@@ -6648,6 +6666,7 @@ const goatServer = http.createServer(async (req, res) => {
     }
     // A message on a Jellyfin viewer's screen, without stopping (Plex has no way to do this).
     if ((r = p.match(/^\/api\/(?:jellyfin|emby)\/(\w+)\/message$/)) && m === 'POST') {
+      if (adminOnly()) return;
       if (adminOnly()) return;
       const s = svcOf(r[1], 'jellyfin'), b = await readBody(req); if (!s || !/^[0-9a-fA-F-]{8,64}$/.test(b.session || '') || !String(b.text || '').trim()) return send(res, 400, { error: 'Bad request' });
       await jfGet(s, `/Sessions/${b.session}/Message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Header: cut(b.header || 'GoatMediaStackarr', 60), Text: cut(b.text, 300), TimeoutMs: 15000 }) });
@@ -7318,7 +7337,9 @@ const goatServer = http.createServer(async (req, res) => {
     // ---------- Leaving soon.
     if (p === '/api/leaving' && m === 'GET') {
       const r = leaveCfg();
-      return send(res, 200, { rules: me.role === 'admin' ? { ...r } : { on: r.on, warn: r.warn }, list: (db.leaving || []).map(x => ({ ...x })),
+      // A kids profile sees only what it may watch.
+      const kidx = me.kids ? await libIndex().catch(() => null) : null, kidOk = x => !me.kids || kidCard(kidx, { type: x.tv ? 'tv' : 'movie', id: +String(x.key || '').split(':')[1] });
+      return send(res, 200, { rules: me.role === 'admin' ? { ...r } : { on: r.on, warn: r.warn }, list: (db.leaving || []).filter(kidOk).map(x => ({ ...x })),
         kept: Object.entries(db.keep || {}).map(([key, v]) => ({ key, ...v })).slice(-200) });
     }
     if (p === '/api/leaving/keep' && m === 'POST') {
@@ -7379,21 +7400,25 @@ const goatServer = http.createServer(async (req, res) => {
         const seen = new Set(); return l.flatMap(x => (x && x.results) || []).filter(x => !seen.has(x.id) && seen.add(x.id)).slice(0, 40);
       }).catch(() => []);
       const idx = await libIndex().catch(() => null), cards = d.map(x => mediaCard(x, idx, 'movie')).filter(x => x && kidCard(idx, x)).map(({ votes, date, ...x }) => x);
-      const have = cards.filter(x => x.available), more = me.kids ? [] : cards.filter(x => !x.available);
+      const have = cards.filter(x => x.available), more = me.kids || !can('request') ? [] : cards.filter(x => !x.available);
       return send(res, 200, { on: true, id: f.id, name: f.name, emoji: f.emoji, line: FEST.line(f), date: f.date, have: have.slice(0, 20), more: more.slice(0, 20), tmdb: !!listKeys().tmdb });
     }
     // Switch profile ("Who's watching?"), on a shared TV or phone: to a profile with a PIN (its PIN asked), or to a
     // kids profile (no PIN needed, when the admin allows that). Turned on by an admin.
     if (p === '/api/switch' && m === 'GET') {
       if (!wsCfg().switcher) return send(res, 200, { on: false, list: [] });
-      return send(res, 200, { on: true, list: db.users.filter(u => u.id !== me.id && !guestOver(u) && (u.pin || (u.kids && wsCfg().kidsNoPin))).map(u => ({ id: u.id, name: u.name, kids: !!u.kids, pin: !!u.pin })) });
+      return send(res, 200, { on: true, list: db.users.filter(u => u.id !== me.id && switchable(me, u)).map(u => ({ id: u.id, name: u.name, kids: !!u.kids, pin: !!u.pin })) });
     }
     if (p === '/api/switch' && m === 'POST') {
       if (!wsCfg().switcher) return send(res, 403, { error: 'Switching profiles is turned off (an admin turns it on in Settings, Users).' });
       const b = await readBody(req), t = db.users.find(u => u.id === b.id && u.id !== me.id);
-      if (!t || guestOver(t) || !(t.pin || (t.kids && wsCfg().kidsNoPin))) return send(res, 404, { error: 'That profile cannot be switched to here' });
-      if ((sess.switchBad || 0) >= 5 && Date.now() - (sess.switchAt || 0) < 600e3) return send(res, 429, { error: 'Wrong PIN 5 times. Try again in 10 minutes.' });
-      if (t.pin && !same(hash(String(b.pin || ''), t.pin.salt), t.pin.hash)) { sess.switchBad = (sess.switchBad || 0) + 1; sess.switchAt = Date.now(); saveSess(); return send(res, 400, { error: `Wrong PIN for ${t.name}` }); }
+      if (!t || !switchable(me, t)) return send(res, 404, { error: 'That profile cannot be switched to here' });
+      // Wrong PINs are counted on the profile being switched to (not on this sign-in), so signing in again does not reset them.
+      const bad = switchBad.get(t.id) || { n: 0, at: 0 }; if (Date.now() - bad.at > 600e3) bad.n = 0;
+      if (bad.n >= 5) return send(res, 429, { error: 'Wrong PIN 5 times. Try again in 10 minutes.' });
+      const needPin = t.pin && !(t.kids && wsCfg().kidsNoPin && !me.kids);
+      if (needPin && !same(hash(String(b.pin || ''), t.pin.salt), t.pin.hash)) { bad.n++; bad.at = Date.now(); switchBad.set(t.id, bad); audit(me.name, 'Wrong PIN switching profile', 'to ' + t.name); return send(res, 400, { error: `Wrong PIN for ${t.name}` }); }
+      switchBad.delete(t.id);
       sessions.delete(th(token)); audit(t.name, 'Switched profile', 'from ' + me.name);
       return login(res, t, 'switch');
     }

@@ -4,6 +4,15 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Safety check of the whole app** (each feature against the others, and who may do what):
+  - **Kids profiles only watch.** They can no longer add titles, pause or resume downloads, search for missing episodes or ask for anything, even when their profile's other permissions would allow it. *Leaving soon* shows them only titles rated for their age.
+  - **Switch profile is stricter.** Admins, and profiles with two-step sign-in or passkeys, can no longer be switched to, because switching would get round those protections. A kids profile can't hop to another kids profile without a PIN, so screen time can't be dodged. Five wrong PINs now pause switching to that profile for 10 minutes, even if someone signs in again.
+  - **Only an admin can stop or message someone's Jellyfin or Emby stream**, the same as Plex already was.
+  - **RSS feeds:** refreshing or marking them read needs the *control downloads* permission.
+  - **Daily screen time** now also stops saving videos to the phone once the day's time is used up.
+  - **New seasons** of a show on the *Leaving soon* list (and not kept) are announced but not downloaded. New seasons are also not downloaded while the disk guard has paused downloads for space, and the freeleech hunter waits too.
+  - **Festival rows** offer titles *to ask for* only to people who can make requests.
+
 ## v1.0.44.7 — 2026-12-20
 
 - **A new look: Aurora**, now the default for anyone who has not picked a style. Slow-moving coloured light behind frosted cards, glowing titles and a glowing accent. Your own style choice stays as it is (Appearance).

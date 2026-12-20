@@ -118,17 +118,27 @@ test('through the server: scores, catch me up, spoilers, CBFC, festivals, new se
     assert.equal((await al.post('/api/switch', { id: kid.id })).status, 403);
     await a.put('/api/watchsettings', { switcher: true });
     const ad = client(s.base); await ad.post('/api/login', { name: 'admin', password: 'correct-horse' }); await ad.post('/api/pin', { pin: '4321' });
-    let sl = (await al.get('/api/switch')).data.list; assert.deepEqual(sl.map(x => x.name), ['admin'], 'only profiles with a PIN');
-    const adminId = sl[0].id;
+    await a.post('/api/users', { name: 'mum', password: 'mummummum1', role: 'user' }); const mum = client(s.base); await mum.post('/api/login', { name: 'mum', password: 'mummummum1' }); await mum.post('/api/pin', { pin: '2468' });
+    let sl = (await al.get('/api/switch')).data.list; assert.deepEqual(sl.map(x => x.name), ['mum'], 'only profiles with a PIN, and never an admin');
+    const mumId = sl[0].id, adminId = (await a.get('/api/users')).data.find(u => u.name === 'admin').id;
+    assert.equal((await al.post('/api/switch', { id: adminId, pin: '4321' })).status, 404, 'an admin cannot be switched to, even with the PIN');
     assert.equal((await al.post('/api/switch', { id: kid.id })).status, 404);
     await a.put('/api/watchsettings', { kidsNoPin: true });
-    sl = (await al.get('/api/switch')).data.list; assert.deepEqual(sl.map(x => x.name).sort(), ['admin', 'kid']);
-    assert.equal((await al.post('/api/switch', { id: adminId, pin: '0000' })).status, 400);
+    sl = (await al.get('/api/switch')).data.list; assert.deepEqual(sl.map(x => x.name).sort(), ['kid', 'mum']);
+    assert.equal((await al.post('/api/switch', { id: mumId, pin: '0000' })).status, 400);
     const k2 = client(s.base); await k2.post('/api/login', { name: 'alex', password: 'alexalexalex' });
     const sw = await k2.post('/api/switch', { id: kid.id }); assert.equal(sw.status, 200); assert.equal(sw.data.user.name, 'kid');
     assert.equal((await k2.get('/api/me')).data.user.name, 'kid', 'this device is the kid now');
-    for (let i = 0; i < 4; i++) await al.post('/api/switch', { id: adminId, pin: '1111' });
-    assert.equal((await al.post('/api/switch', { id: adminId, pin: '4321' })).status, 429, 'five wrong PINs: a pause');
+    // From the kids profile: not to another PIN-less kids profile (no hopping round screen time).
+    await a.post('/api/users', { name: 'kid2', password: 'kid2kid2kid2', role: 'user' }); const kid2 = (await a.get('/api/users')).data.find(u => u.name === 'kid2'); await a.put(`/api/users/${kid2.id}`, { kids: { age: 7 } });
+    assert.ok(!(await k2.get('/api/switch')).data.list.some(x => x.name === 'kid2')); assert.equal((await k2.post('/api/switch', { id: kid2.id })).status, 404);
+    // Wrong PINs count on the profile, so signing in again does not reset them.
+    for (let i = 0; i < 4; i++) await al.post('/api/switch', { id: mumId, pin: '1111' });
+    const al2 = client(s.base); await al2.post('/api/login', { name: 'alex', password: 'alexalexalex' });
+    assert.equal((await al2.post('/api/switch', { id: mumId, pin: '2468' })).status, 429, 'five wrong PINs: a pause, even from a new sign-in');
+    // A kids profile adds, controls and asks for nothing.
+    assert.equal((await k2.post('/api/downloads/all', { op: 'pause' })).status, 403);
+    assert.equal((await k2.get('/api/gaps')).status, 403);
 
     // AniList: the client number, a token, an anime episode marked, the Planning list into the watchlist.
     assert.equal((await a.put('/api/listsettings', { anilist: 'abc' })).status, 400);
