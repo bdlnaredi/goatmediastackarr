@@ -555,4 +555,4 @@ function create(opts = {}) {
   const fanarts = () => [...st.shows.map(x => fan(x.title, x.hue, x.id)), ...st.movies.map(x => fan(x.title, x.hue, x.id + 1))];
   return { handle, state: st, fanarts };
 }
-module.exports = { create };
+module.exports = { create, svg };

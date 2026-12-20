@@ -7,6 +7,7 @@
 
 **Using it**
 - [[Using the web page]]
+- [[Private trackers]]
 - [[Your people]]
 - [[Android app]]
 

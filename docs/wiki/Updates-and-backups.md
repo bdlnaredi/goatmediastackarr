@@ -2,9 +2,11 @@
 
 ## Updates
 
-- **Weekly rebuild**: every Monday the image is rebuilt with the newest release of every app, every check runs, and only then is it published as `latest` (also `weekly` and `weekly-YYYYMMDD`). Version tags such as `1.0.43` never change.
-- **You choose when to update**: Unraid's Docker tab shows *update ready*; click **Update** (or let the Auto Update plugin do it). Back up App data first: a newer app can change its database so an older one can't read it.
+- **Weekly rebuild**: every Monday the image is rebuilt with the newest release of every app, every check runs, and only then is it published as `latest` (also `weekly` and `weekly-YYYYMMDD`). Version tags such as `1.0.44.7` never change.
+- **Small downloads**: each app is its own layer of the image, made again only when that app has a new release, so an update downloads GoatMediaStackarr itself (a few MB) plus the apps that changed.
+- **You choose when to update**: Unraid's Docker tab shows *update ready*; click **Update** (or let the Auto Update plugin do it). Each app whose version changed gets a backup of its settings before it starts (*Before an update* under Settings → Backup), so **Put back** can undo an update that spoiled something.
 - **What's new** (in the menu; More in the app) lists every version's changes and opens once after an update. The Stack page lists each app's version and what changed ("Sonarr 4.0.15 → 4.0.16"), and **App updates** shows which apps have a newer release out.
+- **Unraid template**: the one in Community Applications is kept the same as this repository's, checked every 6 hours.
 - Plex, Emby, FlareSolverr and Byparr are downloaded at start, not in the image, and check for a newer release at each start.
 
 ![What's new](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/whats-new.png)

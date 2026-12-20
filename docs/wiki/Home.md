@@ -2,9 +2,9 @@
 
 # GoatMediaStackarr
 
-**Your whole media server in one container.** Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser come already set up and talking to each other. Plex, Tautulli, FlareSolverr, Byparr, ruTorrent, Deluge, Transmission, NZBGet, Emby, Audiobookshelf, Kometa, Wizarr, Unpackerr, cross-seed and autobrr are there when you switch them on. All of it sits behind one web page, one Android app and one login, with a VPN and kill switch for the download apps.
+**Your whole media server in one container.** Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser come already set up and talking to each other. Plex, Tautulli, Emby, Audiobookshelf, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Unpackerr, cross-seed and autobrr are there when you switch them on. All of it sits behind one web page, one Android app and one login, with a VPN and kill switch for the download apps.
 
-![The dashboard](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/style-cinema.png)
+![Home in the Aurora style](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/style-aurora.png)
 
 ## Why
 
@@ -17,6 +17,7 @@ A media server usually means a dozen containers, a dozen web pages, a dozen pass
 | **New here?** | [Try the demo](Installation#try-it-first-demo), then [[Installation]] |
 | **Which apps are inside, and how to turn them on** | [[Apps]] |
 | **What the web page can do** | [[Using the web page]] |
+| **Private trackers, seeding and ratio** | [[Private trackers]] |
 | **Family and friends** | [[Your people]] |
 | **Phone and TV** | [[Android app]] |
 | **The VPN** | [[VPN]] |
@@ -25,13 +26,23 @@ A media server usually means a dozen containers, a dozen web pages, a dozen pass
 | **Folders, settings, backups and updates** | [[Folders and settings]] · [[Updates and backups]] |
 | **Something wrong?** | [[Troubleshooting]] · [FAQ](https://github.com/bdlnaredi/goatmediastackarr/blob/main/docs/FAQ.md) |
 
+## What it does
+
+- **Watch**: Home with festival rows, *Surprise me* and *Because you watched*; every title with IMDb, Rotten Tomatoes and Metacritic scores, where it streams, and *Catch me up* for shows; spoiler-free mode and voice search.
+- **Ask**: requests that show where they really are, family voting, limits per person, and new-season alerts.
+- **Follow**: *On the way to your library* shows every movie, show and episode as searching, downloading, importing, stuck, missing or just arrived.
+- **Download**: every torrent and Usenet app in one list, speed limits per category and hour, a VPN with kill switch.
+- **Private trackers**: seeding goals per tracker with each tracker's bonus rules, a ratio keeper, a freeleech hunter and log-in reminders.
+- **Look after it**: every app's logs together, a health page that fixes what it can, disk guard, space saver, leaving soon, recycle bin, backups to the cloud, wake and sleep, electricity and a monthly report.
+- **Family**: invite links and guest passes, kids profiles with Indian (CBFC) and US ratings, bedtime, daily screen time and *Who's watching?* on shared screens.
+- **Everywhere**: an installable web page and a native Android and Android TV app with its own player, offline saving, Live TV, widgets and notifications.
+- **Twelve looks** (Aurora, Cinema, Rangoli, Clay, Pop, Retro, Dashboard, Glass, Arr, Neon, Paper, Compact), light and dark, with motion you can turn down or off.
+
 ## In short
 
 - **One login** for everything: the apps' own pages open through GoatMediaStackarr at `/engines/<app>/`, for admins.
-- **Private by default:** the apps listen only inside the container.
-- **Intel/AMD and 64-bit ARM**, one image name: `ghcr.io/bdlnaredi/goatmediastackarr:latest`.
-- **Rebuilt every week** with the newest release of every app, published only when every check passes.
-- **Four looks** (Cinema, Dashboard, Glass, Compact), light and dark, on a computer or a phone.
-- **A native Android app** (and Android TV) with widgets, notifications, offline viewing and its own player.
+- **Private by default:** the apps listen only inside the container, and every action is checked on the server.
+- **Intel/AMD and 64-bit ARM**, one image name: `ghcr.io/bdlnaredi/goatmediastackarr:latest`, in Unraid's Community Applications.
+- **Rebuilt every week** with the newest release of every app, published only when every check passes; updates download only what changed.
 
 GoatMediaStackarr is GPL-3.0-or-later and runs each app's official release unchanged, under that app's own license. It is not affiliated with Sonarr, Radarr, Jellyfin, Plex or any of the other projects.

@@ -95,7 +95,9 @@ if (DEMO) {
   db.settings.lists = { trakt: { id: 'demo' }, tmdb: { key: 'demo' }, tvdb: { key: 'demo' } };
   db.requests.push({ id: 'r1', sid: db.services.find(x => x.type === 'seerr').id, uid: db.users[1].id, user: 'guest', mediaType: 'movie', mediaId: 801, title: 'Hidden Harbor', year: '2024', poster: '', status: 'pending', at: Date.now() - 3600e3 * 5 });
   // Family voting and the storage page have something to show: two more people, their requests, and two weeks of disk samples.
-  db.users.push(mkU('asha', 'asha-mediahub', 'user'), mkU('ravi', 'ravi-mediahub', 'user'));
+  // Switch profile has someone to switch to: Asha and Ravi have PINs, and Chhotu is a kids profile.
+  const pinOf = p => { const sl = salt(); return { salt: sl, hash: crypto.scryptSync(p, sl, 32).toString('hex') }; };
+  db.users.push(mkU('asha', 'asha-mediahub', 'user', { pin: pinOf('1234') }), mkU('ravi', 'ravi-mediahub', 'user', { pin: pinOf('1234') }), mkU('chhotu', 'chhotu-mediahub', 'user', { kids: { age: 7 } }));
   const sk = db.services.find(x => x.type === 'seerr').id, [, gu, as, rv] = db.users;
   db.requests.push({ id: 'r2', sid: sk, uid: as.id, user: 'asha', mediaType: 'movie', mediaId: 802, title: 'Paper Lanterns', year: '2025', poster: '', status: 'pending', at: Date.now() - 3600e3 * 30, votes: [rv.id] },
     { id: 'r3', sid: sk, uid: rv.id, user: 'ravi', mediaType: 'tv', mediaId: 803, title: 'The Long Orbit', year: '2026', poster: '', status: 'approved', stage: 'downloading', progress: 0.42, at: Date.now() - 3600e3 * 50, votes: [as.id, gu.id] },
@@ -106,8 +108,8 @@ if (DEMO) {
   const T = 8e12, now0 = Date.now();
   // Leaving soon: two titles on the list; the guest has a request limit.
   db.settings.leaving = { on: true, days: 90, unwatchedDays: 0, freePct: 0, warn: 7, movies: true, shows: true };
-  db.leaving = [{ key: 'movie:5003', sid: db.services.find(x => x.type === 'radarr').id, id: 3, tv: false, title: 'Copper Valley', year: 2021, poster: '', size: 9e9, why: 'watched 124 days ago', since: Date.now() - 2 * 864e5, at: Date.now() + 5 * 864e5 },
-    { key: 'movie:5004', sid: db.services.find(x => x.type === 'radarr').id, id: 4, tv: false, title: 'North of Nowhere', year: 2019, poster: '', size: 7e9, why: 'watched 201 days ago', since: Date.now() - 864e5, at: Date.now() + 6 * 864e5 }];
+  db.leaving = [{ key: 'movie:5003', sid: db.services.find(x => x.type === 'radarr').id, id: 3, tv: false, title: 'Copper Valley', year: 2021, poster: require('./lib/demo').svg('Copper Valley', 160, 3), size: 9e9, why: 'watched 124 days ago', since: Date.now() - 2 * 864e5, at: Date.now() + 5 * 864e5 },
+    { key: 'movie:5004', sid: db.services.find(x => x.type === 'radarr').id, id: 4, tv: false, title: 'North of Nowhere', year: 2019, poster: require('./lib/demo').svg('North of Nowhere', 280, 4), size: 7e9, why: 'watched 201 days ago', since: Date.now() - 864e5, at: Date.now() + 6 * 864e5 }];
   db.leavingT = Date.now(); db.users[1].reqLimit = { n: 0, movies: 3, tv: 2, days: 7 };
   // Ratio keeper: three trackers in different health.
   const G = 1024 ** 3;
@@ -4030,7 +4032,9 @@ async function showEpisodes(tmdb) {
   });
 }
 async function catchUp(u, tmdb) {
-  const plays = await recentPlays(u, Date.now() - 400 * DAY).catch(() => []), last = CATCH.where(plays, tmdb);
+  const plays = await recentPlays(u, Date.now() - 400 * DAY).catch(() => []);
+  // The demo has no viewing history: there you stopped at the third episode three weeks ago.
+  const last = CATCH.where(plays, tmdb) || (DEMO ? { season: 1, number: 3, at: Date.now() - 21 * DAY } : null);
   if (!last) return { none: true };
   const eps = await showEpisodes(tmdb).catch(() => []), r = CATCH.recap(eps, last, 3);
   return { last: { season: last.season, number: last.number, title: (eps.find(e => e.season === last.season && e.number === last.number) || {}).title || '' }, at: last.at, ago: CATCH.since(last.at), ...r };
@@ -6109,7 +6113,7 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, { seasons: ((d && d.seasons) || []).filter(x => x.seasonNumber > 0).map(x => ({ n: x.seasonNumber, episodes: x.episodeCount || 0 })) });
     }
     // Small cards for "More like this" and a person's filmography. Seerr uses camelCase, TMDB snake_case.
-    const tmdbImg = (x, w) => !x ? '' : /^https?:\/\//.test(x) ? String(x).slice(0, 600) : /^\/[\w./-]+$/.test(x) ? 'https://image.tmdb.org/t/p/' + w + x : '';
+    const tmdbImg = (x, w) => !x ? '' : DEMO && /^data:image\/svg\+xml,/.test(x) ? x : /^https?:\/\//.test(x) ? String(x).slice(0, 600) : /^\/[\w./-]+$/.test(x) ? 'https://image.tmdb.org/t/p/' + w + x : '';
     const mediaCard = (x, idx, kind) => {
       const pk = (a, b) => x[a] != null ? x[a] : x[b], type = kind || x.mediaType || x.media_type, id = Math.round(+x.id);
       if (!['movie', 'tv'].includes(type) || !(id > 0) || !(x.title || x.name)) return null;

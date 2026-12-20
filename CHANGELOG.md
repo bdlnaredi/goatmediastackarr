@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **New README and wiki**: rewritten from the start with every feature, new pictures of the web page (all twelve styles, festival rows, On the way, Catch me up, the seeding, ratio and freeleech rules, Who's watching?, the monthly report) and of the app, a new *Private trackers* wiki page, and no more "try it before you trust it" warning. The demo now has family profiles with PINs and a kids profile, so *Who's watching?* can be tried there.
 - **Safety check of the whole app** (each feature against the others, and who may do what):
   - **Kids profiles only watch.** They can no longer add titles, pause or resume downloads, search for missing episodes or ask for anything, even when their profile's other permissions would allow it. *Leaving soon* shows them only titles rated for their age.
   - **Switch profile is stricter.** Admins, and profiles with two-step sign-in or passkeys, can no longer be switched to, because switching would get round those protections. A kids profile can't hop to another kids profile without a PIN, so screen time can't be dodged. Five wrong PINs now pause switching to that profile for 10 minutes, even if someone signs in again.

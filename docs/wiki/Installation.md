@@ -14,7 +14,7 @@ Open http://localhost:2806 (on Unraid `http://<server-ip>:2806`) and sign in as 
 
 About ten minutes, most of it waiting.
 
-1. **Add the container** with the template [`unraid/goatmediastackarr.xml`](https://github.com/bdlnaredi/goatmediastackarr/blob/main/unraid/goatmediastackarr.xml), or by hand:
+1. **Add the container**: in Unraid's **Apps** tab (Community Applications) search for **GoatMediaStackarr** and press **Install**. The template there is kept the same as [`unraid/goatmediastackarr.xml`](https://github.com/bdlnaredi/goatmediastackarr/blob/main/unraid/goatmediastackarr.xml). Or add it by hand:
 
    | Setting | Value |
    |---|---|

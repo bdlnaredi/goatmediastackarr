@@ -35,7 +35,7 @@ function goatDemo() {
   fs.mkdirSync(OUT, { recursive: true });
   const ui = spawn(process.execPath, ['server.js'], {
     cwd: path.join(__dirname, '..', 'ui'),
-    env: { ...process.env, ...goatDemo(), DEMO: '1', PORT: String(PORT), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'goat-shots-')) },
+    env: { ...process.env, ...goatDemo(), DEMO: '1', FEST_DATE: process.env.FEST_DATE || '2027-10-26', PORT: String(PORT), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'goat-shots-')) },
     stdio: 'inherit',
   });
   try {
@@ -50,7 +50,7 @@ function goatDemo() {
     const open = async (style, o = {}) => {
       const ctx = await browser.newContext({ viewport: o.phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, deviceScaleFactor: o.phone ? 2 : 1,
         isMobile: !!o.phone, hasTouch: !!o.phone, colorScheme: o.light ? 'light' : 'dark' });
-      await ctx.addInitScript(([st, th]) => { try { localStorage.setItem('mh-ui', JSON.stringify({ style: st, theme: th, seenVer: 'demo' })); } catch {} }, [style, o.light ? 'light' : 'dark']);
+      await ctx.addInitScript(([st, th]) => { try { localStorage.setItem('mh-ui', JSON.stringify({ style: st, theme: th, seenVer: 'demo', motion: 'off' })); } catch {} }, [style, o.light ? 'light' : 'dark']);
       await signIn(ctx);
       const page = await ctx.newPage(); page.on('pageerror', e => { throw e; });
       return { ctx, page };
@@ -62,17 +62,17 @@ function goatDemo() {
     const lp = await anon.newPage(); await lp.goto(BASE); await shot(lp, 'login'); await anon.close();
 
     // A new install opens on the Stack page with its setup checklist. After "I'm done" it opens on the dashboard.
-    { const { ctx, page } = await open('cinema'); await go(page, '/'); await shot(page, 'stack-setup'); await ctx.close(); }
+    { const { ctx, page } = await open('aurora'); await go(page, '/'); await shot(page, 'stack-setup'); await ctx.close(); }
 
-    // The dashboard in each of the four styles, on a computer and on a phone.
-    for (const st of ['cinema', 'dash', 'glass', 'compact']) {
+    // The dashboard in every style on a computer, and the most-used ones on a phone.
+    for (const st of ['aurora', 'cinema', 'dash', 'glass', 'compact', 'neon', 'paper', 'arr', 'clay', 'rangoli', 'retro', 'pop']) {
       let { ctx, page } = await open(st); await go(page, '/dashboard'); await shot(page, 'style-' + st); await ctx.close();
-      ({ ctx, page } = await open(st, { phone: true })); await go(page, '/dashboard'); await shot(page, 'phone-' + st); await ctx.close();
+      if (['aurora', 'cinema', 'rangoli', 'pop'].includes(st)) { ({ ctx, page } = await open(st, { phone: true })); await go(page, '/dashboard'); await shot(page, 'phone-' + st); await ctx.close(); }
     }
     const light = await open('dash', { light: true }); await go(light.page, '/downloads'); await shot(light.page, 'style-dash-light'); await light.ctx.close();
 
-    // Every main page, in the Cinema style. Every page has its own address.
-    const { ctx, page } = await open('cinema');
+    // Every main page, in the Aurora style. Every page has its own address.
+    const { ctx, page } = await open('aurora');
     const PAGES = [['/discover', 'discover'], ['/library', 'library'], ['/downloads', 'downloads'], ['/requests', 'requests'], ['/upcoming', 'upcoming'],
       ['/indexers', 'indexers'], ['/health', 'health'], ['/stats', 'stats'], ['/usenet', 'usenet'], ['/stack', 'stack'], ['/settings/apps', 'settings-apps']];
     for (const [url, name] of PAGES) {
@@ -80,8 +80,8 @@ function goatDemo() {
       if (new URL(page.url()).pathname !== url) throw new Error(`${url} moved to ${new URL(page.url()).pathname}`);
       await shot(page, name, name === 'stack');
     }
-    // The menu as a bar across the top, with a group open.
-    await go(page, '/dashboard'); await page.hover('.ng:nth-child(3) .ngh'); await sleep(400); await page.screenshot({ path: path.join(OUT, 'menu-cinema.png') }); console.log('saved menu-cinema');
+    // The menu as a bar across the top (Cinema), with a group open.
+    { const c = await open('cinema'); await go(c.page, '/dashboard'); await c.page.hover('.ng:nth-child(3) .ngh'); await sleep(400); await c.page.screenshot({ path: path.join(OUT, 'menu-cinema.png') }); console.log('saved menu-cinema'); await c.ctx.close(); }
     // A movie opened from the library: its own address, cast and More like this; Back closes it.
     await go(page, '/library'); await page.locator('#g [data-v]').first().click(); await sleep(1500);
     const item = new URL(page.url()).pathname;
@@ -101,7 +101,7 @@ function goatDemo() {
 
     // Pages added later: Logs, Suggestions, a request's conversation, Year in review, Replace cam copies, the status page.
     {
-      const { ctx, page } = await open('cinema'), api = (m, u, data) => ctx.request.fetch(BASE + u, { method: m, data });
+      const { ctx, page } = await open('aurora'), api = (m, u, data) => ctx.request.fetch(BASE + u, { method: m, data });
       await go(page, '/logs'); await page.waitForSelector('.lgl'); await shot(page, 'logs');
       for (const [title, body, kind] of [['Dark mode for the home-screen widget', 'It is very bright at night.', 'feature'], ['Search crashes when I type an emoji', '', 'bug'], ['Show who requested a title on its page', 'So I know who to ask about it.', 'feature']])
         await api('POST', '/api/suggestions', { title, body, kind });
@@ -120,8 +120,34 @@ function goatDemo() {
       await sleep(4000); await sp.goto(BASE + '/status'); await shot(sp, 'status-page'); await anon2.close();
     }
 
+    // Newer features: what is on its way to the library, festival rows, scores and Catch me up, folded settings,
+    // seeding goals and the ratio keeper, gaps in shows, Switch profile, the monthly report and Surprise me.
+    {
+      const { ctx, page } = await open('aurora'), api = (m, u, data) => ctx.request.fetch(BASE + u, { method: m, data });
+      const el = async (sel, name) => { const l = page.locator(sel).first(); if (!(await l.count())) { console.log('skipped', name); return; } await l.scrollIntoViewIfNeeded(); await sleep(700); await l.screenshot({ path: path.join(OUT, name + '.png') }); console.log('saved', name); };
+      const close = () => page.evaluate(() => document.querySelectorAll('.ov').forEach(o => o.close && o.close()));
+      await api('PUT', '/api/watchsettings', { switcher: true, kidsNoPin: true, festivals: true, newSeason: { on: true, auto: true } });
+      await api('PUT', '/api/me/spoilers', { on: true });
+      await go(page, '/dashboard'); await sleep(1500); await el('#fest', 'festival-row'); await el('#pipeh', 'on-the-way-home');
+      await go(page, '/downloads'); await sleep(1500); await el('#pipe', 'on-the-way');
+      await go(page, '/library'); await page.locator('#g [data-v]').first().click(); await sleep(2500); await shot(page, 'show-page');
+      const cu = page.locator('#lcu'); if (await cu.count()) { await cu.click(); await shot(page, 'catch-me-up'); await close(); }
+      await go(page, '/settings/rules'); await sleep(1500); await shot(page, 'download-rules');
+      for (const [h, name] of [['Remove after the tracker', 'seeding-goals'], ['Ratio keeper', 'ratio-keeper'], ['Freeleech hunter', 'freeleech'], ['Space rules', 'leaving-soon']]) {
+        const f = page.locator('.fold').filter({ has: page.locator('h3', { hasText: new RegExp('^\\s*' + h) }) }).first(); if (!(await f.count())) { console.log('skipped', name); continue; }
+        await f.locator('.foldh').click(); await sleep(900); await f.scrollIntoViewIfNeeded(); await sleep(500); await f.screenshot({ path: path.join(OUT, name + '.png') }); console.log('saved', name);
+        await f.locator('.foldh').click();
+      }
+      await go(page, '/settings/users'); await sleep(1500); await el('#wsp', 'shared-screens');
+      await go(page, '/wanted'); await sleep(800); const g = page.locator('#wk [data-k="gaps"]'); if (await g.count()) { await g.click(); await shot(page, 'gaps'); }
+      await go(page, '/dashboard'); await page.evaluate(() => typeof surprise === 'function' && surprise()); await shot(page, 'surprise-me'); await close();
+      await page.evaluate(() => typeof reportOpen === 'function' && reportOpen()); await shot(page, 'monthly-report'); await close();
+      await page.evaluate(() => typeof switchProfile === 'function' && switchProfile()); await shot(page, 'switch-profile'); await close();
+      await ctx.close();
+    }
+
     // Phone: the menu sheet.
-    const ph = await open('cinema', { phone: true }); await go(ph.page, '/dashboard'); await ph.page.click('#dm'); await shot(ph.page, 'phone-menu'); await ph.ctx.close();
+    const ph = await open('aurora', { phone: true }); await go(ph.page, '/dashboard'); await ph.page.click('#dm'); await shot(ph.page, 'phone-menu'); await ph.ctx.close();
     await browser.close();
   } finally { ui.kill(); }
 })().catch(e => { console.error(e); process.exit(1); });
