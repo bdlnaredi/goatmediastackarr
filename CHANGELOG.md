@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Kometa: "TMDb Error: Invalid API key"** came when Settings → Lists has TMDB's long Read Access Token (GoatMediaStackarr's own lists accept it, Kometa does not). Kometa now gets the short API Key, which is inside that token; spaces around a pasted key are taken off, and anything that is not a key gets a clear message when you save.
 ## v1.0.45.1 — 2026-12-21
 
 - **Fixed: Kometa stopped with "KOMETA_VPN: unbound variable"** when the container template has no `KOMETA_VPN` setting (which is normal). It is now on by default as intended.

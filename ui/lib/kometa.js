@@ -27,10 +27,28 @@ const OVERLAYS = {
 };
 const q = v => JSON.stringify(String(v));   // YAML accepts JSON strings
 
+/**
+ * Kometa wants TMDB's short API Key (32 letters and digits). Settings → Lists also takes the long Read Access Token
+ * (GoatMediaStackarr's own lists work with either), and that token carries the API Key inside it ("aud"), so it is
+ * taken from there. Anything else that is not a key gives a clear message instead of TMDB's "Invalid API key".
+ */
+function v3Key(k) {
+  k = String(k || '').trim();
+  if (/^[0-9a-f]{32}$/i.test(k)) return k;
+  if (/^eyJ/.test(k)) {
+    try {
+      const aud = JSON.parse(Buffer.from(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')).aud;
+      if (/^[0-9a-f]{32}$/i.test(String(aud))) return String(aud);
+    } catch {}
+  }
+  throw new Error('That TMDB key is not an API Key: in Settings, Lists, paste the short "API Key" from themoviedb.org, Settings, API (32 letters and digits)');
+}
+
 /** The config.yml text. [libs]: [{ name, type: 'movie'|'show' }] (Plex's libraries); [o]: the choices. */
 function build({ plexUrl, plexToken, tmdbKey, libs, collections = [], overlays = [], language = 'en' }) {
   if (!plexUrl || !plexToken) throw new Error('Kometa needs a Plex server');
   if (!tmdbKey) throw new Error('Kometa needs a TMDB API key: add one in Settings, Lists (the short "API Key", not the Read Access Token)');
+  tmdbKey = v3Key(tmdbKey);
   const fit = (list, table, type) => list.filter(k => table[k] && (table[k][1] === 'both' || table[k][1] === type));
   const out = ['# Made by GoatMediaStackarr (Stack, Kometa). Changes here are replaced when you save there.', 'libraries:'];
   for (const l of libs.filter(x => x.type === 'movie' || x.type === 'show')) {
@@ -48,4 +66,4 @@ function build({ plexUrl, plexToken, tmdbKey, libs, collections = [], overlays =
   return out.join('\n') + '\n';
 }
 
-module.exports = { build, COLLECTIONS, OVERLAYS };
+module.exports = { build, v3Key, COLLECTIONS, OVERLAYS };

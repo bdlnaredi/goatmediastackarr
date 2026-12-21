@@ -60,12 +60,21 @@ test('NZBGet answers SABnzbd\'s questions: queue, history, pause, add', async ()
 });
 
 test('Kometa\'s config: chosen sets per library, and what it needs first', () => {
-  const t = K.build({ plexUrl: 'http://127.0.0.1:32400', plexToken: 'tok', tmdbKey: 'k', libs: [{ name: 'Movies', type: 'movie' }, { name: 'TV Shows', type: 'show' }, { name: 'Music', type: 'artist' }],
+  const t = K.build({ plexUrl: 'http://127.0.0.1:32400', plexToken: 'tok', tmdbKey: ' 0123456789abcdef0123456789abcdef ', libs: [{ name: 'Movies', type: 'movie' }, { name: 'TV Shows', type: 'show' }, { name: 'Music', type: 'artist' }],
     collections: ['basic', 'oscars', 'network'], overlays: ['resolution', 'status'] });
   assert.match(t, /"Movies":\n    collection_files:\n      - default: basic\n      - default: oscars\n    overlay_files:\n      - default: resolution\n/);
   assert.match(t, /"TV Shows":\n    collection_files:\n      - default: basic\n      - default: network\n    overlay_files:\n      - default: resolution\n      - default: status\n/);
-  assert.doesNotMatch(t, /Music/); assert.match(t, /apikey: "k"/);
+  assert.doesNotMatch(t, /Music/); assert.match(t, /apikey: "0123456789abcdef0123456789abcdef"/);
   assert.throws(() => K.build({ plexUrl: 'x', plexToken: 't', tmdbKey: '', libs: [] }), /TMDB/);
+});
+
+test('Kometa gets the short TMDB API Key, also when the long Read Access Token was pasted', () => {
+  const b = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token = `eyJhbGciOiJIUzI1NiJ9.${b({ aud: 'fedcba9876543210fedcba9876543210', sub: 'x', scopes: ['api_read'], version: 1 })}.sig`;
+  assert.strictEqual(K.v3Key(token), 'fedcba9876543210fedcba9876543210');
+  assert.strictEqual(K.v3Key('ABCDEF0123456789abcdef0123456789'), 'ABCDEF0123456789abcdef0123456789');
+  assert.throws(() => K.v3Key('my-password'), /API Key/);
+  assert.throws(() => K.v3Key(`eyJhbGciOiJIUzI1NiJ9.${b({ sub: 'x' })}.sig`), /API Key/);
 });
 
 test('Transmission, NZBGet, Emby, Audiobookshelf and Wizarr can be added as apps', async () => {
