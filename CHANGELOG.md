@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Wizarr works again**: its page opened, but no button or form did anything, because its scripts (htmx and Alpine) and fonts were left out of the image. They are now built as in Wizarr's own image, the build stops if they are missing, and CI checks that they load. The wiki's *Apps* page now walks through setting Wizarr up, step by step.
 ## v1.0.44.8 — 2026-12-20
 
 - **New README and wiki**: rewritten from the start with every feature, new pictures of the web page (all twelve styles, festival rows, On the way, Catch me up, the seeding, ratio and freeleech rules, Who's watching?, the monthly report) and of the app, a new *Private trackers* wiki page, and no more "try it before you trust it" warning. The demo now has family profiles with PINs and a kids profile, so *Who's watching?* can be tried there.

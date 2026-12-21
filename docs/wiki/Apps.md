@@ -69,7 +69,16 @@ Audiobooks and podcasts on port 13378, with its own phone app. Put audiobooks in
 Makes Plex collections (new releases, trending, IMDb top, by streaming service, Oscar winners, franchises…) and small badges on posters (4K, HDR, audio, ratings), once a night. On the Stack page, under **Kometa**, tick what you want, choose the time and press **Save and run now**. It needs Plex and a TMDB API key (Settings → Lists; the short *API Key*, not the Read Access Token). To take badges off again, untick them, save and run it once.
 
 ### Wizarr
-Invite links that make someone an account on your Plex, Jellyfin or Emby and walk them through the apps, on port 5690. Make its admin account on the first visit, create an API key in Wizarr, then add Wizarr under Settings → Apps. Settings → Users then has a **Wizarr invite link** button.
+Invite links for friends and family. Whoever opens one gets an account on your Plex, Jellyfin or Emby and a short walk-through of how to start watching. Wizarr has its own page on port 5690.
+
+1. Turn on *App: Wizarr* in the Unraid template and map port 5690.
+2. Open `http://your-server:5690`. The first visit asks you to make Wizarr's admin account.
+3. In Wizarr, **Settings → Media servers**: add your Plex (sign in with Plex), Jellyfin or Emby (its address, for example `http://your-server:8096`, and an API key from Jellyfin's Dashboard → API Keys).
+4. In Wizarr, **Settings → API Keys**: make a key.
+5. In GoatMediaStackarr, **Settings → Apps → Add**: Wizarr, address `http://127.0.0.1:5690`, and that key. **Test connection**.
+6. Friends outside your home need to reach the link: give Wizarr an outside address (see [[Remote access]]) and enter it on the Stack page under **From outside your home**, so the links use it.
+
+Then **Settings → Users → Invites** has a **Wizarr invite link** button (or make invites in Wizarr itself).
 
 ### Unpackerr
 For downloads that arrive as `.rar` (or `.zip`, `.7z`) archives. It unpacks them, waits for Sonarr, Radarr or Lidarr to import, then removes the unpacked copy (the archive keeps seeding). `UNPACKERR_PROTOCOLS=torrent,usenet` also handles usenet.

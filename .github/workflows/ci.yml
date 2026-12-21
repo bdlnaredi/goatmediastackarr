@@ -120,6 +120,7 @@ jobs:
             [nzbget]=http://127.0.0.1:6789/
             [audiobookshelf]=http://127.0.0.1:13378/healthcheck
             [wizarr]=http://127.0.0.1:5690/
+            [wizarr-scripts]=http://127.0.0.1:5690/static/js/vendor/htmx.min.js
             [ui]=http://127.0.0.1:2806/api/health )
           for i in $(seq 1 90); do
             missing=""
