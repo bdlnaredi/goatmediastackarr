@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.45.2 — 2026-12-21
+
 - **Wizarr invite links fixed**: Wizarr answers with only the end of the link (`/j/CODE`), which came out as a broken link. The link is now made whole with Wizarr's outside address (Stack → From outside your home) or, without one, your server's address and Wizarr's port. Links for a few days now last a week (Wizarr has a day, a week, a month or for ever), not for ever, and a Wizarr with no media server added gets a clear message.
 - **Kometa: "TMDb Error: Invalid API key"** came when Settings → Lists has TMDB's long Read Access Token (GoatMediaStackarr's own lists accept it, Kometa does not). Kometa now gets the short API Key, which is inside that token; spaces around a pasted key are taken off, and anything that is not a key gets a clear message when you save.
 ## v1.0.45.1 — 2026-12-21
