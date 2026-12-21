@@ -1,6 +1,10 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
+    # A change only to the README, the wiki or the pictures needs no new image and container tests.
+    # CHANGELOG.md and the FAQ are part of the image (What's new, Help), so they still run it.
+    paths: ['**', '!**.md', '!docs/**', 'CHANGELOG.md', 'docs/FAQ.md']
   pull_request:
   workflow_call:   # the weekly rebuild runs these same checks before publishing
 permissions:
@@ -64,7 +68,10 @@ jobs:
           # The apps' exact versions, as the publishing workflow passes them (so pinned versions are tested too).
           bash scripts/app-versions.sh > apps.txt; sed 's/^/::notice::App version /' apps.txt
           args=(); while IFS= read -r l; do args+=(--build-arg "$l"); done < apps.txt
+          # Reuse the layers the publishing workflow keeps in the registry: an app whose version did not change is not
+          # built again (only read from it, never written). Without it every app is built from scratch.
           if ! docker buildx build --load --progress=plain -t goat:ci --build-arg VERSION=ci "${args[@]}" \
+                 --cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}:buildcache-${{ matrix.arch }}" \
                  --secret id=GITHUB_TOKEN,env=GITHUB_TOKEN . 2>&1 | tee build.log; then
             # Turn the important lines into annotations so the reason shows on the run's page.
             grep -E 'fetch-release|ERROR|E: |error:|Error:|No matching|not found' build.log | tail -10 | sed 's/^/::error::/'

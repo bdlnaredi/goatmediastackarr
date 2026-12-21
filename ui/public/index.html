@@ -958,6 +958,7 @@ const ICONS={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11
  dash:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
  find:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
  dl:'<path d="M12 3v12m0 0-4-4m4 4 4-4M4 20h16"/>',
+ otw:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
  up:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
  idx:'<path d="M4 6h16M4 12h16M4 18h10"/>',
  trk:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
@@ -984,19 +985,19 @@ const ICONS={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11
 const ic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
 const LOGO='<img src="/icon-192.png" alt="" width="38" height="38">';
 const PAGES={dash:['',''],logs:['Logs','What the apps are writing: the ones in the stack and the ones you added. One at a time or all together, newest at the bottom.'],sug:['Suggestions','Ideas for GoatMediaStackarr and problems to fix. Vote for the ones you want; the admin sends them on to the project on GitHub.'],wl:['Watchlist','What you want to watch. You hear when each one is in the library.'],find:['Search','Find a show or movie and add it to Sonarr or Radarr.'],disc:['Discover','What is trending, popular and anticipated on Trakt, TMDB and TheTVDB.'],rq:['Requests','Ask for something new, or approve what others asked for.'],lib:['Library','Everything in Sonarr and Radarr, and what is still missing.'],
- wt:['Wanted','Episodes and movies you are still missing, or that could be a better quality.'],dl:['Downloads','What qBittorrent is fetching right now.'],rss:['RSS','Feeds and auto-download rules from qBittorrent.'],up:['Upcoming','Releases coming soon, and what is downloading.'],
+ wt:['Wanted','Episodes and movies you are still missing, or that could be a better quality.'],otw:['On the way','Every movie, show and episode Sonarr and Radarr are busy with: searching, downloading, importing, stuck, or still missing. Tap one to open it.'],dl:['Downloads','What qBittorrent is fetching right now.'],rss:['RSS','Feeds and auto-download rules from qBittorrent.'],up:['Upcoming','Releases coming soon, and what is downloading.'],
  idx:['Indexers','Search, check, add and remove the indexers in Jackett and Prowlarr.'],trk:['Trackers','Search your trackers, and browse their websites (through the VPN if you like). Downloads go straight to qBittorrent.'],mb:['Music and books','Artists and authors from Lidarr and Readarr.'],sub:['Subtitles','Episodes and movies that are missing subtitles in Bazarr.'],nzb:['Usenet','What SABnzbd is fetching, what finished, and adding NZB files.'],hl:['Health','Problems, disk space and stuck downloads across your apps.'],ur:['Unraid','Server health, disks and containers.'],stats:['Watch stats','Who watches what on Plex.'],goat:['Stack','The apps inside GoatMediaStackarr: VPN, connections, logins and restarts.'],set:['Settings','Apps, profiles, alerts, backups and how GoatMediaStackarr looks.']};
 // The menu: Home on its own, then four groups, each with its icon. Watch is what is there to watch; Add is everything
 // about getting something new (finding it, asking for it, what is still missing, its subtitles); Downloads is how it
 // arrives; Server is running the whole thing. Pages not listed in a group would not show in the menu.
-const NAVG=[['Watch',['disc','lib','wl','up','mb','stats'],'play'],['Add',['find','rq','wt','sub'],'plus'],['Downloads',['dl','nzb','rss','trk','idx'],'dl'],['Server',['hl','goat','ur','logs','sug','set'],'server']];
+const NAVG=[['Watch',['disc','lib','wl','up','mb','stats'],'play'],['Add',['find','rq','wt','sub'],'plus'],['Downloads',['otw','dl','nzb','rss','trk','idx'],'dl'],['Server',['hl','goat','ur','logs','sug','set'],'server']];
 // One line under each menu item, so it is clear what is behind it.
-const NAVD={dash:'Your home page',disc:'Trending and popular',lib:'Everything you have',wl:'What you want to watch',up:'Coming out soon',mb:'Artists and authors',stats:'Who watches what',
+const NAVD={otw:'Searching, downloading, importing',dash:'Your home page',disc:'Trending and popular',lib:'Everything you have',wl:'What you want to watch',up:'Coming out soon',mb:'Artists and authors',stats:'Who watches what',
   find:'Add a show or movie',rq:'Ask for something, approve',wt:'Still missing or to upgrade',sub:'Missing subtitles',dl:'Torrents right now',nzb:'SABnzbd',rss:'Feeds and auto-download rules',trk:'Search trackers, browse sites',idx:'Jackett and Prowlarr',
   hl:'Problems and stuck downloads',goat:'Apps, VPN, connections',ur:'Disks and containers',logs:'What every app is writing',sug:'Ideas and problems to fix',set:'Apps, people, alerts…'};
 const navGroupOf=k=>{const g=NAVG.find(([,l])=>l.includes(k));return g&&k!=='dash'?g[0]:''};
-const TABS=[['dash','Home'],['find','Search'],['disc','Discover'],['wl','Watchlist'],['rq','Requests'],['lib','Library'],['wt','Wanted'],['dl','Downloads'],['rss','RSS'],['up','Upcoming'],['idx','Indexers'],['trk','Trackers'],['mb','Music & books'],['sub','Subtitles'],['nzb','Usenet'],['hl','Health'],['ur','Unraid'],['stats','Watch stats'],['goat','Stack'],['logs','Logs'],['sug','Suggestions'],['set','Settings']];
-const TYPE_TABS={trk:['qbittorrent'],find:['sonarr','radarr'],rq:['seerr'],lib:['sonarr','radarr'],wt:['sonarr','radarr'],dl:['qbittorrent','rutorrent','deluge','transmission'],rss:['qbittorrent'],up:['sonarr','radarr'],idx:['jackett','prowlarr'],mb:['lidarr','readarr'],sub:['bazarr'],nzb:['sabnzbd'],ur:['unraid'],stats:['tautulli']};
+const TABS=[['dash','Home'],['find','Search'],['disc','Discover'],['wl','Watchlist'],['rq','Requests'],['lib','Library'],['wt','Wanted'],['otw','On the way'],['dl','Downloads'],['rss','RSS'],['up','Upcoming'],['idx','Indexers'],['trk','Trackers'],['mb','Music & books'],['sub','Subtitles'],['nzb','Usenet'],['hl','Health'],['ur','Unraid'],['stats','Watch stats'],['goat','Stack'],['logs','Logs'],['sug','Suggestions'],['set','Settings']];
+const TYPE_TABS={otw:['sonarr','radarr'],trk:['qbittorrent'],find:['sonarr','radarr'],rq:['seerr'],lib:['sonarr','radarr'],wt:['sonarr','radarr'],dl:['qbittorrent','rutorrent','deluge','transmission'],rss:['qbittorrent'],up:['sonarr','radarr'],idx:['jackett','prowlarr'],mb:['lidarr','readarr'],sub:['bazarr'],nzb:['sabnzbd'],ur:['unraid'],stats:['tautulli']};
 const PICK={sub:'bazarr',nzb:'sabnzbd',dl:'torrent',rss:'qbittorrent',idx:'jackett',ur:'unraid',rq:'seerr',stats:'tautulli'};
 const visibleTabs=()=>TABS.filter(([k])=>!TYPE_TABS[k]||TYPE_TABS[k].some(t=>ofType(t).length)).filter(([k])=>k!=='disc'||Object.values(me.lists||{}).some(Boolean)).filter(([k])=>k!=='hl'||(me.role==='admin'&&services.some(s=>['sonarr','radarr','lidarr','readarr','prowlarr'].includes(s.type)))).filter(([k])=>k!=='goat'||(GOAT&&me.role==='admin')).filter(([k])=>k!=='trk'||me.role==='admin').filter(([k])=>k!=='logs'||me.role==='admin').filter(([k])=>!me.kids||KIDS_TABS.includes(k));
 // Kids profiles get a short, simple menu: what is here to watch, and their own settings.
@@ -1004,7 +1005,7 @@ const KIDS_TABS=['dash','lib','mb','set'],KIDS_DASH=['hero','foryou','ticker','r
 let stSub='';   // the Settings section open; '' is the start page that lists them all
 // ---------- Addresses: every tab and every Settings section has its own address (/downloads, /settings/apps),
 // so the browser's back button, bookmarks and links work.
-const SLUG={dash:'dashboard',wl:'watchlist',find:'search',disc:'discover',rq:'requests',lib:'library',wt:'wanted',dl:'downloads',rss:'rss',up:'upcoming',idx:'indexers',trk:'trackers',mb:'music',sub:'subtitles',nzb:'usenet',hl:'health',ur:'unraid',stats:'stats',goat:'stack',logs:'logs',sug:'suggestions',set:'settings'};
+const SLUG={dash:'dashboard',wl:'watchlist',find:'search',disc:'discover',rq:'requests',lib:'library',wt:'wanted',otw:'on-the-way',dl:'downloads',rss:'rss',up:'upcoming',idx:'indexers',trk:'trackers',mb:'music',sub:'subtitles',nzb:'usenet',hl:'health',ur:'unraid',stats:'stats',goat:'stack',logs:'logs',sug:'suggestions',set:'settings'};
 const UNSLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
 const pathFor=()=>tab==='dash'?'/':'/'+(SLUG[tab]||tab)+(tab==='set'&&stSub?'/'+encodeURIComponent(stSub):'');
 // Reads the tab (and Settings section) from the address. Returns false when the address names no page.
@@ -1080,7 +1081,7 @@ $('#rl').onclick=()=>{UI.rail=!UI.rail;saveUI()};$('#qs').onclick=quick;
   [].concat(timer||[]).forEach(clearInterval);liveFns=[];LIVE.subs.clear();if(tab!=='dash'&&tab!=='ur')liveStop();
   const on=document.querySelector('.nv.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});
   const pend=TITLE_OPEN||PERSON_OPEN;PAGE=null;PAGE_QUIET=false;
-  if(!pend)({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
+  if(!pend)({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,otw:otwView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
   // Keep the address bar in step with what is on screen: a new history entry for each move, none for back/forward.
   if(!pend){const want=pathFor();if(location.pathname!==want){if(routeQuiet)history.replaceState(null,'',want+location.search);else history.pushState(null,'',want)}routeQuiet=false;
    document.title=(tab==='dash'?'':(PAGES[tab]&&PAGES[tab][0]?PAGES[tab][0]+' · ':''))+'GoatMediaStackarr'}
@@ -2770,9 +2771,9 @@ async function pipePanel(el,opts={}){
     const l=d.items.filter(x=>pipeShow==='all'?x.stage!=='done'||!opts.home:x.stage===pipeShow),n=d.counts,busy=PIPE_STAGES.filter(k=>n[k]);
     if(opts.home){const on=['problem','importing','downloading','queued','searching'].filter(k=>n[k]);if(!on.length&&!n.missing){el.hidden=true;return}el.hidden=false;
       el.innerHTML=`<div class="row" style="gap:8px;flex-wrap:wrap"><b class="grow">${T('On the way to your library')}</b>${[...on,'missing'].filter(k=>n[k]).map(k=>`<span class="pill ${PIPE_STAGE[k][1]}">${n[k]} ${T(PIPE_STAGE[k][0]).toLowerCase()}</span>`).join('')}<button class="lnk" data-go>${T('See all')}</button></div>`;
-      el.querySelector('[data-go]').onclick=()=>goto('dl');return}
-    el.innerHTML=`<div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0" class="grow">${T('On the way to your library')}</h3><div class="seg" role="group" aria-label="${T('Show')}">${['all',...busy].map(k=>`<button type="button" data-ps="${k}" class="${pipeShow===k?'on':''}" aria-pressed="${pipeShow===k}">${k==='all'?T('All'):T(PIPE_STAGE[k][0])}${k==='all'?'':' '+n[k]}</button>`).join('')}</div></div>
-      <p class="mute" style="margin:6px 0 8px;font-size:13px">${T('Every movie, show and episode Sonarr and Radarr are busy with: searching, downloading, importing, stuck, or still missing. Tap one to open it.')}</p>
+      el.querySelector('[data-go]').onclick=()=>goto('otw');return}
+    el.innerHTML=`<div class="row" style="gap:10px;flex-wrap:wrap">${opts.page?'<span class="grow"></span>':`<h3 style="margin:0" class="grow">${T('On the way to your library')}</h3>`}<div class="seg" role="group" aria-label="${T('Show')}">${['all',...busy].map(k=>`<button type="button" data-ps="${k}" class="${pipeShow===k?'on':''}" aria-pressed="${pipeShow===k}">${k==='all'?T('All'):T(PIPE_STAGE[k][0])}${k==='all'?'':' '+n[k]}</button>`).join('')}</div></div>
+      ${opts.page?'<div style="height:10px"></div>':`<p class="mute" style="margin:6px 0 8px;font-size:13px">${T('Every movie, show and episode Sonarr and Radarr are busy with: searching, downloading, importing, stuck, or still missing. Tap one to open it.')}</p>`}
       ${l.length?`<div class="ppl">${l.slice(0,60).map((x,i)=>`<button type="button" class="ppr" data-pi="${d.items.indexOf(x)}">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy">`:'<span class="cph sq"></span>'}<span class="grow ppm"><b>${esc(x.title)}</b>${x.year?` <span class="mute">${x.year}</span>`:''}
         <span class="ppp">${x.parts.length?x.parts.map(p=>`<span>${pipePill(p.stage,p.stage===x.stage?x:null)} <span class="mute">${esc(p.line)}</span></span>`).join(''):pipePill(x.stage,x)}</span>
         ${x.problem?`<span class="mute" style="color:var(--bad-t);font-size:12px">${esc(x.problem)}</span>`:''}${x.stage==='downloading'&&x.progress?`<span class="ppbar"><i style="width:${Math.round(x.progress*100)}%"></i></span>`:''}</span></button>`).join('')}</div>`
@@ -2784,15 +2785,20 @@ async function pipePanel(el,opts={}){
   if(!await load())return;const t=setInterval(async()=>{if(!document.contains(el)||!(await load()))clearInterval(t)},15000);
 }
 const PIPE_STAGES=['problem','importing','downloading','queued','searching','missing','done'];
+// On the way: its own page in the menu (Downloads group), for everything Sonarr and Radarr are busy with.
+function otwView(){
+  $('#m').innerHTML='<div class="panel" id="pipe"><span class="mute">'+T('Loading')+'</span></div>';
+  pipePanel($('#pipe'),{page:true});
+}
 function dlView(){
   const s=first('torrent');if(!s)return noSvc('qBittorrent, ruTorrent or Deluge');
   const QB=s.type==='qbittorrent';
   const admin=me.role==='admin',act=b=>qbAct(s.id,b);
-  dlH.length=ulH.length=0;dlSel.clear();setTimeout(trafficPanel,0);setTimeout(()=>pipePanel($('#pipe')),0);
+  dlH.length=ulH.length=0;dlSel.clear();setTimeout(trafficPanel,0);
   $('#m').innerHTML=`<div class="panel"><div class="row" style="gap:30px;align-items:flex-end"><div><div class="mute">Download</div><b id="dv" style="font-size:28px;letter-spacing:-.03em;color:var(--link)">–</b></div>
     <div><div class="mute">Upload</div><b id="uv" style="font-size:22px;color:var(--ok-t)">–</b></div><span class="mute" id="pk" style="margin-left:auto"></span><span class="mute" id="fr"></span><span class="pill" id="vp">VPN</span></div>
     <div id="gr" style="margin-top:10px"></div><div class="row mute" style="justify-content:space-between"><span>2 minutes ago</span><span>now</span></div></div>
-    <div class="panel" id="trf" style="margin-top:14px"></div><div class="panel" id="pipe" style="margin-top:14px"></div>
+    <div class="panel" id="trf" style="margin-top:14px"></div>
     <div class="row" style="margin:14px 0">${QB?'<button id="alt">Speed limits</button>':''}<button id="pa">${ic('pause')}Pause all</button><button id="ra">${ic('play')}Resume all</button><button id="hs">${ic('hist')}History</button>
     ${admin?`<button id="rsb">Ratio and seeding</button>`:''}${admin&&QB?`<button id="lm">Speed limit settings</button><button id="cm">Categories and tags</button>`:''}${!QB?`<span class="mute" style="font-size:13px">${s.type==='deluge'?'Deluge':'ruTorrent'}: categories are its labels. Speed limits and schedules stay in its own page.</span>`:''}</div>
     <div class="row" style="margin-bottom:12px"><input id="sq" type="search" placeholder="Search torrents" aria-label="Search torrents" style="flex:1;min-width:150px">

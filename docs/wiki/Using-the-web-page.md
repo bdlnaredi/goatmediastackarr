@@ -46,7 +46,7 @@ Anyone can ask for a show or movie; admins approve or decline, or let a profile 
 
 ## On the way to your library
 
-Every movie, show, season and episode Sonarr and Radarr are busy with, and where it is: **Searching**, **Waiting**, **Downloading** (how far, how long), **Importing**, **Stuck** (with why), **Missing** or **Just arrived**. On Downloads, on Home, per episode on a show's page, and in the app.
+Every movie, show, season and episode Sonarr and Radarr are busy with, and where it is: **Searching**, **Waiting**, **Downloading** (how far, how long), **Importing**, **Stuck** (with why), **Missing** or **Just arrived**. Its own page in the menu (**On the way**, in the Downloads group), a summary on Home with *See all*, per episode on a show's page, and in the app.
 
 ![On the way](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/on-the-way.png)
 

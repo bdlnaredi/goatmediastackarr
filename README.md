@@ -253,7 +253,7 @@ Anyone can ask for a show or movie. Admins approve or decline, or let a profile 
 
 ### On the way to your library
 
-Every movie, show, season and episode that Sonarr and Radarr are busy with, and where it is right now: **Searching**, **Waiting**, **Downloading** (how far and how long), **Importing**, **Stuck** (with the reason, like "No files found are eligible for import"), **Missing** (aired but not here, and nothing coming) or **Just arrived**. On the Downloads page, on Home, on every show's page per episode, and under *On the way* in the app. Tap one to open it.
+Every movie, show, season and episode that Sonarr and Radarr are busy with, and where it is right now: **Searching**, **Waiting**, **Downloading** (how far and how long), **Importing**, **Stuck** (with the reason, like "No files found are eligible for import"), **Missing** (aired but not here, and nothing coming) or **Just arrived**. On its own **On the way** page in the menu (Downloads group), a summary on Home, on every show's page per episode, and under *On the way* in the app. Tap one to open it.
 
 <p align="center"><img src="docs/screenshots/on-the-way.png" alt="On the way to your library" width="760"></p>
 
