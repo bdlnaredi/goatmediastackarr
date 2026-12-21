@@ -66,7 +66,16 @@ A media server like Jellyfin on port 8097. Downloaded from Emby's releases on fi
 Audiobooks and podcasts on port 13378, with its own phone app. Put audiobooks in `media/audiobooks` (one folder per book) and podcasts are kept in `media/podcasts`. Audiobooks and Podcasts libraries and an admin login are made for you. Home shows **Continue listening** and **Recently added**.
 
 ### Kometa
-Makes Plex collections (new releases, trending, IMDb top, by streaming service, Oscar winners, franchises…) and small badges on posters (4K, HDR, audio, ratings), once a night. On the Stack page, under **Kometa**, tick what you want, choose the time and press **Save and run now**. It needs Plex and a TMDB API key (Settings → Lists; the short *API Key*, not the Read Access Token). To take badges off again, untick them, save and run it once.
+Makes Plex collections (new releases, trending, IMDb top, by streaming service, Oscar winners, franchises…) and small badges on posters (4K, HDR, audio, ratings), once a night. Kometa has no page of its own, so it has no **Open** button: it is set up inside GoatMediaStackarr.
+
+1. Turn on *App: Kometa* in the Unraid template.
+2. Connect Plex: **Settings → Apps → Add → Plex** (or turn on the built-in Plex). Kometa works only with Plex.
+3. Add a TMDB API key: **Settings → Lists** (the short *API Key* from themoviedb.org → Settings → API, not the long Read Access Token).
+4. Open the **Stack** page and press **Set up** next to Kometa (or scroll down to the **Kometa** panel).
+5. Tick the collections and poster badges you want, choose the time, and press **Save and run now**. The first run can take an hour or more on a big library; *Its log* in the panel shows how far it is.
+6. In Plex, the new collections show in each library's *Collections* tab; to have some on Plex's Home, open the collection → ⋯ → *Visible on* → Home.
+
+To take badges off again, untick them, save and run it once.
 
 ### Wizarr
 Invite links for friends and family. Whoever opens one gets an account on your Plex, Jellyfin or Emby and a short walk-through of how to start watching. Wizarr has its own page on port 5690.

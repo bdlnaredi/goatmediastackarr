@@ -4899,7 +4899,7 @@ async function goatView(){
   <h2 class="sec">Apps</h2>
   <div class="panel">${st.engines.map(e=>`<div class="row" style="gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">
       <span class="pill ${e.stopped?'':e.ok===true?'ok':e.ok===false?'bad':''}" style="min-width:12px"></span><b>${esc(e.name)}</b>${e.version?`<span class="mute" style="font-size:13px">${esc(e.version)}</span>`:''}${e.stopped?'<span class="pill">Stopped</span>':''}<span class="grow"></span>
-      ${goatOpen(e.key)&&!e.stopped?`<a class="btn" href="${goatOpen(e.key)}" target="_blank" rel="noopener">${ic('ext')}Open</a>`:''}
+      ${goatOpen(e.key)&&!e.stopped?`<a class="btn" href="${goatOpen(e.key)}" target="_blank" rel="noopener">${ic('ext')}Open</a>`:''}${e.key==='kometa'?`<button title="${T('Kometa has no page of its own: it is set up here, further down')}" data-gkom>${ic('set')}${T('Set up')}</button>`:''}
       ${e.stopped?`<button class="primary" data-gs="${esc(e.key)}">${ic('play')}Start</button>`:`<button data-gr="${esc(e.key)}">${ic('refresh')}Restart</button><button data-gx="${esc(e.key)}">${ic('stop')}Stop</button>`}${e.key==='filebrowser'&&!e.stopped?`<button data-gsh>${ic('copy')}Shared links</button>`:''}<button class="ghost" data-glog="${esc(e.key)}" title="What ${esc(e.name||e.key)} is writing">${ic('logs')}Logs</button></div>`).join('')}
     <div class="mute" style="margin-top:8px">Each app's own page opens signed in through GoatMediaStackarr. Seerr is used through <a href="#" data-go="rq">Requests</a>.</div>
     ${(st.appUpdates||[]).length?`<h3 style="margin:16px 0 6px">Recent updates</h3>${st.appUpdates.map(u=>`<div style="margin:6px 0"><b>${esc(new Date(u.at).toLocaleDateString())}</b> <span class="mute">${u.changes.map(c=>`${esc(c.name)} ${esc(c.from)} → ${esc(c.to)}`).join(' · ')}</span></div>`).join('')}`:`<div class="mute" style="margin-top:8px;font-size:13px">The image is rebuilt every Monday with the newest version of each app. Update the container in Unraid's Docker tab to get it; what changed is listed here afterwards.</div>`}</div>
@@ -5004,6 +5004,7 @@ async function goatView(){
   $('#m').onclick=async e=>{
     const cp=e.target.closest('[data-chpw]');if(cp){goatPassword(cp.dataset.chpw,cp.dataset.n);return}
     const sh=e.target.closest('[data-show]');if(sh){const c=sh.previousElementSibling;const on=c.textContent!=='••••••••';c.textContent=on?'••••••••':c.dataset.pw;sh.lastChild.textContent=on?'Show':'Hide';return}
+    if(e.target.closest('[data-gkom]')){const k=$('#kom');if(k)k.scrollIntoView({behavior:'smooth',block:'start'});return}
     const gx=e.target.closest('[data-gx],[data-gs]');if(gx){const k=gx.dataset.gx||gx.dataset.gs,stop=!!gx.dataset.gx;
       if(stop&&!confirm(`Stop ${k}? It stays stopped until you start it again or the container restarts.`))return;
       busy(gx,stop?'Stopping…':'Starting…');try{await api('/api/goat/'+(stop?'stop':'start'),'POST',{engine:k});toast((stop?'Stopped ':'Started ')+k,'ok');goatView()}catch(x){toast(x.message,'bad');idle(gx)}return}
