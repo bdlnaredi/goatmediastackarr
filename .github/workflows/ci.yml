@@ -171,6 +171,10 @@ jobs:
           sys.exit(0 if requests.utils.should_bypass_proxies("http://192.168.1.5:32400", no_proxy=None) else 1)'
           for i in $(seq 1 20); do docker logs goat 2>&1 | grep -q 'Kometa waits to be set up' && exit 0; sleep 5; done
           echo "::error::Kometa did not start"; docker logs goat 2>&1 | grep -i kometa | tail -10 | sed 's/^/::error::/'; exit 1
+      - name: Apps start in order (helpers first, main apps after them)
+        run: |
+          docker logs goat 2>&1 | grep -E '\[goat\] [a-z-]+ (starts at step|starts now|: .* ready)' | head -20
+          docker logs goat 2>&1 | grep -q '\[goat\] sonarr starts at step 4' || { echo "::error::Sonarr did not wait for the apps before it"; exit 1; }
       - name: Every app keeps its own log, and Logs reads them
         run: |
           for n in sonarr radarr qbittorrent ui; do

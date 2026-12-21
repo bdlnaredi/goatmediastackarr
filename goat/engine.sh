@@ -26,8 +26,13 @@ if [[ "${GOAT_APP_LOGS:-true}" != false ]] && command -v s6-log >/dev/null 2>&1 
   exec > >(s6-log 1 n2 s1000000 T "/config/logs/$name" || exec cat) 2>&1
 fi
 
+# Start order (start-order.js): while the container is starting, the helpers start first (FlareSolverr and Byparr,
+# then the download apps, then Prowlarr), the main apps after them (Sonarr, Radarr, Lidarr, then Plex, Jellyfin,
+# Emby), and the apps that use those last. Each waits, at most GOAT_START_WAIT seconds, for the steps before it.
+/usr/local/bin/node "$(dirname "$0")/start-order.js" wait "$name" || true
+
 groups="$PGID"
-vpn_list="${VPN_APPS,,}"
+vpn_list="${VPN_APPS:-}"; vpn_list="${vpn_list,,}"
 # FlareSolverr visits indexer sites on Prowlarr's behalf, so it uses the VPN whenever Prowlarr does.
 in_list prowlarr "$vpn_list" && vpn_list="$vpn_list,flaresolverr,byparr"
 # ruTorrent's rTorrent and Deluge's daemon download torrents, so they follow qBittorrent onto the VPN. Their web pages
@@ -36,7 +41,8 @@ in_list qbittorrent "$vpn_list" && vpn_list="$vpn_list,rutorrent,deluge,transmis
 in_list sabnzbd "$vpn_list" && vpn_list="$vpn_list,nzbget"
 # The site browser's helper always uses the VPN when the VPN is on (sites added "without the VPN" do not use it at all).
 vpn_list="$vpn_list,sitefetch"
-if [[ "${VPN_ENABLED,,}" == "true" ]] && in_list "$name" "$vpn_list"; then
+vpn_on="${VPN_ENABLED:-false}"
+if [[ "${vpn_on,,}" == true ]] && in_list "$name" "$vpn_list"; then
   if [[ ! -f /run/goat/killswitch-ok ]]; then
     echo "[goat] Not starting $name: the VPN kill switch is not active, and $name must only use the VPN."
     sleep 60; exit 1
@@ -290,7 +296,8 @@ case "$name" in
     # With the VPN on, Kometa reaches the internet through the VPN helper's HTTPS relay (sitefetch.js), because some
     # providers block TMDB (Jio cuts api.themoviedb.org). Plex, the apps here and the home network stay direct.
     # KOMETA_VPN=false turns this off.
-    if [[ "${VPN_ENABLED,,}" == "true" && "${KOMETA_VPN,,}" != "false" ]]; then
+    kvpn="${KOMETA_VPN:-true}"; venabled="${VPN_ENABLED:-false}"
+    if [[ "${venabled,,}" == "true" && "${kvpn,,}" != "false" ]]; then
       plexhost=$(sed -n 's#^  url: *["'"'"']\{0,1\}https\{0,1\}://\([^/:"'"'"']*\).*#\1#p' /config/kometa/config.yml | head -1)
       export HTTPS_PROXY=http://127.0.0.1:8899 HTTP_PROXY=http://127.0.0.1:8899
       export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,.local,.lan,.home,.internal${plexhost:+,$plexhost}"

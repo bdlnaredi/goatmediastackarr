@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Fixed: Kometa stopped with "KOMETA_VPN: unbound variable"** when the container template has no `KOMETA_VPN` setting (which is normal). It is now on by default as intended.
+- **Apps start in order**: when the container starts or restarts, the helpers come first and the main apps after them: 1. FlareSolverr and Byparr, 2. qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd and NZBGet, 3. Prowlarr, 4. Sonarr, Radarr and Lidarr, 5. Plex, Jellyfin, Emby and Audiobookshelf, 6. Bazarr, Unpackerr, cross-seed, autobrr, Tautulli, Seerr, Kometa and Wizarr. Each step waits until the apps before it answer (at most 3 minutes, `GOAT_START_WAIT` to change it, 0 to turn it off), so Sonarr and Radarr no longer start complaining that qBittorrent or Prowlarr can't be reached. Restarting one app later starts it straight away.
 ## v1.0.45.0 — 2026-12-21
 
 - **Kometa works where TMDB is blocked**: with the VPN on, Kometa now reaches TMDB and the other sites through the VPN (a small relay in the VPN helper that only opens encrypted connections to the internet), while Plex and your home network stay direct. Jio and some other Indian providers cut connections to api.themoviedb.org, which showed as *TMDb Error: Failed to Connect … Connection reset by peer*.

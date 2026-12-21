@@ -36,6 +36,21 @@ Every app has its own **App:** switch in the Unraid template: **true** runs it, 
 
 **Bring your own:** any of these that you already run elsewhere, plus Readarr, Jackett, Unraid itself and an existing Plex, can be added under **Settings → Apps** with its address and API key (or login). They show on the same pages as the built-in ones.
 
+## The order they start in
+
+When the container starts or restarts, the apps start step by step, so the main apps find what they need already running:
+
+| Step | Apps |
+|---|---|
+| 1 | FlareSolverr, Byparr |
+| 2 | qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd, NZBGet |
+| 3 | Prowlarr |
+| 4 | Sonarr, Radarr, Lidarr |
+| 5 | Plex, Jellyfin, Emby, Audiobookshelf |
+| 6 | Bazarr, Unpackerr, cross-seed, autobrr, Tautulli, Seerr, Kometa, Wizarr |
+
+Each step waits until the switched-on apps of the steps before it answer, at most 3 minutes (then it starts anyway, and its log says which app it gave up on). GoatMediaStackarr's own page, File Browser and the VPN don't wait. Restarting a single app later starts it straight away. `GOAT_START_WAIT` (seconds) changes the limit; `0` starts everything at once, as before.
+
 ## Notes for each app that starts off
 
 ### Plex

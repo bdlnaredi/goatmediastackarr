@@ -39,6 +39,7 @@
 | `GOAT_ENGINES` | *(empty)* | The older list of apps to run; a list of your own decides over the switches |
 | `GOAT_FILEBROWSER` | `true` | File Browser on or off |
 | `GOAT_APP_LOGS` | `true` | Each app keeps its own log for the Logs page |
+| `GOAT_START_WAIT` | `180` | Seconds an app waits for the apps that start before it ([[Apps]]: the order they start in); `0` starts them all at once |
 | `GOAT_LOW_MEMORY` | `true` | The apps hold on to less memory |
 | `GOAT_DNS` | *(automatic)* | DNS servers for the apps, like `1.1.1.1,8.8.8.8`; `off` leaves DNS alone |
 | `TORRENT_PORT` | `50413` | qBittorrent's incoming port |
