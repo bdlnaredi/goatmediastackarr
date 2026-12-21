@@ -5714,12 +5714,22 @@ const goatServer = http.createServer(async (req, res) => {
       const days = Math.max(0, Math.min(365, +b.days || 0)), uses = Math.max(0, Math.min(100, +b.uses || 0));
       // Every media server Wizarr knows, so the link works for whichever one the person uses.
       let servers = []; try { const x = await fetch(base + '/api/servers', { headers: h, signal: AbortSignal.timeout(10000) }); if (x.ok) { const d = await x.json(); servers = (Array.isArray(d) ? d : d.servers || []).map(s => s.id).filter(v => v != null); } } catch {}
-      const body = { expires_in_days: days || null, unlimited: uses === 0, ...(servers.length ? { server_ids: servers } : {}) };
+      if (!servers.length) return send(res, 400, { error: 'Wizarr has no media server yet: in Wizarr, Settings, Media servers, add your Plex, Jellyfin or Emby first' });
+      // Wizarr's links last a day, a week, a month or for ever: the nearest one that is not shorter than asked.
+      const body = { expires_in_days: !days ? null : days <= 1 ? 1 : days <= 7 ? 7 : 30, unlimited: uses === 0, server_ids: servers };
       let x; try { x = await fetch(base + '/api/invitations', { method: 'POST', headers: h, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) }); } catch (e) { return send(res, 502, { error: 'Could not reach Wizarr: ' + e.message }); }
       const d = await x.json().catch(() => ({}));
       if (!x.ok) return send(res, 502, { error: 'Wizarr said: ' + cut(d.error || d.message || x.status, 200) });
       const inv = d.invitation || d, code = inv.code || inv.invite_code || '';
-      const url = inv.url || inv.invite_url || (code ? `${(db.settings.outside || {}).wizarr || base}/j/${code}` : '');
+      // Wizarr answers with a path (/j/CODE): the link is made with Wizarr's outside address (Stack, From outside your
+      // home), or else this server's own name with Wizarr's port, never 127.0.0.1, which only works inside the container.
+      const outside = String((db.settings.outside || {}).wizarr || '').replace(/\/+$/, '');
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().replace(/:\d+$/, '');
+      const inside = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(base);
+      const pub = outside || (!inside ? base : host && !/^(127\.|localhost$)/.test(host) ? `http://${host}:${(base.match(/:(\d+)$/) || [, '5690'])[1]}` : base);
+      let path = inv.url || inv.invite_url || (code ? `/j/${code}` : '');
+      if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(path)) path = path.replace(/^https?:\/\/[^/]+/i, '');
+      const url = !path ? '' : /^https?:\/\//i.test(path) ? path : pub + (path.startsWith('/') ? '' : '/') + path;
       if (!url) return send(res, 502, { error: 'Wizarr did not send a link' });
       audit(me.name, 'Made a Wizarr invite', code || url); return send(res, 200, { url, code });
     }

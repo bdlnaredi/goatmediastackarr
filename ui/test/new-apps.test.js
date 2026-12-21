@@ -86,3 +86,24 @@ test('Transmission, NZBGet, Emby, Audiobookshelf and Wizarr can be added as apps
     }
   } finally { await s.stop(); }
 });
+
+test('a Wizarr invite link is a whole address friends can open, never Wizarr\'s path or 127.0.0.1', async () => {
+  const http = require('http'); let got = null;
+  const wz = http.createServer((q, r) => {
+    let b = ''; q.on('data', c => b += c); q.on('end', () => {
+      r.setHeader('Content-Type', 'application/json');
+      if (q.url === '/api/servers') return r.end(JSON.stringify({ servers: [{ id: 3, name: 'Plex' }] }));
+      if (q.url === '/api/invitations' && q.method === 'POST') { got = JSON.parse(b); r.statusCode = 201; return r.end(JSON.stringify({ message: 'ok', invitation: { code: 'ABC123', url: '/j/ABC123' } })); }
+      r.statusCode = 404; r.end('{}');
+    });
+  });
+  await new Promise(ok => wz.listen(0, '127.0.0.1', ok));
+  const s = await boot(), a = client(s.base); await setup(a);
+  try {
+    const add = await a.post('/api/services', { type: 'wizarr', name: 'Wizarr', url: `http://127.0.0.1:${wz.address().port}`, apiKey: 'k' });
+    const r = await a.post(`/api/wizarr/${add.data.id}/invite`, { days: 3, uses: 1 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.url, `http://127.0.0.1:${wz.address().port}/j/ABC123`, 'no outside address and opened on 127.0.0.1: the address it was reached at');
+    assert.deepStrictEqual({ e: got.expires_in_days, s: got.server_ids, u: got.unlimited }, { e: 7, s: [3], u: false });
+  } finally { await s.stop(); wz.close(); }
+});
