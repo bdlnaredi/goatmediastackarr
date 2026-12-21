@@ -58,9 +58,12 @@ function relay(req, sock, head) {
   const m = /^\[?([a-z0-9.:-]+?)\]?:(\d+)$/i.exec(String(req.url || ''));
   const no = code => { try { sock.end(`HTTP/1.1 ${code}\r\n\r\n`); } catch {} };
   if (!m || m[2] !== '443' || /^localhost$|\.local$|\.internal$/i.test(m[1]) || (net.isIP(m[1]) && privateIp(m[1]))) return no('403 Forbidden');
-  const lookup = (host, opts, cb) => require('dns').lookup(host, { ...opts, all: false }, (e, addr, fam) => {
-    if (!e && privateIp(addr)) return cb(Object.assign(new Error('private address'), { code: 'EPRIVATE' }));
-    cb(e, addr, fam);
+  // Node asks for one address or, trying IPv6 and IPv4 side by side, for all of them: answered the way it asked.
+  const lookup = (host, opts, cb) => require('dns').lookup(host, { ...opts, all: true }, (e, list) => {
+    if (e) return cb(e);
+    const ok = list.filter(a => !privateIp(a.address));
+    if (!ok.length) return cb(Object.assign(new Error('private address'), { code: 'EPRIVATE' }));
+    return opts && opts.all ? cb(null, ok) : cb(null, ok[0].address, ok[0].family);
   });
   const up = net.connect({ host: m[1], port: 443, lookup, timeout: 30000 }, () => {
     sock.write('HTTP/1.1 200 Connection established\r\n\r\n');
