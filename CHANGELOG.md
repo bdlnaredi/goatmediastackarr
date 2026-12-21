@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.44.9 — 2026-12-21
+
 - **On the way has its own page** (`/on-the-way`, in the menu's Downloads group) instead of sitting on the Downloads page; in the app it is its own screen under More, and no longer repeated on Downloads. Home's summary opens it.
 - **Audiobookshelf stays on version 2** for now. Its version 3 (out this week) is a rewrite with a new page and a database change that can't be undone, so it will come in a later update once it has been tried here.
 - **Kometa has a Set up button** on the Stack page (it has no page of its own to open), which goes to its panel. The wiki's *Apps* page explains setting it up step by step.
