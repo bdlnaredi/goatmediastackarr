@@ -149,7 +149,8 @@ ARG AUDIOBOOKSHELF_VERSION=latest
 ARG REFRESH=
 RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     set -e; tag="${AUDIOBOOKSHELF_VERSION}"; \
-    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/advplyr/audiobookshelf/releases/latest | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).tag_name'); \
+    # Kept on version 2 for now: version 3 is a rewrite (another page, Node 24, a one-way database change).
+    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/advplyr/audiobookshelf/releases?per_page=100" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).map(r=>r.tag_name).find(t=>/^v2\./.test(t))'); \
     echo "Audiobookshelf $tag"; \
     git clone -q --depth 1 --branch "$tag" https://github.com/advplyr/audiobookshelf /opt/audiobookshelf; \
     cd /opt/audiobookshelf/client && npm ci --no-audit --no-fund && npm run generate && rm -rf node_modules .nuxt; \

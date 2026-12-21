@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Audiobookshelf stays on version 2** for now. Its version 3 (out this week) is a rewrite with a new page and a database change that can't be undone, so it will come in a later update once it has been tried here.
 - **Kometa has a Set up button** on the Stack page (it has no page of its own to open), which goes to its panel. The wiki's *Apps* page explains setting it up step by step.
 - **Wizarr works again**: its page opened, but no button or form did anything, because its scripts (htmx and Alpine) and fonts were left out of the image. They are now built as in Wizarr's own image, the build stops if they are missing, and CI checks that they load. The wiki's *Apps* page now walks through setting Wizarr up, step by step.
 ## v1.0.44.8 — 2026-12-20
