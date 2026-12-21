@@ -160,6 +160,15 @@ jobs:
           docker exec goat /opt/kometa/venv/bin/python -c 'import plexapi, ruamel.yaml; print("Kometa packages ok")'
           docker exec goat test -x /opt/goat/bin/emby-install.sh
           docker exec goat test -x /opt/goat/bin/byparr-install.sh
+          # The VPN helper's HTTPS relay, as Kometa uses it with the VPN on: Kometa's own Python reaches TMDB through it
+          # (401 without a key means TMDB answered), and Plex at a home address is not sent through it.
+          docker exec -e HTTPS_PROXY=http://127.0.0.1:8899 -e NO_PROXY=192.168.0.0/16 goat /opt/kometa/venv/bin/python -c '
+          import requests, sys
+          r = requests.get("https://api.themoviedb.org/3/configuration", timeout=30); print("TMDB through the relay:", r.status_code)
+          sys.exit(0 if r.status_code in (200, 401) else 1)'
+          docker exec -e HTTPS_PROXY=http://127.0.0.1:8899 -e NO_PROXY=192.168.0.0/16 goat /opt/kometa/venv/bin/python -c '
+          import requests, sys
+          sys.exit(0 if requests.utils.should_bypass_proxies("http://192.168.1.5:32400", no_proxy=None) else 1)'
           for i in $(seq 1 20); do docker logs goat 2>&1 | grep -q 'Kometa waits to be set up' && exit 0; sleep 5; done
           echo "::error::Kometa did not start"; docker logs goat 2>&1 | grep -i kometa | tail -10 | sed 's/^/::error::/'; exit 1
       - name: Every app keeps its own log, and Logs reads them

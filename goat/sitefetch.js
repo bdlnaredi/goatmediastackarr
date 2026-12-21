@@ -7,7 +7,7 @@
 // answer:       200 with X-Goat-Status, X-Goat-Headers (base64 JSON; set-cookie as a list) and the body.
 //               The body is passed on as it arrives, so the first bytes reach the phone without waiting for the rest.
 'use strict';
-const http = require('http');
+const http = require('http'), net = require('net');
 const { Readable } = require('stream');
 const PORT = +process.env.SITEFETCH_PORT || 8899, MAX = 40e6;
 
@@ -39,13 +39,44 @@ http.createServer((req, res) => {
       res.end(String((e.cause && (e.cause.code || e.cause.message)) || e.message || 'failed'));
     }
   });
-}).listen(PORT, '127.0.0.1', () => console.log(`[sitefetch] ready on 127.0.0.1:${PORT}`));
+}).on('connect', relay).listen(PORT, '127.0.0.1', () => console.log(`[sitefetch] ready on 127.0.0.1:${PORT}`));
+
+// ---------- HTTPS relay (CONNECT) for apps that are not VPN apps but need a site the internet provider blocks ----------
+// Kometa uses it (HTTPS_PROXY) when the VPN is on: some Indian providers (Jio, for one) cut connections to
+// api.themoviedb.org. The relay only opens encrypted connections (port 443) to sites on the internet: never to this
+// container, the home network or other private addresses, also when a name is made to point at one.
+function privateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || a >= 224;
+  }
+  const x = ip.toLowerCase();
+  if (x.startsWith('::ffff:')) return privateIp(x.slice(7));
+  return x === '::' || x === '::1' || /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || x.startsWith('ff');
+}
+function relay(req, sock, head) {
+  const m = /^\[?([a-z0-9.:-]+?)\]?:(\d+)$/i.exec(String(req.url || ''));
+  const no = code => { try { sock.end(`HTTP/1.1 ${code}\r\n\r\n`); } catch {} };
+  if (!m || m[2] !== '443' || /^localhost$|\.local$|\.internal$/i.test(m[1]) || (net.isIP(m[1]) && privateIp(m[1]))) return no('403 Forbidden');
+  const lookup = (host, opts, cb) => require('dns').lookup(host, { ...opts, all: false }, (e, addr, fam) => {
+    if (!e && privateIp(addr)) return cb(Object.assign(new Error('private address'), { code: 'EPRIVATE' }));
+    cb(e, addr, fam);
+  });
+  const up = net.connect({ host: m[1], port: 443, lookup, timeout: 30000 }, () => {
+    sock.write('HTTP/1.1 200 Connection established\r\n\r\n');
+    if (head && head.length) up.write(head);
+    up.setTimeout(0); up.pipe(sock); sock.pipe(up);
+  });
+  up.on('timeout', () => { up.destroy(); no('504 Gateway Timeout'); });
+  up.on('error', e => no(e.code === 'EPRIVATE' ? '403 Forbidden' : '502 Bad Gateway'));
+  sock.on('error', () => up.destroy());
+}
 
 // ---------- DNS for the VPN apps when the container asks Docker's own resolver (127.0.0.11) ----------
 // On a Docker network of its own (docker compose, Docker Desktop) the apps ask 127.0.0.11. Their questions are sent
 // here instead (vpn.sh), and passed on to the VPN's DNS server: this process is a VPN app, so they go through the
 // tunnel. UDP and TCP, one question in, one answer back.
-const dgram = require('dgram'), net = require('net'), fs = require('fs');
+const dgram = require('dgram'), fs = require('fs');
 const DNS_PORT = +process.env.GOAT_DNS_PORT || 5335;
 const vpnDns = () => { try { return fs.readFileSync('/run/goat/vpn-dns', 'utf8').trim() || '1.1.1.1'; } catch { return '1.1.1.1'; } };
 const udp = dgram.createSocket('udp4');

@@ -77,6 +77,8 @@ Makes Plex collections (new releases, trending, IMDb top, by streaming service, 
 
 To take badges off again, untick them, save and run it once.
 
+**"TMDb Error: Failed to Connect … Connection reset by peer"**: your internet provider blocks TMDB (Jio does, and some other Indian providers). With the [[VPN]] on, Kometa goes to TMDB and the other sites through the VPN by itself (Plex and your home network stay direct); its log says *Kometa goes to TMDB and the other sites through the VPN*. Without the VPN, only another provider or a VPN helps: changing DNS does not, because the provider cuts the connection by the site's name.
+
 ### Wizarr
 Invite links for friends and family. Whoever opens one gets an account on your Plex, Jellyfin or Emby and a short walk-through of how to start watching. Wizarr has its own page on port 5690.
 

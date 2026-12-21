@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Kometa works where TMDB is blocked**: with the VPN on, Kometa now reaches TMDB and the other sites through the VPN (a small relay in the VPN helper that only opens encrypted connections to the internet), while Plex and your home network stay direct. Jio and some other Indian providers cut connections to api.themoviedb.org, which showed as *TMDb Error: Failed to Connect … Connection reset by peer*.
 ## v1.0.44.9 — 2026-12-21
 
 - **On the way has its own page** (`/on-the-way`, in the menu's Downloads group) instead of sitting on the Downloads page; in the app it is its own screen under More, and no longer repeated on Downloads. Home's summary opens it.

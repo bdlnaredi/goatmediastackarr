@@ -287,6 +287,16 @@ case "$name" in
     mkdir -p /config/kometa && chown "$PUID:$PGID" /config/kometa
     if [[ ! -s /config/kometa/config.yml ]]; then echo "[goat] Kometa waits to be set up: open GoatMediaStackarr, Stack, Kometa."; sleep 300; exit 1; fi
     cd /opt/kometa || exit 1
+    # With the VPN on, Kometa reaches the internet through the VPN helper's HTTPS relay (sitefetch.js), because some
+    # providers block TMDB (Jio cuts api.themoviedb.org). Plex, the apps here and the home network stay direct.
+    # KOMETA_VPN=false turns this off.
+    if [[ "${VPN_ENABLED,,}" == "true" && "${KOMETA_VPN,,}" != "false" ]]; then
+      plexhost=$(sed -n 's#^  url: *["'"'"']\{0,1\}https\{0,1\}://\([^/:"'"'"']*\).*#\1#p' /config/kometa/config.yml | head -1)
+      export HTTPS_PROXY=http://127.0.0.1:8899 HTTP_PROXY=http://127.0.0.1:8899
+      export NO_PROXY="localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,.local,.lan,.home,.internal${plexhost:+,$plexhost}"
+      export https_proxy="$HTTPS_PROXY" http_proxy="$HTTP_PROXY" no_proxy="$NO_PROXY"
+      echo "[goat] Kometa goes to TMDB and the other sites through the VPN (Plex${plexhost:+ at $plexhost} directly)."
+    fi
     if [[ -f /config/kometa/run-now ]]; then
       rm -f /config/kometa/run-now
       echo "[goat] Kometa: running now, as asked."

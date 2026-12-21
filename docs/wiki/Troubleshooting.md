@@ -15,6 +15,7 @@ Start with **Logs** (Server menu) and pick *Problems*: most answers are there in
 | FlareSolverr or Byparr never answer | They need about 1.5 GB free in App data, and FlareSolverr only runs on x86. Their log on the Stack page says what's missing. |
 | Emby, Audiobookshelf or Wizarr page doesn't open | Map their port (8097, 13378, 5690). |
 | Kometa does nothing | Set it up on the Stack page; it needs Plex and a TMDB API key (the short one). Its log is there too. |
+| Kometa: *TMDb Error: Failed to Connect … Connection reset by peer* | Your internet provider blocks TMDB (Jio, for one). Turn on the [[VPN]] and update: Kometa then reaches TMDB through it. |
 | Wizarr's page opens but no button or form works | Update the container (fixed in the version after 20 December 2026: Wizarr's scripts were missing). |
 | Wizarr invite link fails | Check Wizarr's address and API key under Settings → Apps (Test connection). |
 
