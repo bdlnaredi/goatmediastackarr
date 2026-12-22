@@ -1542,6 +1542,12 @@ function playUpstream(sv, t, rest, query) {
       const ps = new URLSearchParams({ path: '/library/metadata/' + t.key, mediaIndex: '0', partIndex: '0', protocol: 'hls', fastSeek: '1', directPlay: '0', directStream: '1', directStreamAudio: '1',
         videoQuality: '100', videoResolution: `${Q.w}x${Q.h}`, maxVideoBitrate: String(Q.kbps), subtitles: 'burn', subtitleSize: '100', audioBoost: '100', session: t.session, offset: String(t.from || 0),
         'X-Plex-Session-Identifier': t.session, 'X-Plex-Client-Identifier': 'goatmediastackarr-player-' + t.session, 'X-Plex-Product': 'GoatMediaStackarr', 'X-Plex-Platform': 'Chrome' });
+      // The web page's player: only what every browser plays (H.264 video, AAC sound, 8-bit). Video that already is
+      // H.264 is passed through as it is; HEVC, AC3, DTS and the like are made into those.
+      if (t.web) ps.set('X-Plex-Client-Profile-Extra', [
+        'add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)',
+        'add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)',
+        'add-limitation(scope=videoAudioCodec&scopeName=aac&type=upperBound&name=audio.channels&value=2)'].join('+'));
       return `${base}/video/:/transcode/universal/start.m3u8?${ps}&X-Plex-Token=${encodeURIComponent(sv.apiKey || '')}`;
     }
     qs.set('X-Plex-Token', sv.apiKey || ''); qs.set('X-Plex-Client-Identifier', 'goatmediastackarr-player-' + t.session);
@@ -4906,6 +4912,18 @@ const goatServer = http.createServer(async (req, res) => {
     }
     // The app's player: everything under a play link (see playUpstream).
     const plm = p.match(/^\/api\/play\/([a-f0-9]{48})\/([\w./:-]{1,300})$/);
+    // The player closed or started again elsewhere: Plex or Jellyfin stops making that copy (it would go on for a while).
+    if (plm && plm[2] === 'stop' && m === 'POST') {
+      const t = playTickets.get(plm[1]); playTickets.delete(plm[1]);
+      const sv = t && db.services.find(x => x.id === t.sid);
+      if (sv) {
+        const base = sv.url.replace(/\/+$/, '');
+        const u = sv.type === 'plex' ? `${base}/video/:/transcode/universal/stop?session=${encodeURIComponent(t.session)}&X-Plex-Client-Identifier=goatmediastackarr-player-${t.session}&X-Plex-Token=${encodeURIComponent(sv.apiKey || '')}`
+          : `${base}/Videos/ActiveEncodings?DeviceId=goatmediastackarr-player&PlaySessionId=${encodeURIComponent(t.session)}&api_key=${encodeURIComponent(sv.apiKey || '')}`;
+        fetch(u, { method: sv.type === 'plex' ? 'GET' : 'DELETE', signal: AbortSignal.timeout(8000) }).catch(() => {});
+      }
+      return send(res, 200, {});
+    }
     if (plm && (m === 'GET' || m === 'HEAD')) {
       const t = playTickets.get(plm[1]);
       if (!t || t.exp < Date.now() || plm[2].includes('..')) return send(res, 404, { error: 'This play link has run out. Start it again in the app.' });
@@ -5848,7 +5866,7 @@ const goatServer = http.createServer(async (req, res) => {
       if (!from && b.at > 0 && b.at < 0.95 && duration) from = Math.floor(duration * b.at);
       if (duration && from > duration - 5) from = 0;
       if (q === 'orig') { offTickets.set(t, { uid: me.id, sid: sv.id, key, q, name, exp }); return send(res, 200, { url: '/api/offline/file/' + t, hls: false, duration, from, markers }); }
-      playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex'), ...(audio != null ? { audio } : {}) });
+      playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex'), web: b.client === 'web', ...(audio != null ? { audio } : {}) });
       // A smaller stream starts at [from]: the player's time 0 is [from] seconds in.
       return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from, markers });
     }
