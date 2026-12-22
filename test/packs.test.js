@@ -1,0 +1,57 @@
+// App packs (goat/packs.js): downloaded from the registry only for apps switched on, checked, unpacked, linked into
+// /opt, kept until the app has a new version, and the old version used when a new one cannot be downloaded.
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
+const { execFileSync } = require('child_process');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'packs-'));
+const mk = (name, files) => { // a gzip tar like a registry layer: top folders become /opt/<folder>
+  const src = fs.mkdtempSync(path.join(root, 'src-'));
+  for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(src, f)), { recursive: true }); fs.writeFileSync(path.join(src, f), t); }
+  const out = path.join(root, name + '.tgz'); execFileSync('tar', ['-czf', out, '-C', src, '.']);
+  const b = fs.readFileSync(out); return { digest: 'sha256:' + crypto.createHash('sha256').update(b).digest('hex'), size: b.length, body: b };
+};
+let served = 0, down = false; const blobs = {};
+const reg = http.createServer((q, r) => {
+  if (q.url.startsWith('/token')) return r.end(JSON.stringify({ token: 'T' }));
+  if (q.headers.authorization !== 'Bearer T') { r.statusCode = 401; r.setHeader('WWW-Authenticate', `Bearer realm="http://127.0.0.1:${reg.address().port}/token",service="test",scope="repository:me/goat:pull"`); return r.end(); }
+  const m = q.url.match(/^\/v2\/me\/goat\/blobs\/(sha256:[0-9a-f]+)$/);
+  if (down || !m || !blobs[m[1]]) { r.statusCode = 404; return r.end(); }
+  served++; r.end(blobs[m[1]]);
+});
+const env = (extra = {}) => ({ ...process.env, GOAT_PACKS_FILE: path.join(root, 'packs.json'), GOAT_PACKS_DIR: path.join(root, 'config', '.packs'), GOAT_OPT_DIR: path.join(root, 'opt'), ...extra });
+const run = (args, e) => execFileSync(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), ...args], { env: env(e) }).toString();
+const write = apps => fs.writeFileSync(path.join(root, 'packs.json'), JSON.stringify({ registry: `http://127.0.0.1:${reg.address().port}`, repo: 'me/goat', apps }));
+
+test.before(() => new Promise(ok => reg.listen(0, '127.0.0.1', ok)));
+test.after(() => reg.close());
+
+test('only the apps switched on are downloaded, checked and linked into /opt; a second start downloads nothing', async () => {
+  fs.mkdirSync(path.join(root, 'opt'), { recursive: true });
+  const t1 = mk('tautulli1', { 'tautulli/Tautulli.py': 'v1' }), ru = mk('ru', { 'rutorrent/index.php': 'r' }), rt = mk('rt', { 'rtorrent/bin/rtorrent': 'x' });
+  for (const l of [t1, ru, rt]) blobs[l.digest] = l.body;
+  write({ tautulli: { version: '2.1', layers: [{ digest: t1.digest, size: t1.size }] }, rutorrent: { version: '5', layers: [ru, rt].map(l => ({ digest: l.digest, size: l.size })) }, seerr: { version: '3', layers: [{ digest: 'sha256:' + '0'.repeat(64), size: 1 }] } });
+  await new Promise((ok, no) => { const c = require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'sonarr,tautulli,rutorrent-web' }) }, (e, o) => e ? no(e) : ok(o)); });
+  assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v1');
+  assert.ok(fs.lstatSync(path.join(root, 'opt', 'rtorrent')).isSymbolicLink() && fs.existsSync(path.join(root, 'opt', 'rutorrent', 'index.php')));
+  assert.ok(!fs.existsSync(path.join(root, 'opt', 'seerr')), 'Seerr is off: not downloaded');
+  const n = served;
+  await new Promise((ok, no) => require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'tautulli,rutorrent' }) }, e => e ? no(e) : ok()));
+  assert.equal(served, n, 'nothing downloaded again');
+});
+
+test('a layer that does not match is refused; without the new version the old one stays in use', async () => {
+  const t2 = mk('tautulli2', { 'tautulli/Tautulli.py': 'v2' });
+  blobs[t2.digest] = Buffer.from('not what was built');
+  const keep = JSON.parse(fs.readFileSync(path.join(root, 'packs.json'), 'utf8')).apps.rutorrent;
+  write({ tautulli: { version: '2.2', layers: [{ digest: t2.digest, size: t2.size }] }, rutorrent: keep });
+  const out = await new Promise(ok => require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'tautulli' }) }, (e, o) => ok(o)));
+  assert.match(out, /did not match/); assert.match(out, /using the one already here/);
+  assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v1');
+  blobs[t2.digest] = t2.body;
+  await new Promise(ok => require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'tautulli' }) }, () => ok()));
+  assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v2');
+  assert.equal(fs.readdirSync(path.join(root, 'config', '.packs', 'tautulli')).length, 1, 'the old version is removed');
+  assert.ok(!fs.existsSync(path.join(root, 'config', '.packs', 'rutorrent')), 'ruTorrent switched off: its download removed');
+  assert.ok(!fs.existsSync(path.join(root, 'opt', 'rtorrent')) && !fs.existsSync(path.join(root, 'opt', 'rutorrent')), 'and its links');
+});

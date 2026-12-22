@@ -26,6 +26,17 @@ if [[ "${GOAT_APP_LOGS:-true}" != false ]] && command -v s6-log >/dev/null 2>&1 
   exec > >(s6-log 1 n2 s1000000 T "/config/logs/$name" || exec cat) 2>&1
 fi
 
+# App packs (the published image): an app that is a pack starts once its download is here (packs.js). Normally the
+# container's start already fetched it; if that failed (no internet), it is tried again each time the app starts.
+case "$name" in
+  rutorrent|rutorrent-web) pack=rutorrent; pdir=rtorrent ;; deluge|deluge-web) pack=deluge; pdir=deluge ;;
+  tautulli|nzbget|bazarr|sabnzbd|kometa|cross-seed|wizarr|seerr) pack="$name"; pdir="$name" ;; *) pack="" ;;
+esac
+if [[ -n "$pack" && ! -e "/opt/$pdir" ]] && jq -e --arg a "$pack" '.apps[$a]' /opt/goat/packs.json >/dev/null 2>&1; then
+  /usr/local/bin/node "$(dirname "$0")/packs.js" ensure "$pack" || true
+  if [[ ! -e "/opt/$pdir" ]]; then echo "[goat] $name is not downloaded yet; trying again in a minute."; sleep 60; exit 1; fi
+fi
+
 # Start order (start-order.js): while the container is starting, the helpers start first (FlareSolverr and Byparr,
 # then the download apps, then Prowlarr), the main apps after them (Sonarr, Radarr, Lidarr, then Plex, Jellyfin,
 # Emby), and the apps that use those last. Each waits, at most GOAT_START_WAIT seconds, for the steps before it.

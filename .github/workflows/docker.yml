@@ -51,12 +51,30 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The optional apps as app packs: published first, so the lean image can list them (and their checksums).
+      - id: packs
+        name: Publish the app packs
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          grep -v '^VERSION=' /tmp/apps.txt > /tmp/apps-args.txt || true
+          bash scripts/packs.sh "${{ matrix.arch }}" "$IMAGE" /tmp/apps-args.txt > /tmp/packs.json
+          jq . /tmp/packs.json
+          echo "b64=$(base64 -w0 /tmp/packs.json)" >> "$GITHUB_OUTPUT"
+      - name: Security scan of the app packs (block)
+        # The packs carry the apps' own libraries: each is scanned like the image, before the image may list it.
+        run: |
+          set -e
+          while read -r app ref; do echo "== $app"; SCAN_PLATFORM="linux/${{ matrix.arch }}" bash scripts/scan-image.sh "$ref" block; done < /tmp/pack-digests.txt
       - id: build
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
-          build-args: ${{ steps.apps.outputs.args }}
+          # lean: the optional apps are the packs above, downloaded only by containers that switch them on.
+          build-args: |
+            ${{ steps.apps.outputs.args }}
+            FLAVOR=lean
+            PACKS_B64=${{ steps.packs.outputs.b64 }}
           secrets: |
             GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
@@ -66,6 +84,25 @@ jobs:
             type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch }}
             type=gha,scope=${{ matrix.arch }}
           cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch }},mode=max,image-manifest=true,oci-mediatypes=true
+      # Before it is published under a name: a container of this image downloads the packs of the apps switched on
+      # (and only those), and the app starts from its pack.
+      - name: Check the image downloads its app packs
+        env: { DIGEST: "${{ steps.build.outputs.digest }}" }
+        run: |
+          set -e
+          mkdir -p /tmp/lean/config /tmp/lean/media /tmp/lean/downloads
+          docker run -d --name lean -e GOAT_APP_TAUTULLI=true -e GOAT_APP_NZBGET=true -e GOAT_APP_SEERR=false \
+            -v /tmp/lean/config:/config -v /tmp/lean/media:/media -v /tmp/lean/downloads:/downloads "$IMAGE@$DIGEST"
+          ok=
+          for i in $(seq 1 60); do
+            if docker exec lean curl -fsS -o /dev/null http://127.0.0.1:8181/ 2>/dev/null && docker exec lean test -x /opt/nzbget/nzbget; then ok=1; break; fi
+            sleep 10
+          done
+          docker logs lean 2>&1 | grep -E '\[goat\] (tautulli|nzbget|seerr|.* is off)' | head -20 || true
+          docker exec lean ls -la /opt | grep -- '->' || true
+          [[ -n "$ok" ]] || { echo "::error::The lean image did not start Tautulli and NZBGet from their packs"; docker logs lean 2>&1 | tail -80; exit 1; }
+          if docker exec lean test -e /opt/seerr; then echo "::error::Seerr is off but was downloaded"; exit 1; fi
+          docker rm -f lean
       - run: mkdir -p /tmp/digests && touch "/tmp/digests/${DIGEST#sha256:}"
         env: { DIGEST: "${{ steps.build.outputs.digest }}" }
       - uses: actions/upload-artifact@v4

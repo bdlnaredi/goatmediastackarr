@@ -86,7 +86,7 @@ Each one has its own **App:** switch in the Unraid template (Yes/No); see [Switc
 
 - **Already connected.** Library folders and download clients in Sonarr, Radarr and Lidarr. Prowlarr sends its indexers to all three. Bazarr works with Sonarr and Radarr. Jellyfin gets Movies, TV Shows and Music libraries. Seerr signs in through Jellyfin or Plex and sends requests to Sonarr and Radarr.
 - **Kept connected.** Every start checks the connections again, so a restored backup with an old API key just works.
-- **Small updates.** Each app is its own layer of the image, so an update downloads only GoatMediaStackarr itself (a few MB) and the apps that changed.
+- **Small updates.** Each app is its own layer of the image, so an update downloads only GoatMediaStackarr itself (a few MB) and the apps that changed. The optional apps are *app packs*, downloaded only when you switch them on (and again only when they have a new version), so apps you don't use are never downloaded or updated.
 - **Intel/AMD and ARM.** One image name for both, rebuilt every week with the newest release of every app, and published only when every check passes.
 
 ---

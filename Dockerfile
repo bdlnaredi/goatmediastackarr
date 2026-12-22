@@ -7,6 +7,10 @@
 # REFRESH (the month) brings Ubuntu's and the Python and Node packages' security fixes once a month.
 
 ARG NODE_VERSION=22
+# full: every app is inside the image (what CI tests, and a build anyone can make). lean: the image the publishing
+# workflow puts out, where the optional apps are "app packs" (see below and goat/packs.js), downloaded by a container
+# only for the apps switched on, and again only when that app has a new version.
+ARG FLAVOR=full
 
 # ---------- Seerr is built from source on glibc so it runs on the Ubuntu base below ----------
 FROM node:${NODE_VERSION}-bookworm AS seerr
@@ -282,7 +286,44 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     echo "${tag#v}" > /out/opt/goat/versions/rutorrent
 
 # ---------- Final image ----------
-FROM ubuntu:24.04
+# ---------- App packs: each optional app on its own, for the lean image (scripts/packs.sh publishes them) ----------
+# The top folders of a pack become /opt/<folder> (goat/packs.js links them from /config/.packs).
+FROM scratch AS pack-tautulli
+COPY --from=tautulli /out/opt/tautulli /tautulli
+FROM scratch AS pack-nzbget
+COPY --from=nzbget /out/opt/nzbget /nzbget
+FROM scratch AS pack-rutorrent
+COPY --from=rutorrent /out/opt/rutorrent /rutorrent
+COPY --from=rtorrent /opt/rtorrent /rtorrent
+FROM scratch AS pack-deluge
+COPY --from=deluge /opt/deluge /deluge
+FROM scratch AS pack-bazarr
+COPY --from=bazarr /opt/bazarr /bazarr
+FROM scratch AS pack-sabnzbd
+COPY --from=sabnzbd /opt/sabnzbd /sabnzbd
+FROM scratch AS pack-kometa
+COPY --from=kometa /opt/kometa /kometa
+FROM scratch AS pack-cross-seed
+COPY --from=crossseed /opt/cross-seed /cross-seed
+FROM scratch AS pack-wizarr
+COPY --from=wizarr /opt/wizarr /wizarr
+FROM scratch AS pack-seerr
+COPY --from=seerr /app /seerr
+# Their version numbers, read by scripts/packs.sh.
+FROM scratch AS pack-versions
+COPY --from=tautulli /out/opt/goat/versions/tautulli /tautulli
+COPY --from=nzbget /out/opt/goat/versions/nzbget /nzbget
+COPY --from=rutorrent /out/opt/goat/versions/rutorrent /rutorrent
+COPY --from=rtorrent /opt/rtorrent/.goat-version /rtorrent
+COPY --from=deluge /opt/deluge/.goat-version /deluge
+COPY --from=bazarr /opt/bazarr/.goat-version /bazarr
+COPY --from=sabnzbd /opt/sabnzbd/.goat-version /sabnzbd
+COPY --from=kometa /opt/kometa/.goat-version /kometa
+COPY --from=crossseed /opt/cross-seed/.goat-version /cross-seed
+COPY --from=wizarr /opt/wizarr/.goat-version /wizarr
+COPY --from=seerr /app/committag.json /seerr.json
+
+FROM ubuntu:24.04 AS base
 
 # amd64 (Intel/AMD) or arm64 (Raspberry Pi 4/5, Apple-silicon hosts, ARM servers); set by docker buildx.
 ARG TARGETARCH
@@ -355,26 +396,33 @@ RUN echo "Jellyfin ${JELLYFIN_VERSION}" && (for i in 1 2 3 4 5; do apt-get updat
 
 # The downloaded programs (one layer each: an update downloads only the ones that changed).
 COPY --from=s6 /out/ /
-COPY --from=tautulli /out/ /
 COPY --from=filebrowser /out/ /
 COPY --from=rclone /out/ /
 COPY --from=unpackerr /out/ /
 COPY --from=autobrr /out/ /
-COPY --from=nzbget /out/ /
-COPY --from=rutorrent /out/ /
 COPY --from=qbittorrent /out/ /
 COPY --from=arrs /out/ /
+
+# Node.js for the UI, the wiring script and Seerr.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+
+# ---------- The optional apps: inside the image (full), or as app packs (lean) ----------
+FROM base AS apps-full
+COPY --from=tautulli /out/ /
+COPY --from=nzbget /out/ /
+COPY --from=rutorrent /out/ /
 COPY --from=rtorrent /opt/rtorrent /opt/rtorrent
 COPY --from=deluge /opt/deluge /opt/deluge
 COPY --from=bazarr /opt/bazarr /opt/bazarr
 COPY --from=sabnzbd /opt/sabnzbd /opt/sabnzbd
 COPY --from=kometa /opt/kometa /opt/kometa
-
-# Node.js for the UI, the wiring script and Seerr.
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=crossseed /opt/cross-seed /opt/cross-seed
 COPY --from=wizarr /opt/wizarr /opt/wizarr
 COPY --from=seerr /app /opt/seerr
+
+FROM base AS apps-lean
+
+FROM apps-${FLAVOR}
 
 # GoatMediaStackarr itself: the UI (built from MediaHub), the setup scripts and the service definitions.
 COPY ui /opt/goat/ui
@@ -389,21 +437,27 @@ RUN curl -fsSL --retry 4 --retry-all-errors https://serverlist.piaservers.net/vp
     jq -e '.regions | length > 20' /opt/goat/bin/pia-regions.json >/dev/null || { echo 'PIA region list not fetched; the VPN page will ask PIA instead'; rm -f /opt/goat/bin/pia-regions.json; }
 # The version of GoatMediaStackarr: only the layers from here on change with it.
 ARG VERSION=dev
+# The app packs of a lean image (scripts/packs.sh makes this list, given here in base64); none in a full one.
+ARG PACKS_B64=
 ENV GOAT_VERSION=${VERSION}
 LABEL org.opencontainers.image.version="${VERSION}"
 RUN chmod +x /opt/goat/bin/*.sh /opt/goat/bin/*.js && \
-    test -x /opt/rtorrent/bin/rtorrent && /opt/rtorrent/bin/rtorrent -h | head -n 1 && \
-    test -x /opt/deluge/bin/deluged && /opt/deluge/bin/python -c 'import libtorrent, deluge; print("Deluge with libtorrent", libtorrent.__version__)' && \
+    if [ -d /opt/rtorrent ]; then test -x /opt/rtorrent/bin/rtorrent && /opt/rtorrent/bin/rtorrent -h | head -n 1 && \
+      test -x /opt/deluge/bin/deluged && /opt/deluge/bin/python -c 'import libtorrent, deluge; print("Deluge with libtorrent", libtorrent.__version__)' || exit 1; fi && \
     mkdir -p /opt/goat/versions && cp /opt/cross-seed/.goat-version /opt/goat/versions/cross-seed 2>/dev/null; \
     find /etc/s6-overlay/s6-rc.d \( -name run -o -name finish \) -exec chmod +x {} + && \
     echo "${VERSION}" > /opt/goat/VERSION && \
     # Which version of each app this image carries. GoatMediaStackarr compares it with the last one it ran, to say
     # what an update changed.
-    v=/opt/goat/versions && cp /opt/bazarr/.goat-version $v/bazarr && cp /opt/sabnzbd/.goat-version $v/sabnzbd && \
-    cp /opt/rtorrent/.goat-version $v/rtorrent && cp /opt/deluge/.goat-version $v/deluge && \
-    cp /opt/kometa/.goat-version $v/kometa && cp /opt/wizarr/.goat-version $v/wizarr && \
+    v=/opt/goat/versions && \
+    for a in bazarr sabnzbd rtorrent deluge kometa wizarr; do if [ -f /opt/$a/.goat-version ]; then cp /opt/$a/.goat-version $v/$a; fi; done && \
+    if [ -f /opt/seerr/committag.json ]; then jq -r .commitTag /opt/seerr/committag.json > $v/seerr; fi && \
+    # App packs (lean): their versions, from the list the publishing workflow made.
+    PACKS=$(printf '%s' "$PACKS_B64" | base64 -d 2>/dev/null || true) && [ -n "$PACKS" ] || PACKS='{}'; \
+    echo "$PACKS" | jq -e 'type == "object"' >/dev/null && echo "$PACKS" | jq -c . > /opt/goat/packs.json && \
+    jq -r '.apps // {} | to_entries[] | "\(.key)\t\(.value.version)"' /opt/goat/packs.json | while IFS="$(printf '\t')" read -r a ver; do printf '%s' "$ver" > "$v/$a"; done && \
+    if jq -e '.rtorrent' /opt/goat/packs.json >/dev/null; then jq -r .rtorrent /opt/goat/packs.json > $v/rtorrent; fi && \
     dpkg-query -W -f='${Version}' transmission-daemon | sed 's/[-+~].*//' > $v/transmission && \
-    jq -r .commitTag /opt/seerr/committag.json > $v/seerr && \
     dpkg-query -W -f='${Version}' jellyfin-server | sed 's/[+-].*//' > $v/jellyfin && \
     (cd $v && for f in *; do printf '%s\t%s\n' "$f" "$(tr -d '\r\n' < "$f")"; done) | \
       jq -R -s --arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg goat "${VERSION}" \
