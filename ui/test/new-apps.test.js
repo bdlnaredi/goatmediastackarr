@@ -116,3 +116,11 @@ test('where a title can be watched: asks for a title, and lists nothing without 
     assert.equal(r.status, 200); assert.deepStrictEqual(r.data, []);
   } finally { await s.stop(); }
 });
+
+test('Kometa: ratings badges get their ratings filled in, streaming badges your country, shows the badges on episodes too', () => {
+  const K = require('../lib/kometa');
+  const t = K.build({ plexUrl: 'http://p', plexToken: 't', tmdbKey: '0123456789abcdef0123456789abcdef', region: 'IN', libs: [{ name: 'TV', type: 'show' }, { name: 'Films', type: 'movie' }], overlays: ['resolution', 'ratings', 'streaming'] });
+  assert.match(t, /mass_critic_rating_update: imdb/); assert.match(t, /rating1: critic/); assert.match(t, /region: "IN"/);
+  const tv = t.split('"Films":')[0], films = t.split('"Films":')[1].split('settings:')[0];
+  assert.match(tv, /builder_level: episode/); assert.doesNotMatch(films, /builder_level/);
+});

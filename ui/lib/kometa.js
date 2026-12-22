@@ -45,7 +45,7 @@ function v3Key(k) {
 }
 
 /** The config.yml text. [libs]: [{ name, type: 'movie'|'show' }] (Plex's libraries); [o]: the choices. */
-function build({ plexUrl, plexToken, tmdbKey, libs, collections = [], overlays = [], language = 'en' }) {
+function build({ plexUrl, plexToken, tmdbKey, libs, collections = [], overlays = [], language = 'en', region = 'IN' }) {
   if (!plexUrl || !plexToken) throw new Error('Kometa needs a Plex server');
   if (!tmdbKey) throw new Error('Kometa needs a TMDB API key: add one in Settings, Lists (the short "API Key", not the Read Access Token)');
   tmdbKey = v3Key(tmdbKey);
@@ -56,7 +56,20 @@ function build({ plexUrl, plexToken, tmdbKey, libs, collections = [], overlays =
     if (!c.length && !ov.length) continue;
     out.push(`  ${q(l.name)}:`);
     if (c.length) { out.push('    collection_files:'); for (const k of c) out.push(`      - default: ${k}`); }
-    if (ov.length) { out.push('    overlay_files:'); for (const k of ov) out.push(`      - default: ${k}`); }
+    // Ratings badges show Plex's critic and audience ratings, which Kometa first fills in (IMDb and TMDB): without that
+    // and the two template variables the badge has nothing to show.
+    if (ov.includes('ratings')) out.push('    operations:', '      mass_critic_rating_update: imdb', '      mass_audience_rating_update: tmdb');
+    if (ov.length) {
+      out.push('    overlay_files:');
+      for (const k of ov) {
+        out.push(`      - default: ${k}`);
+        if (k === 'ratings') out.push('        template_variables:', '          rating1: critic', '          rating1_image: imdb', '          rating2: audience', '          rating2_image: tmdb', '          horizontal_position: right');
+        // The streaming services of your country (Settings, Where to watch), not the US ones.
+        if (k === 'streaming') out.push('        template_variables:', `          region: ${q(region)}`);
+      }
+      // Shows: the same quality and sound badges on each episode too (the show's poster gets them from its episodes).
+      for (const k of ['resolution', 'audio_codec']) if (l.type === 'show' && ov.includes(k)) out.push(`      - default: ${k}`, '        template_variables:', '          builder_level: episode');
+    }
   }
   if (out.length === 2) throw new Error('Pick at least one collection or overlay');
   out.push('settings:', '  cache: true', '  cache_expiration: 60', '  asset_directory: /config/kometa/assets', '  sync_mode: append',

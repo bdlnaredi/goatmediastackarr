@@ -5364,7 +5364,7 @@ const goatServer = http.createServer(async (req, res) => {
         const pick = (l, t) => [...new Set((Array.isArray(l) ? l : []).map(String))].filter(k => t[k]);
         const cfg = { plex: sv.id, collections: pick(b.collections, K.COLLECTIONS), overlays: pick(b.overlays, K.OVERLAYS), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.time || '') ? b.time : '04:00' };
         let libs; try { libs = ((((await plexGet(sv, '/library/sections')).MediaContainer) || {}).Directory || []).map(d => ({ name: d.title, type: d.type })); } catch (e) { return send(res, 502, { error: 'Could not ask Plex for its libraries: ' + e.message }); }
-        let text; try { text = K.build({ plexUrl: sv.url.replace(/\/+$/, ''), plexToken: sv.apiKey, tmdbKey: listKeys().tmdb, libs, collections: cfg.collections, overlays: cfg.overlays }); } catch (e) { return send(res, 400, { error: e.message }); }
+        let text; try { text = K.build({ plexUrl: sv.url.replace(/\/+$/, ''), plexToken: sv.apiKey, tmdbKey: listKeys().tmdb, libs, collections: cfg.collections, overlays: cfg.overlays, region: strCfg().region }); } catch (e) { return send(res, 400, { error: e.message }); }
         const dir = path.join(GOAT_CONFIG, 'kometa');
         try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(require('path').join(dir, 'config.yml'), text, { mode: 0o600 }); fs.writeFileSync(require('path').join(dir, 'time'), cfg.time + '\n'); if (b.run) fs.writeFileSync(require('path').join(dir, 'run-now'), ''); }
         catch (e) { return send(res, 500, { error: 'Could not write Kometa\'s settings: ' + e.message }); }
