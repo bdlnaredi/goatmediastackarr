@@ -21,22 +21,35 @@ repo="${image#*/}" registry="${image%%/*}" local=
 if [[ "$registry" == localhost:* || "$registry" == 127.0.0.1:* ]]; then local=1; fi
 rm -f /tmp/pack-digests.txt
 json=$(jq -n --arg r "${local:+http://}$registry" --arg p "$repo" '{registry: $r, repo: $p, apps: {}}')
+# A pack is named after its app's version and how it is made (scripts/pack-recipe.js). When that pack is already in
+# the registry (an earlier release, same version, same recipe), it is used as it is: rebuilding it would give a file
+# that differs only in its timestamps, and every container would download the app again for nothing.
+manifest_of() { # <ref> → the manifest, or nothing when there is none
+  if [[ -n "$local" ]]; then curl -fsS -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' "http://$registry/v2/$repo/manifests/${1#*$repo[:@]}" 2>/dev/null || true
+  else docker buildx imagetools inspect --raw "$1" 2>/dev/null || true; fi
+}
 for app in "${PACKS[@]}"; do
-  docker buildx build "${args[@]}" --target "pack-$app" --metadata-file "/tmp/pack-$app.json" \
-    --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,compression=gzip,force-compression=true${local:+,registry.insecure=true}" . >&2
-  digest=$(jq -r '."containerimage.digest"' "/tmp/pack-$app.json")
-  echo "$app $image@$digest" >> /tmp/pack-digests.txt
-  if [[ -n "$local" ]]; then
-    manifest=$(curl -fsS -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' "http://$registry/v2/$repo/manifests/$digest")
+  v=$(ver "$app"); [[ "$app" == rutorrent ]] && v="$v+$(ver rtorrent)"
+  tag="pack-$app-$arch-$(printf '%s' "$v" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)-$(node scripts/pack-recipe.js "pack-$app")"
+  manifest=$(manifest_of "$image:$tag")
+  if jq -e '.layers | length > 0' <<<"$manifest" >/dev/null 2>&1; then
+    echo "pack $app $v: unchanged, the one already published ($tag)" >&2
   else
-    manifest=$(docker buildx imagetools inspect --raw "$image@$digest")
-    # A tag keeps it from looking unused in the registry.
-    docker buildx imagetools create -t "$image:pack-$app-$arch-${digest:7:12}" "$image@$digest" >&2
+    docker buildx build "${args[@]}" --target "pack-$app" --metadata-file "/tmp/pack-$app.json" \
+      --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true,oci-mediatypes=true,compression=gzip,force-compression=true${local:+,registry.insecure=true}" . >&2
+    digest=$(jq -r '."containerimage.digest"' "/tmp/pack-$app.json")
+    manifest=$(manifest_of "$image@$digest")
+    if [[ -n "$local" ]]; then
+      curl -fsS -X PUT -H 'Content-Type: application/vnd.oci.image.manifest.v1+json' --data-binary "$manifest" "http://$registry/v2/$repo/manifests/$tag" >/dev/null
+    else
+      # Its name keeps it in the registry (and lets the next release find it).
+      docker buildx imagetools create -t "$image:$tag" "$image@$digest" >&2
+    fi
   fi
+  echo "$app $image:$tag" >> /tmp/pack-digests.txt
   layers=$(jq -c '[.layers[] | {digest, size}]' <<<"$manifest")
   jq -e 'length > 0 and all(.[]; .digest | startswith("sha256:"))' <<<"$layers" >/dev/null
-  v=$(ver "$app")
-  json=$(jq -c --arg a "$app" --arg v "$v" --argjson l "$layers" '.apps[$a] = {version: $v, layers: $l}' <<<"$json")
+  json=$(jq -c --arg a "$app" --arg v "$(ver "$app")" --arg r "${tag##*-}" --argjson l "$layers" '.apps[$a] = {version: $v, recipe: $r, layers: $l}' <<<"$json")
   echo "pack $app $v: $(jq -r 'map(.size) | add / 1048576 | floor' <<<"$layers") MB" >&2
 done
 # rTorrent comes with ruTorrent: its version is listed too, for the update notes.

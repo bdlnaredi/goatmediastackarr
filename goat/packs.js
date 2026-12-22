@@ -88,6 +88,12 @@ async function ensure(app, list) {
   const p = (list.apps || {})[app]; if (!p) return { app, skipped: 'not a pack' };
   const id = idOf(p), home = path.join(HOME, app), dir = path.join(home, id);
   fs.mkdirSync(home, { recursive: true });
+  // The same version, made the same way, already here (under another name): used as it is.
+  if (!complete(dir) && p.recipe) {
+    const same = fs.readdirSync(home).find(n => { if (n.startsWith('.') || !complete(path.join(home, n))) return false;
+      try { const d = JSON.parse(fs.readFileSync(path.join(home, n, '.done'), 'utf8')); return d.version === (p.version || '') && d.recipe === p.recipe; } catch { return false; } });
+    if (same) { try { fs.renameSync(path.join(home, same), dir); } catch {} }
+  }
   if (!complete(dir)) {
     const tmp = path.join(home, '.new-' + id);
     try {
@@ -103,7 +109,7 @@ async function ensure(app, list) {
           if (t.status !== 0) throw new Error('it could not be unpacked');
         } finally { fs.rmSync(f, { force: true }); }
       }
-      fs.writeFileSync(path.join(tmp, '.done'), JSON.stringify({ app, version: p.version || '', at: new Date().toISOString() }));
+      fs.writeFileSync(path.join(tmp, '.done'), JSON.stringify({ app, version: p.version || '', recipe: p.recipe || '', at: new Date().toISOString() }));
       fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(tmp, dir);
     } catch (e) {
       fs.rmSync(tmp, { recursive: true, force: true });

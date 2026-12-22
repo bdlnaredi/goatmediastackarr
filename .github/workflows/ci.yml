@@ -449,6 +449,10 @@ jobs:
           # The layers are read from the real image's cache; the packs go to localhost.
           PACKS_CACHE="ghcr.io/${GITHUB_REPOSITORY,,}" bash scripts/packs.sh amd64 localhost:5000/goat apps.txt > packs.json
           jq . packs.json
+          # A second release with nothing changed reuses every pack: the same list, the same checksums.
+          PACKS_CACHE="ghcr.io/${GITHUB_REPOSITORY,,}" bash scripts/packs.sh amd64 localhost:5000/goat apps.txt > packs2.json 2> packs2.log
+          grep -c 'unchanged, the one already published' packs2.log
+          diff <(jq -S . packs.json) <(jq -S . packs2.json) || { echo "::error::An unchanged pack got a new checksum: containers would download it again"; exit 1; }
       - name: Build the lean image
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: |

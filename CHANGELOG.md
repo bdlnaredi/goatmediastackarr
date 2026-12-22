@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Fixed: app downloads came again with every update.** Each release rebuilt every app pack, and a rebuilt pack differs from the last one in its timestamps even when the app has not changed, so containers downloaded Seerr, Kometa, Tautulli, Wizarr and cross-seed again after each update. A pack is now named after its app's version and how it is made, and a release reuses the one already published when neither changed; a container that already has that version (made the same way) keeps it. This update still downloads them once more; after that, only apps with a new version are downloaded.
 ## v1.0.45.5 — 2026-12-22
 
 - **Kometa's poster badges**: ratings badges now work (Kometa fills in IMDb and TMDB ratings first, which they need; before they showed nothing), streaming-service badges use your country from *Where to watch* (India by default) instead of the US, and in TV libraries the quality and sound badges go on each episode as well as the show. Save Kometa's settings again (Stack → Kometa → Save and run now) for these to take effect.

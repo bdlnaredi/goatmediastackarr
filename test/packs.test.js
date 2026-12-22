@@ -55,3 +55,20 @@ test('a layer that does not match is refused; without the new version the old on
   assert.ok(!fs.existsSync(path.join(root, 'config', '.packs', 'rutorrent')), 'ruTorrent switched off: its download removed');
   assert.ok(!fs.existsSync(path.join(root, 'opt', 'rtorrent')) && !fs.existsSync(path.join(root, 'opt', 'rutorrent')), 'and its links');
 });
+
+test('a release with the same version, made the same way, downloads nothing (even under a new checksum)', async () => {
+  const t3 = mk('tautulli3', { 'tautulli/Tautulli.py': 'v3' }); blobs[t3.digest] = t3.body;
+  const keep = JSON.parse(fs.readFileSync(path.join(root, 'packs.json'), 'utf8')).apps.rutorrent;
+  write({ tautulli: { version: '2.3', recipe: 'abc123', layers: [{ digest: t3.digest, size: t3.size }] }, rutorrent: keep });
+  const go = () => new Promise(ok => require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'tautulli' }) }, (e, o) => ok(o)));
+  await go(); const n = served;
+  const t4 = mk('tautulli4', { 'tautulli/Tautulli.py': 'v3', 'tautulli/x': 'same app, other timestamps' }); blobs[t4.digest] = t4.body;
+  write({ tautulli: { version: '2.3', recipe: 'abc123', layers: [{ digest: t4.digest, size: t4.size }] }, rutorrent: keep });
+  const out = await go();
+  assert.equal(served, n, 'not downloaded again'); assert.doesNotMatch(out, /downloading/);
+  assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v3');
+  const t5 = mk('tautulli5', { 'tautulli/Tautulli.py': 'v3-fixed' }); blobs[t5.digest] = t5.body;
+  write({ tautulli: { version: '2.3', recipe: 'def456', layers: [{ digest: t5.digest, size: t5.size }] }, rutorrent: keep });
+  await go(); assert.ok(served > n, 'made another way: downloaded');
+  assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v3-fixed');
+});
