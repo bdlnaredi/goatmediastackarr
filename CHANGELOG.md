@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.45.3 — 2026-12-22
+
 - **Apps you switch off are no longer downloaded or updated.** The optional apps (Seerr, Bazarr, SABnzbd, Tautulli, ruTorrent with rTorrent, Deluge, NZBGet, Kometa, Wizarr and cross-seed) are now *app packs* next to the image: the image itself is smaller, and the container downloads only the packs of the apps you switched on, into `/config/.packs`, checking each against the checksum the image was built with. A pack is downloaded again only when its app has a new version; switching an app off removes its pack. Without internet the version already there keeps working. Each pack is scanned for security holes before a release, like the image.
 - **Sonarr and Radarr links on a library title's page work again** for the built-in Sonarr and Radarr (the page did not know which built-in app to link to, so the buttons were left out).
 - **Plex (or Jellyfin, Emby) and Play on a title's page**: a movie or show in your library now has a button that opens it in Plex, Jellyfin or Emby, and **Play**, which plays it right in the web page (a show starts at your next episode not watched yet). Pick 1080p, 720p, 480p or Original while it plays. Only what your profile may watch is shown; screen time and bedtime still apply.
