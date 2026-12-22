@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.45.7 — 2026-12-22
+
 - **Remove after the tracker's seeding goal, rebuilt** (Settings → Download rules).
   - **Manual or Automatic**, one switch. *Manual*: nothing goes by itself; the torrents that met their goal but are still seeding are listed, each with **Remove**, and **Remove all**. *Automatic*: they are removed by themselves, checked every 10 minutes.
   - **Every torrent says why it is still there**: ready to remove, waiting for Sonarr or Radarr (with their own message), kept for bonus points, few other seeders, kept by the ratio keeper, stopped before its goal, still seeding (what is missing), or no goal for its tracker.
