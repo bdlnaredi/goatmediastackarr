@@ -112,7 +112,7 @@ function create(opts = {}) {
     if (p === '/api/v3/wanted/cutoff') {
       const q720 = { quality: { quality: { id: 4, name: 'HDTV-720p' } } };
       const recs = tv ? [1, 2, 3].map(n => ({ id: 900 + n, seriesId: 1, seasonNumber: 1, episodeNumber: n, title: 'Chapter ' + n, series: { id: 1, title: 'Demo Show', qualityProfileId: 1 }, episodeFile: { ...q720, size: 7e8 } }))
-        : st.movies.slice(0, 2).map((x, i) => ({ id: x.id, title: x.title, year: x.year, tmdbId: x.tmdbId, images: x.images, qualityProfileId: 1, movieFile: i === 0 ? { quality: { quality: { id: 9, name: 'TELECINE' } }, size: 2e9 } : { ...q720, size: 3e9 },
+        : st.movies.slice(0, 2).map((x, i) => ({ id: x.id, title: x.title, year: x.year, tmdbId: x.tmdbId, images: x.images, qualityProfileId: 1, movieFile: i === 1 ? { quality: { quality: { id: 9, name: 'TELECINE' } }, size: 2e9 } : { ...q720, size: 3e9 },
             // Better copies: the first comes out digitally in five days, the second came out three days ago.
             digitalRelease: new Date(now + (i === 0 ? 5 : -3) * 864e5).toISOString() }));
       return json(res, { page: 1, pageSize: +q.get('pageSize') || 10, totalRecords: recs.length, records: recs.slice(0, +q.get('pageSize') || 10) });
