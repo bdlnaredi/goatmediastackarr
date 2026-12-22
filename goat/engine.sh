@@ -90,6 +90,19 @@ case "$name" in
     pkill -f 'bazarr/main\.py --no-update' 2>/dev/null && sleep 2
     cmd=(/opt/bazarr/venv/bin/python -u /opt/bazarr/bazarr/main.py --no-update --config /config/bazarr) ;;
   qbittorrent)
+    # qBittorrent keeps a lock file with its process number, and quits ("LocalPeer: failed to connect to server") when
+    # that number is in use. After a stop that was cut short the file stays, and after a restart another app can have the
+    # number, so it would never start again. Only this service starts it: any copy still running is a leftover (stopped
+    # first, with time to save), and with none running the lock is old.
+    if pgrep -x qbittorrent-nox >/dev/null; then
+      echo "[goat] qbittorrent: stopping a copy left running from before."
+      pkill -x qbittorrent-nox
+      for _ in $(seq 1 60); do pgrep -x qbittorrent-nox >/dev/null || break; sleep 1; done
+      pkill -9 -x qbittorrent-nox && sleep 1
+    fi
+    rm -f /config/qbittorrent/qBittorrent/config/{lockfile,ipc-socket}
+    # It must be able to write its own settings folder (it puts the lock there).
+    chown "$PUID:$PGID" /config/qbittorrent /config/qbittorrent/qBittorrent /config/qbittorrent/qBittorrent/config 2>/dev/null
     cmd=(/usr/local/bin/qbittorrent-nox --profile=/config/qbittorrent --webui-port=8080) ;;
   rutorrent)
     # rTorrent, the downloader behind ruTorrent. -D keeps the older command names ruTorrent still uses.

@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Fixed: qBittorrent starting over and over** with *LocalPeer: failed to connect to server* in the log. After a stop that was cut short, its lock file stayed behind and it took itself for already running. The old lock (and a copy left running) is now cleared before it starts.
+
 ## v1.0.45.7 — 2026-12-22
 
 - **Remove after the tracker's seeding goal, rebuilt** (Settings → Download rules).
