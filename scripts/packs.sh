@@ -25,7 +25,7 @@ json=$(jq -n --arg r "${local:+http://}$registry" --arg p "$repo" '{registry: $r
 # the registry (an earlier release, same version, same recipe), it is used as it is: rebuilding it would give a file
 # that differs only in its timestamps, and every container would download the app again for nothing.
 manifest_of() { # <ref> → the manifest, or nothing when there is none
-  if [[ -n "$local" ]]; then curl -fsS -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' "http://$registry/v2/$repo/manifests/${1#*$repo[:@]}" 2>/dev/null || true
+  if [[ -n "$local" ]]; then curl -fsS -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' "http://$registry/v2/$repo/manifests/${1#*"${repo}"[:@]}" 2>/dev/null || true
   else docker buildx imagetools inspect --raw "$1" 2>/dev/null || true; fi
 }
 for app in "${PACKS[@]}"; do
