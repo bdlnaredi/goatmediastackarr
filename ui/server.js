@@ -1528,6 +1528,7 @@ async function partyView(x) {
 }
 // ---- Offline: a movie or episode saved on the phone. The phone gets a short-lived link (no sign-in in it) and Plex or
 // Jellyfin makes a smaller copy as it is fetched (720p and so on), or sends the original file.
+const watchCache = new Map();
 const OFF_Q = { orig: null, 1080: { w: 1920, h: 1080, kbps: 8000 }, 720: { w: 1280, h: 720, kbps: 3000 }, 480: { w: 854, h: 480, kbps: 1500 } };
 const offTickets = new Map();
 // ---- The app's own player: a short-lived link (no sign-in, no Plex or Jellyfin key in it) to the original file, or to
@@ -4631,7 +4632,7 @@ const goatServer = http.createServer(async (req, res) => {
   res.secure = !!req.socket.encrypted || (TRUST && req.headers['x-forwarded-proto'] === 'https');
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if (res.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   res.info = { ua: cut(req.headers['user-agent'], 200), ip: ipOf(req) };
   if (DEMO && p.startsWith('/__demo/')) return demo.handle(req, res, req.url.slice(7));
@@ -5767,6 +5768,49 @@ const goatServer = http.createServer(async (req, res) => {
       if (!sv || !show) return send(res, 400, { error: 'Pick a show on Plex or Jellyfin' });
       if (!(await offlineMay(me, sv, show).catch(() => false))) return send(res, 403, { error: 'Saving to the phone is not available for this show on your profile' });
       return send(res, 200, await nextUnwatched(me, sv, show, Math.min(5, Math.max(1, +q.get('n') || 2))));
+    }
+    // Where a movie or show from the library can be watched: each Plex, Jellyfin or Emby this profile may use that has
+    // it, with a link to open it there and, when the profile may play it here, what Play starts (the movie, or the
+    // show's next episode not watched yet).
+    if (p === '/api/watch/where' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, tv = q.get('kind') === 'tv', tmdb = String(+q.get('tmdb') || ''), title = cut(String(q.get('title') || ''), 200).trim(), yr = +q.get('year') || 0;
+      if (!tmdb && !title) return send(res, 400, { error: 'Which title?' });
+      const ck = `watch:${me.id}:${tv ? 'tv' : 'movie'}:${tmdb}:${title.toLowerCase()}:${yr}`, hit = watchCache.get(ck);
+      if (hit && hit.t > Date.now() - 60e3) return send(res, 200, hit.v);
+      const same = (t, y) => !!title && String(t || '').trim().toLowerCase() === title.toLowerCase() && (!yr || !y || Math.abs(+y - yr) <= 1);
+      const out = [];
+      await Promise.all(db.services.filter(x => isMS(x) && allowed(x)).map(async sv => { try {
+        let key = '';
+        if (sv.type === 'plex') {
+          const d = await plexGet(sv, `/hubs/search?query=${encodeURIComponent(title || tmdb)}&includeGuids=1&limit=30`);
+          const items = (((d.MediaContainer || {}).Hub) || []).flatMap(h => h.Metadata || []).filter(x => x.type === (tv ? 'show' : 'movie'));
+          const it = items.find(x => tmdb && (x.Guid || []).some(g => g.id === 'tmdb://' + tmdb)) || items.find(x => same(x.title, x.year));
+          key = it ? String(it.ratingKey) : '';
+        } else {
+          const d = await (await jfGet(sv, `/Items?Recursive=true&IncludeItemTypes=${tv ? 'Series' : 'Movie'}&searchTerm=${encodeURIComponent(title)}&Fields=ProviderIds&Limit=30`)).json();
+          const items = (d && d.Items) || [];
+          const it = items.find(x => tmdb && String((x.ProviderIds || {}).Tmdb || '') === tmdb) || items.find(x => same(x.Name, x.ProductionYear));
+          key = it ? String(it.Id) : '';
+        }
+        if (!key) return;
+        // Not shown at all when this profile may not see it there (a library kept from them, a kids profile).
+        const may = await offlineMay(me, sv, key).catch(() => false);
+        if (!may && me.role !== 'admin') return;
+        let machine = '', server = '';
+        const mid = globalThis.__plexMid || (globalThis.__plexMid = {});
+        if (sv.type === 'plex') { if (!mid[sv.id]) try { mid[sv.id] = (((await plexGet(sv, '/identity')).MediaContainer) || {}).machineIdentifier || ''; } catch {} machine = mid[sv.id] || ''; }
+        else try { server = ((await (await jfGet(sv, '/System/Info/Public')).json()) || {}).Id || ''; } catch {}
+        let play = null;
+        if (may && !me.kids) {
+          if (!tv) play = { key, sub: '' };
+          else { const n = await nextUnwatched(me, sv, key, 1).catch(() => ({ items: [] })); if (n.items[0]) play = { key: n.items[0].key, sub: n.items[0].sub }; }
+        }
+        out.push({ sid: sv.id, app: sv.type, name: sv.name, managed: !!sv.managed, url: sv.managed ? '' : String(sv.url || ''), key, machine, server, play });
+      } catch {} }));
+      // Plex first, then Jellyfin and Emby, as the services are listed.
+      out.sort((a, b) => db.services.findIndex(x => x.id === a.sid) - db.services.findIndex(x => x.id === b.sid));
+      watchCache.set(ck, { t: Date.now(), v: out }); if (watchCache.size > 500) watchCache.delete(watchCache.keys().next().value);
+      return send(res, 200, out);
     }
     // The app's player: a link to play a movie or episode with, the original (seekable, every track) or made smaller.
     if (p === '/api/play' && m === 'POST') {

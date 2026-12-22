@@ -3357,7 +3357,7 @@ async function seriesDialog(s,x,cb){
     const tools=[canAdd&&`<button data-rf>${ic('refresh')}<span>${T('Refresh')}</span></button>`,canAdd&&`<button data-sx>${ic('find')}<span>${T('Search missing')}</span></button>`,canAdd&&`<button data-sa="1">${ic('check')}<span>${T('Monitor all')}</span></button>`,canAdd&&`<button data-sa="0">${ic('x')}<span>${T('Unmonitor all')}</span></button>`,
       admin&&`<button data-rm class="danger">${ic('trash')}<span>${T('Remove')}</span></button>`].filter(Boolean);
     const arr=arrHref(s,d.slug||x.slug,x.id);
-    o.querySelector('#sd').innerHTML=arrHead({title:x.title,year:x.year,poster:x.poster,fanart:x.fanart,back:true,tools:tools.join('')+(arr?`<a class="btn" href="${esc(arr)}" target="_blank" rel="noopener noreferrer">${ic('ext')}<span>Sonarr</span></a>`:''),
+    o.querySelector('#sd').innerHTML=arrHead({title:x.title,year:x.year,poster:x.poster,fanart:x.fanart,back:true,tools:tools.join('')+(arr?`<a class="btn" href="${esc(arr)}" target="_blank" rel="noopener noreferrer">${ic('ext')}<span>Sonarr</span></a>`:'')+watchSlot('tv',x.tmdb||(d.ids&&d.ids.tmdb),x.title,x.year),
       mon:`<label class="tgl" title="${T('Monitor this series')}"><input type="checkbox" data-mon ${d.monitored?'checked':''} ${canAdd?'':'disabled'} aria-label="${T('Monitor this series')}"></label>`,
       facts:[(x.runtime?x.runtime+' min':''),(x.genres||[]).slice(0,3).join(', ')],
       labels:[[ic('tv'),T('Network'),x.maker],[ic('dl'),T('Path'),d.folder],[ic('box'),T('Size'),x.size?fmt(x.size):''],[ic('film'),T('Quality profile'),(x.profile||canAdd)?profPick(s,x):'','',1],
@@ -3479,7 +3479,7 @@ function showDetail(x){
   const yr=/^\d{4}$/.test(String(x.sub||''))?String(x.sub):'',canSearch=x.sid&&x.id&&can('add');
   const lib=x.fkind==='movie'&&x.sid&&x.id?services.find(z=>z.id===x.sid):null;
   const tools=[lib&&can('add')&&`<button id="rfm">${ic('refresh')}<span>${T('Refresh')}</span></button>`,canSearch&&`<button id="au">${ic('find')}<span>${x.scope==='series'?T('Search missing'):T('Search')}</span></button>`,canSearch&&x.scope!=='series'&&`<button id="in">${ic('rel')}<span>${T('Interactive search')}</span></button>`,
-    x.arr&&x.arr.replace(/^<a class="pill acc"/,'<a class="btn"').replace(/>(Sonarr|Radarr) (<svg[\s\S]*?<\/svg>)<\/a>$/,'>$2<span>$1</span></a>'),x.sid&&x.id&&!me.kids&&`<button id="rpb" title="Tell the admin it will not play, has the wrong language, a bad copy…">${ic('chat')}<span>${T('Report a problem')}</span></button>`,
+    x.arr&&x.arr.replace(/^<a class="pill acc"/,'<a class="btn"').replace(/>(Sonarr|Radarr) (<svg[\s\S]*?<\/svg>)<\/a>$/,'>$2<span>$1</span></a>'),lib&&x.item&&watchSlot('movie',x.item.tmdb,x.title,yr||x.item.year),x.sid&&x.id&&!me.kids&&`<button id="rpb" title="Tell the admin it will not play, has the wrong language, a bad copy…">${ic('chat')}<span>${T('Report a problem')}</span></button>`,
     x.del&&`<button id="rm" class="danger">${ic('trash')}<span>${T('Remove')}</span></button>`].filter(Boolean).join('');
   o.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-label="${esc(x.title)}">${arrHead({title:x.title,year:yr,poster:x.poster,fanart:x.fanart,back:true,tools,spoil:x.spoil,
     mon:x.mon?`<label class="tgl" title="${T('Monitored')}"><input type="checkbox" id="mon" ${x.mon.monitored?'checked':''} ${can('add')?'':'disabled'} aria-label="${T('Monitored')}"></label>`:'',
@@ -3818,6 +3818,57 @@ const DS={src:'',kind:'movie',list:'trending'};let dsTok=0;
 const jfLink=(type,base,key,server)=>type==='emby'?`${base}web/index.html#!/item?id=${encodeURIComponent(key)}${server?'&serverId='+encodeURIComponent(server):''}`:`${base}web/index.html#/details?id=${encodeURIComponent(key)}${server?'&serverId='+encodeURIComponent(server):''}`;
 const partyHref=(v,base)=>v.app==='plex'?(v.machine?`${base}#!/server/${v.machine}/details?key=${encodeURIComponent('/library/metadata/'+v.key)}`:''):jfLink(v.app,base,v.key,v.server);
 const partyBase=v=>v.managed?goatOpen(v.app):v.app==='plex'?'https://app.plex.tv/desktop/':String(v.url||'').replace(/\/*$/,'/');
+// ---- Watch it: Plex/Jellyfin/Emby links and Play, on a title's page (library movie, show, and the title page) ----
+// The server says where the title is (only where this profile may see it) and what Play starts: the movie, or the
+// show's next episode not watched yet. Kept a minute, so redrawing a page does not ask again.
+const WATCH={};
+const WNAME={plex:'Plex',jellyfin:'Jellyfin',emby:'Emby'};
+function watchHtml(l,title,k){if(!Array.isArray(l)||!l.length)return '';
+  const pl=l.find(v=>v.play);
+  return (pl?`<button class="acc" data-wk="${esc(k)}" data-play="${esc(JSON.stringify({sid:pl.sid,key:pl.play.key,sub:pl.play.sub||'',title:title||''}))}" title="${esc(pl.play.sub?T('Play')+' '+pl.play.sub:T('Play it here'))}">${ic('play')}<span>${T('Play')}${pl.play.sub?' '+esc(pl.play.sub.split(' ')[0]):''}</span></button>`:'')+
+    l.map(v=>{const h=partyHref(v,partyBase(v));return h?`<a class="btn" data-wk="${esc(k)}" href="${esc(h)}" target="_blank" rel="noopener noreferrer" title="${T('Open it in')} ${esc(v.name)}">${ic('ext')}<span>${WNAME[v.app]||esc(v.name)}</span></a>`:''}).join('')}
+function watchSlot(kind,tmdb,title,year){
+  if(!tmdb&&!title||me.kids)return '';const k=(kind==='tv'?'tv':'movie')+':'+(tmdb||String(title).toLowerCase());
+  const c=WATCH[k];
+  if(!c||c.t<Date.now()-60e3){WATCH[k]={t:Date.now(),h:c?c.h:''};
+    api(`/api/watch/where?kind=${kind==='tv'?'tv':'movie'}&tmdb=${encodeURIComponent(tmdb||'')}&title=${encodeURIComponent(title||'')}&year=${encodeURIComponent(year||'')}`)
+      .then(r=>{WATCH[k]={t:Date.now(),h:watchHtml(r,title,k)};document.querySelectorAll('[data-watch]').forEach(e=>{if(e.dataset.watch!==k)return;e.parentNode.querySelectorAll('[data-wk]').forEach(z=>{if(z.dataset.wk===k)z.remove()});e.insertAdjacentHTML('afterend',WATCH[k].h)})}).catch(()=>{});}
+  // A hidden marker, the buttons right after it (the toolbar lays out its own children).
+  return `<i data-watch="${esc(k)}" hidden></i>${(WATCH[k]||{}).h||''}`;
+}
+// The player: Plex or Jellyfin makes a smaller copy as it plays (HLS), in the chosen size; Original plays the file
+// itself when the browser can. Screen time, bedtime and what the profile may play are checked by the server.
+let HLS_P=null;
+const hlsLib=()=>HLS_P||(HLS_P=new Promise((ok,no)=>{const s=document.createElement('script');s.src='/vendor/hls.min.js';s.onload=()=>ok(window.Hls);s.onerror=()=>{HLS_P=null;no(new Error('The player could not load'))};document.head.append(s)}));
+async function playHere(x){
+  let q=localStorage.getItem('mh-play-q')||'1080',hls=null,cur=null;
+  const o=modal(`<div class="row" style="gap:10px;align-items:center;margin-bottom:8px"><h2 class="grow" style="margin:0;font-size:18px">${esc(x.title||'')}${x.sub?` <span class="mute">${esc(x.sub)}</span>`:''}</h2>
+    <select id="pq" aria-label="${T('Quality')}">${[['1080','1080p'],['720','720p'],['480','480p'],['orig',T('Original')]].map(([v,n])=>`<option value="${v}" ${v===q?'selected':''}>${n}</option>`).join('')}</select>
+    <button id="pxx" aria-label="${T('Close')}">${ic('x')}</button></div>
+    <video id="pv" controls autoplay playsinline style="width:100%;max-height:72vh;background:#000;border-radius:10px"></video><div class="mute" id="pst" role="status" style="margin-top:6px"></div>`);
+  o.firstElementChild.style.width='min(1100px,100%)';
+  const v=o.querySelector('#pv'),st=o.querySelector('#pst');
+  const stop=()=>{try{v.pause()}catch{}if(hls){hls.destroy();hls=null}v.removeAttribute('src');v.load()};
+  const close=o.close;o.close=()=>{stop();close()};o.querySelector('#pxx').onclick=()=>o.close();
+  const start=async from=>{stop();st.textContent=T('Starting');
+    try{const r=await api('/api/play','POST',{sid:x.sid,key:x.key,q,title:x.title,sub:x.sub||'',from:Math.floor(from||0)});cur=r;
+      // hls.js wherever the browser can run it (the same on every browser); the browser's own HLS otherwise (iPhone).
+      const H=r.hls?await hlsLib().catch(()=>null):null;
+      if(r.hls&&H&&H.isSupported()){hls=new H({enableWorker:false,startPosition:0});hls.loadSource(r.url);hls.attachMedia(v);
+        hls.on(H.Events.ERROR,(e,d)=>{if(d&&d.fatal)st.textContent=T('It stopped playing')+(d.details?' ('+d.details+')':'')})}
+      else if(r.hls&&!v.canPlayType('application/vnd.apple.mpegurl'))throw new Error(T('This browser cannot play it here: open it in Plex or Jellyfin'));
+      else{v.src=r.url;if(!r.hls&&r.from)v.addEventListener('loadedmetadata',()=>{v.currentTime=r.from},{once:true})}
+      v.play().catch(()=>{});st.textContent=''}
+    catch(e){st.textContent=e.message;toast(e.message,'bad')}};
+  // Where it is in the whole video: a smaller copy starts at [from], so its time 0 is [from] seconds in.
+  const at=()=>cur?(cur.hls?(cur.from||0)+v.currentTime:v.currentTime):0;
+  o.querySelector('#pq').onchange=e=>{q=e.target.value;try{localStorage.setItem('mh-play-q',q)}catch{}start(at())};
+  v.addEventListener('error',()=>{if(q==='orig'&&v.error)st.textContent=T('This browser cannot play the original file: pick 1080p or smaller')});
+  v.addEventListener('ended',()=>{api('/api/play/done','POST',{sid:x.sid,key:x.key}).catch(()=>{});st.textContent=T('Watched')});
+  start(0);
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-play]');if(!b)return;e.preventDefault();
+  let x;try{x=JSON.parse(b.dataset.play)}catch{return}playHere(x)});
 const partyWhen=t=>{const m=Math.round((t-Date.now())/60000);return m<=0?T('now'):m<60?`${T('in')} ${m} min`:new Date(t).toLocaleString(undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'})};
 async function partyStrip(){
   const el=$('#pty');if(!el)return;let d;try{d=await api('/api/party')}catch{return}
@@ -4136,6 +4187,7 @@ function titlePage(type,id,seed){
       <div class="grow" style="min-width:240px"><div class="mute">${esc([tv?T('Show'):T('Movie'),rt,t.studio,t.status].filter(Boolean).join(' · '))}${t.rating?` · <b style="color:#ffd166">★ ${t.rating.toFixed(1)}</b>`:''}</div>
       <div class="chips" style="margin:8px 0">${st?`<span class="pill ${st[1]}">${T(st[0])}</span>`:''}${t.genres.map(g=>`<span class="pill">${esc(g)}</span>`).join('')}</div>
       ${t.tagline?`<p style="margin:6px 0;font-style:italic;color:var(--link)">${esc(t.tagline)}</p>`:''}<p>${esc(t.overview||T('No description available yet.'))}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0">${watchSlot(tv?'tv':'movie',t.id,t.title,t.year)}</div>
       ${idChips(t.ids,t.library?(sv=>arrBtn(sv,arrHref(sv,t.library.slug,t.library.kind==='movie'?t.id:t.library.id)))(services.find(z=>z.id===t.library.sid)):'')}
       ${t.date?`<div class="mute">${tv?T('First aired'):T('Released')} ${esc(new Date(t.date).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}))}${tv&&t.seasons.length?' · '+t.seasons.length+' '+(t.seasons.length===1?T('season'):T('seasons')):''}</div>`:''}
       <div class="row" style="margin-top:14px;flex-wrap:wrap">${canAsk?`<button class="primary" id="tq">${t.request?T('Ask again'):T('Request')}</button>`:''}${me.kids?"":`<button id="twl" class="${t.watch?'tog':''}" aria-pressed="${!!t.watch}">${ic('wl')}${t.watch?T('On your watchlist'):T('Watchlist')}</button>`}${t.library?`<button id="tl">${ic('film')}${T('Open in library')}</button>`:''}${t.trailer?`<a class="btn" href="https://www.youtube.com/watch?v=${esc(t.trailer)}" target="_blank" rel="noopener noreferrer">${T('Trailer')} ${ic('ext')}</a>`:''}</div>
@@ -4814,7 +4866,7 @@ let GOAT_OUT={};
 const viaDomain=()=>!/^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\]|.*\.local|.*\.lan|.*\.home|.*\.ts\.net)$/i.test(location.hostname);
 // Where a built-in app opens in the browser: through this page (/engines/…), or its own port on this server's
 // address (Jellyfin, Seerr, Plex, ruTorrent, Deluge). Never 127.0.0.1, which is inside the container.
-const svcOpen=s=>s.managed?goatOpen(s.managed):s.url;
+const svcOpen=s=>s.managed?goatOpen(typeof s.managed==='string'?s.managed:s.type):s.url;
 const svcShown=s=>{const u=svcOpen(s);if(!s.managed)return s.url;if(!u)return T('Inside the container, no page of its own');return /^\//.test(u)?location.origin+u:u};
 const GOAT_PORTS={jellyfin:8096,seerr:5055,rutorrent:8090,deluge:8112,emby:8097,wizarr:5690};
 const goatOpen=k=>GOAT_PAGES[k]?(typeof GOAT_PAGES[k]==='string'?GOAT_PAGES[k]:`/engines/${k}/`):GOAT_OUT[k]&&viaDomain()?GOAT_OUT[k]+(k==='plex'&&!/\/web\b/.test(GOAT_OUT[k])?'/web/':'/'):k==='plex'?`${location.protocol}//${location.hostname}:32400/web/`:GOAT_PORTS[k]?`${location.protocol}//${location.hostname}:${GOAT_PORTS[k]}/`:'';

@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Sonarr and Radarr links on a library title's page work again** for the built-in Sonarr and Radarr (the page did not know which built-in app to link to, so the buttons were left out).
+- **Plex (or Jellyfin, Emby) and Play on a title's page**: a movie or show in your library now has a button that opens it in Plex, Jellyfin or Emby, and **Play**, which plays it right in the web page (a show starts at your next episode not watched yet). Pick 1080p, 720p, 480p or Original while it plays. Only what your profile may watch is shown; screen time and bedtime still apply.
 - **Audiobookshelf is no longer built in.** It is gone from the container, the Unraid template and the start order (the container is smaller and builds faster). An Audiobookshelf you run yourself can still be added under Settings → Apps, and Home still shows *Continue listening* from it. Its settings in `/config/audiobookshelf` are left as they were.
 ## v1.0.45.2 — 2026-12-21
 

@@ -107,3 +107,12 @@ test('a Wizarr invite link is a whole address friends can open, never Wizarr\'s 
     assert.deepStrictEqual({ e: got.expires_in_days, s: got.server_ids, u: got.unlimited }, { e: 7, s: [3], u: false });
   } finally { await s.stop(); wz.close(); }
 });
+
+test('where a title can be watched: asks for a title, and lists nothing without Plex, Jellyfin or Emby', async () => {
+  const s = await boot(), a = client(s.base); await setup(a);
+  try {
+    assert.equal((await a.get('/api/watch/where?kind=movie')).status, 400);
+    const r = await a.get('/api/watch/where?kind=movie&tmdb=5001&title=Glass%20Meridian');
+    assert.equal(r.status, 200); assert.deepStrictEqual(r.data, []);
+  } finally { await s.stop(); }
+});
