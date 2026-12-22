@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.45.5 — 2026-12-22
+
 - **Kometa's poster badges**: ratings badges now work (Kometa fills in IMDb and TMDB ratings first, which they need; before they showed nothing), streaming-service badges use your country from *Where to watch* (India by default) instead of the US, and in TV libraries the quality and sound badges go on each episode as well as the show. Save Kometa's settings again (Stack → Kometa → Save and run now) for these to take effect.
 - **Better copies on Home**: titles being replaced by a better copy, with the quality before and after. *Upgrading*: a better copy is downloading now for something already in your library. *Better copy soon*: a film below the quality its profile wants whose digital or Blu-ray release is in the next three weeks (or came out in the last two, while Radarr looks for it), with the date: a telecine or cam that a WEB-DL or Blu-ray will replace. *Upgraded*: replaced in the last 7 days (episodes of one show together). Tap one to open it.
 ## v1.0.45.4 — 2026-12-22
