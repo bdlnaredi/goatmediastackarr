@@ -1243,7 +1243,7 @@ function dashView(){
     <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span>${services.some(x=>x.type==='radarr'||x.type==='sonarr')?'<button id="sup" title="Something from the library you have not watched">🎲 Surprise me</button>':''}<button id="cz">${ic('set')}Customize</button></div>
     ${services.length?'':`<div class="panel"><b>Nothing connected yet</b><p class="mute">${me.role==='admin'?'Connect Sonarr, Radarr, qBittorrent or any other app to see it here.':'Ask the admin which apps you can use.'}</p>${me.role==='admin'?'<button class="primary" id="go">Connect an app</button>':''}</div>`}
     ${L.order.filter(k=>!L.hidden.includes(k)).map(k=>S[k]).join('')}`;
-  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();festivalRow();if(!me.kids&&services.some(z=>z.type==='sonarr'||z.type==='radarr')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend','<div class="panel" id="pipeh" hidden style="margin-bottom:14px"></div>');pipePanel($('#pipeh'),{home:true})}}
+  $('#cz').onclick=dashCustomize;if(me.kids)$('#cz').hidden=true;if($('#sup'))$('#sup').onclick=surprise;leavingRow();betterRow();festivalRow();if(!me.kids&&services.some(z=>z.type==='sonarr'||z.type==='radarr')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend','<div class="panel" id="pipeh" hidden style="margin-bottom:14px"></div>');pipePanel($('#pipeh'),{home:true})}}
   // The first week of a month: last month's report, for admins.
   if(me.role==='admin'&&new Date().getDate()<=7){const h=$('#m').firstElementChild,pm=new Date(new Date().getFullYear(),new Date().getMonth()-1,1);if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="rpgo"><span><small>${pm.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</small><b>Last month: added, watched, space, trackers and electricity</b></span>${ic('chev')}</button>`);$('#rpgo').onclick=()=>reportOpen(`${pm.getFullYear()}-${String(pm.getMonth()+1).padStart(2,'0')}`)}}
   if([10,11,0].includes(new Date().getMonth())&&services.some(x=>x.type==='tautulli')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="wrgo"><span><small>${wrapYear()} in review</small><b>Your year in Plex: hours, top shows and movies, longest binge</b></span>${ic('chev')}</button>`);$('#wrgo').onclick=()=>wrappedOpen()}}
@@ -1936,6 +1936,30 @@ async function leavingRow(){
   draw();const h=$('#m').querySelector('.dh,.row');(h&&h.parentNode===$('#m')?h:$('#m').firstChild).after(el);
   el.onclick=async e=>{const b=e.target.closest('[data-kp]');if(!b)return;const x=d.list[+b.dataset.kp];b.disabled=true;
     try{await api('/api/leaving/keep','POST',{key:x.key});toast(`${x.title} stays`,'ok');d.list.splice(+b.dataset.kp,1);d.list.length?draw():el.remove()}catch(er){toast(er.message,'bad');b.disabled=false}};
+}
+// Home: Better copies. A better copy downloading now, a film whose digital or disc release is around now (Radarr
+// replaces its telecine or cam then), and what was replaced this week, with the quality before and after.
+async function betterRow(){
+  if(me.kids)return;let d;try{d=await api('/api/upgrades/feed')}catch{return}
+  if(!d.list.length||tab!=='dash'||$('#bcr'))return;
+  const day=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  const ago=t=>{const n=Math.round((Date.now()-t)/864e5);return n<=0?T('today'):n===1?T('yesterday'):`${n} ${T('days ago')}`};
+  const state=x=>x.kind==='now'?`${T('Downloading')} ${x.done}%${x.left&&x.left!=='00:00:00'?' · '+esc(x.left.replace(/^00:/,''))+' '+T('left'):''}`
+    :x.kind==='soon'?(x.at>Date.now()?`${x.release==='disc'?T('Blu-ray out'):T('Digital release')} ${day(x.at)}`:`${x.release==='disc'?T('Blu-ray out since'):T('Out digitally since')} ${day(x.at)} · ${T('looking for it')}`)
+    :`${T('Replaced')} ${ago(x.at)}`;
+  const tag={now:['acc',T('Upgrading')],soon:['warn',T('Better copy soon')],done:['ok',T('Upgraded')]};
+  const n={now:0,soon:0,done:0};d.list.forEach(x=>n[x.kind]++);
+  const el=document.createElement('section');el.id='bcr';el.className='panel';el.style.cssText='margin:0 0 16px';
+  el.innerHTML=`<div class="row" style="gap:10px;flex-wrap:wrap"><b class="grow" style="font-size:16px">${T('Better copies')}</b><span class="mute">${[n.now&&`${n.now} ${T('upgrading')}`,n.soon&&`${n.soon} ${T('soon')}`,n.done&&`${n.done} ${T('this week')}`].filter(Boolean).join(' · ')}</span></div>
+    <p class="mute" style="margin:4px 0 10px">${T('Titles being replaced by a better copy: downloading now, coming when their digital or Blu-ray release is out, and replaced this week.')}</p>
+    <div class="strip">${d.list.map((x,i)=>`<button class="lvc bcc" data-bc="${i}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;width:150px;flex:none" title="${esc(x.title)}">
+      ${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy">`:`<div class="lvp">${esc(x.title)}</div>`}
+      <span class="pill ${tag[x.kind][0]}" style="align-self:flex-start;font-size:11px">${tag[x.kind][1]}</span>
+      <b>${esc(x.title)}${x.year&&!x.tv?` <span class="mute" style="font-weight:400">(${x.year})</span>`:''}</b>${x.sub?`<small class="mute">${esc(x.sub)}</small>`:''}
+      ${x.from||x.to?`<small style="font-size:12px"><span style="color:${x.low?'var(--bad,#e5484d)':'var(--mute,#999)'}">${esc(x.from||T('your copy'))}</span> → <b>${esc(x.to||T('a better copy'))}</b></small>`:''}
+      <small class="mute">${state(x)}</small></button>`).join('')}</div>`;
+  const after=$('#lvr')||$('#m').querySelector('.dh,.row');(after&&after.parentNode===$('#m')?after:$('#m').firstChild).after(el);
+  el.onclick=e=>{const b=e.target.closest('[data-bc]');if(!b)return;const x=d.list[+b.dataset.bc];if(x.tmdb)openTitle(x.tv?'tv':'movie',x.tmdb,()=>titlePage(x.tv?'tv':'movie',x.tmdb,{title:x.title}));else goto('library')};
 }
 // Settings → Download rules → Space rules: what was watched long ago goes (after a warning, with Keep for everyone).
 async function leavingPanel(){

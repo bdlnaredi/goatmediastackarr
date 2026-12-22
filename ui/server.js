@@ -1495,6 +1495,64 @@ async function upgradeList(per = 30) {
   }
   return out;
 }
+// ---- Better copies (Home): titles being replaced by a better copy. Three kinds:
+//  now   a better copy is downloading for something already in the library (Radarr's or Sonarr's queue)
+//  soon  a film below the quality its profile wants whose digital or disc release is around now, when Radarr finds
+//        the better copy (a telecine or cam that a WEB-DL or Blu-ray replaces), with the date
+//  done  replaced in the last 7 days (Radarr's and Sonarr's history: the old file deleted as an upgrade, the new one in)
+const QNAME = q => ((q || {}).quality || {}).name || '';
+const LOWQ = /cam|telesync|telecine|workprint|dvdscr|regional|\bts\b|\btc\b/i;
+let upFeedC = { t: 0, v: null };
+async function upgradeFeed() {
+  if (upFeedC.v && Date.now() - upFeedC.t < 10 * 60e3) return upFeedC.v;
+  const now = Date.now(), since = new Date(now - 7 * DAY).toISOString(), out = [];
+  const poster = o => { o = o || {}; const i = (o.images || []).find(x => x.coverType === 'poster') || {}; return i.remoteUrl || o.remotePoster || ''; };
+  for (const sv of db.services.filter(x => x.type === 'radarr' || x.type === 'sonarr')) {
+    const tv = sv.type === 'sonarr';
+    try {
+      const [queue, hist, cutoff] = await Promise.all([
+        ext(sv, `/api/v3/queue?page=1&pageSize=200&${tv ? 'includeSeries=true&includeEpisode=true' : 'includeMovie=true'}`).catch(() => ({ records: [] })),
+        ext(sv, `/api/v3/history/since?date=${encodeURIComponent(since)}&${tv ? 'includeSeries=true&includeEpisode=true' : 'includeMovie=true'}`).catch(() => []),
+        tv ? Promise.resolve({ records: [] }) : ext(sv, '/api/v3/wanted/cutoff?page=1&pageSize=250&sortKey=movieMetadata.sortTitle&sortDirection=ascending&monitored=true').catch(() => ({ records: [] }))]);
+      const busy = new Set();
+      // now
+      for (const r of (queue.records || [])) {
+        const it = tv ? r.episode : r.movie; if (!it || !it.hasFile) continue;
+        const o = tv ? r.series : r.movie; busy.add(tv ? 'e' + r.episodeId : 'm' + r.movieId);
+        out.push({ kind: 'now', sid: sv.id, tv, id: tv ? r.seriesId : r.movieId, tmdb: +(o || {}).tmdbId || 0, title: (o || {}).title || '', year: +(o || {}).year || 0, poster: poster(o),
+          sub: tv && r.episode ? `S${pad2(r.episode.seasonNumber)}E${pad2(r.episode.episodeNumber)}` : '',
+          from: tv ? '' : QNAME((r.movie.movieFile || {}).quality), to: QNAME(r.quality), done: r.size ? Math.round((1 - (r.sizeleft || 0) / r.size) * 100) : 0, left: r.timeleft || '', at: now });
+      }
+      // soon: films only (episodes have no release dates to go by)
+      for (const x of (cutoff.records || [])) {
+        if (busy.has('m' + x.id)) continue;
+        const dates = [['digital', x.digitalRelease], ['disc', x.physicalRelease]].map(([k, d]) => [k, Date.parse(d || '')]).filter(([, t]) => !isNaN(t) && t > now - 14 * DAY && t < now + 21 * DAY).sort((a, b) => a[1] - b[1]);
+        const q = QNAME((x.movieFile || {}).quality);
+        if (!dates.length) continue;
+        out.push({ kind: 'soon', sid: sv.id, tv: false, id: x.id, tmdb: +x.tmdbId || 0, title: x.title || '', year: +x.year || 0, poster: poster(x), sub: '', from: q, to: '', low: LOWQ.test(q),
+          release: dates[0][0], at: dates[0][1] });
+      }
+      // done: an old file deleted as an upgrade, and the file that came in for it
+      const H = Array.isArray(hist) ? hist : (hist.records || []);
+      const ins = H.filter(h => h.eventType === 'downloadFolderImported');
+      const groups = new Map();
+      for (const h of H.filter(h => /FileDeleted$/.test(h.eventType || '') && /upgrade/i.test(((h.data || {}).reason) || ''))) {
+        const t = Date.parse(h.date), key = tv ? h.episodeId : h.movieId;
+        const inn = ins.filter(i => (tv ? i.episodeId : i.movieId) === key && Math.abs(Date.parse(i.date) - t) < 6 * 3600e3).sort((a, b) => Math.abs(Date.parse(a.date) - t) - Math.abs(Date.parse(b.date) - t))[0];
+        const o = tv ? h.series : h.movie, from = QNAME(h.quality), to = inn ? QNAME(inn.quality) : '';
+        const g = tv ? `${h.seriesId}|${from}|${to}` : `m${h.movieId}`;
+        const cur = groups.get(g) || { kind: 'done', sid: sv.id, tv, id: tv ? h.seriesId : h.movieId, tmdb: +(o || {}).tmdbId || 0, title: (o || {}).title || '', year: +(o || {}).year || 0, poster: poster(o), from, to, eps: [], at: 0 };
+        if (tv && h.episode) cur.eps.push(`S${pad2(h.episode.seasonNumber)}E${pad2(h.episode.episodeNumber)}`);
+        cur.at = Math.max(cur.at, t); groups.set(g, cur);
+      }
+      for (const g of groups.values()) { const e = [...new Set(g.eps)].sort(); g.sub = e.length > 3 ? `${e.length} episodes` : e.join(', '); delete g.eps; out.push(g); }
+    } catch {}
+  }
+  const rank = { now: 0, soon: 1, done: 2 };
+  out.sort((a, b) => rank[a.kind] - rank[b.kind] || (a.kind === 'done' ? b.at - a.at : a.at - b.at));
+  upFeedC = { t: Date.now(), v: out.slice(0, 40) };
+  return upFeedC.v;
+}
 // Once a week the admins hear how many titles could be better, when there are any.
 async function upgradeTick() {
   const st = db.settings || (db.settings = {});
@@ -7410,6 +7468,12 @@ const goatServer = http.createServer(async (req, res) => {
       swrDrop('gaps:' + sv.id); audit(me.name, 'Searched for missing episodes', `${ids.length} in ${sv.name}`); return send(res, 200, { n: ids.length });
     }
     // ---------- Leaving soon.
+    // Home: titles being replaced by a better copy (now, soon, this week). Not for kids profiles.
+    if (p === '/api/upgrades/feed' && m === 'GET') {
+      if (me.kids) return send(res, 200, { list: [] });
+      const l = await upgradeFeed().catch(() => []);
+      return send(res, 200, { list: l.filter(x => { const sv = db.services.find(z => z.id === x.sid); return sv && allowed(sv); }) });
+    }
     if (p === '/api/leaving' && m === 'GET') {
       const r = leaveCfg();
       // A kids profile sees only what it may watch.

@@ -100,14 +100,21 @@ function create(opts = {}) {
     // Running commands: searches started in the last minute are still going.
     if (p === '/api/v3/command' && m === 'GET') return json(res, (st.cmds || []).filter(c => c.app === type).map((c, i) => ({ id: i + 1, name: c.name, status: Date.now() - (c.at || 0) < 60000 ? 'started' : 'completed', body: c })));
     // What arrived in the last day: one episode and one movie, two hours ago.
-    if (p === '/api/v3/history/since') return json(res, tv ? [{ eventType: 'downloadFolderImported', date: new Date(now - 2 * 3600e3).toISOString(), seriesId: 1, episodeId: 1405, episode: { seasonNumber: 4, episodeNumber: 5, title: 'Episode 5' }, series: sonarrOut(a[0]) }]
-      : [{ eventType: 'downloadFolderImported', date: new Date(now - 2 * 3600e3).toISOString(), movieId: a[1] ? a[1].id : 1, movie: radarrOut(a[1] || a[0]) }]);
+    if (p === '/api/v3/history/since') return json(res, (tv ? [{ eventType: 'downloadFolderImported', date: new Date(now - 2 * 3600e3).toISOString(), seriesId: 1, episodeId: 1405, episode: { seasonNumber: 4, episodeNumber: 5, title: 'Episode 5' }, series: sonarrOut(a[0]) }]
+      : [{ eventType: 'downloadFolderImported', date: new Date(now - 2 * 3600e3).toISOString(), movieId: a[1] ? a[1].id : 1, movie: radarrOut(a[1] || a[0]) }]
+    // Better copies: a telecine replaced by a WEB-DL two days ago (and two episodes from HDTV to WEB-DL).
+    ).concat(tv ? [5, 6].flatMap(n => [{ eventType: 'episodeFileDeleted', date: new Date(now - 30 * 3600e3).toISOString(), seriesId: 1, episodeId: 1400 + n, data: { reason: 'Upgrade' }, quality: { quality: { name: 'HDTV-720p' } }, episode: { seasonNumber: 4, episodeNumber: n }, series: sonarrOut(a[0]) },
+        { eventType: 'downloadFolderImported', date: new Date(now - 30 * 3600e3 + 60e3).toISOString(), seriesId: 1, episodeId: 1400 + n, quality: { quality: { name: 'WEBDL-1080p' } }, episode: { seasonNumber: 4, episodeNumber: n }, series: sonarrOut(a[0]) }])
+      : a[2] ? [{ eventType: 'movieFileDeleted', date: new Date(now - 50 * 3600e3).toISOString(), movieId: a[2].id, data: { reason: 'Upgrade' }, quality: { quality: { name: 'TELECINE' } }, movie: radarrOut(a[2]) },
+        { eventType: 'downloadFolderImported', date: new Date(now - 50 * 3600e3 + 90e3).toISOString(), movieId: a[2].id, quality: { quality: { name: 'WEBDL-2160p' } }, movie: radarrOut(a[2]) }] : []));
     if (p === '/api/v3/command' && m === 'POST') { if (data.name === 'ManualImport') (st.imports = st.imports || []).push({ app: type, ...data }); (st.cmds = st.cmds || []).push({ app: type, at: Date.now(), ...data }); return json(res, { id: 1, name: data.name }); }
     // Below the quality their profile wants ("cutoff unmet"): two films, three episodes.
     if (p === '/api/v3/wanted/cutoff') {
       const q720 = { quality: { quality: { id: 4, name: 'HDTV-720p' } } };
       const recs = tv ? [1, 2, 3].map(n => ({ id: 900 + n, seriesId: 1, seasonNumber: 1, episodeNumber: n, title: 'Chapter ' + n, series: { id: 1, title: 'Demo Show', qualityProfileId: 1 }, episodeFile: { ...q720, size: 7e8 } }))
-        : st.movies.slice(0, 2).map(x => ({ id: x.id, title: x.title, year: x.year, qualityProfileId: 1, movieFile: { ...q720, size: 3e9 } }));
+        : st.movies.slice(0, 2).map((x, i) => ({ id: x.id, title: x.title, year: x.year, tmdbId: x.tmdbId, images: x.images, qualityProfileId: 1, movieFile: i === 0 ? { quality: { quality: { id: 9, name: 'TELECINE' } }, size: 2e9 } : { ...q720, size: 3e9 },
+            // Better copies: the first comes out digitally in five days, the second came out three days ago.
+            digitalRelease: new Date(now + (i === 0 ? 5 : -3) * 864e5).toISOString() }));
       return json(res, { page: 1, pageSize: +q.get('pageSize') || 10, totalRecords: recs.length, records: recs.slice(0, +q.get('pageSize') || 10) });
     }
     if (p === '/api/v3/manualimport' && m === 'GET') {
