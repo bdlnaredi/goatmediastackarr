@@ -4,6 +4,15 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Remove after the tracker's seeding goal, rebuilt** (Settings → Download rules).
+  - **Manual or Automatic**, one switch. *Manual*: nothing goes by itself; the torrents that met their goal but are still seeding are listed, each with **Remove**, and **Remove all**. *Automatic*: they are removed by themselves, checked every 10 minutes.
+  - **Every torrent says why it is still there**: ready to remove, waiting for Sonarr or Radarr (with their own message), kept for bonus points, few other seeders, kept by the ratio keeper, stopped before its goal, still seeding (what is missing), or no goal for its tracker.
+  - **Fixed: torrents stayed after meeting their goal.** Many trackers use another address in the torrent than their website (IPTorrents: bgp.technology), so their goal was never applied. The known ones are recognised, others are learned from what Sonarr and Radarr grabbed, and any left can be matched by hand. One tracker on several addresses no longer gets its bonus places several times. An app that is off (Lidarr, say) no longer holds up everybody's torrents, only its own. The check has its own clock, so a slow job elsewhere cannot delay it, and errors are shown on the page.
+  - **Bonus places**: when a tracker's places are all filled, the oldest downloads are removed first and the newest keep the places. Torrents in other categories on that tracker count too.
+  - **cross-seed copies** now follow the goal of their own tracker (on by default; untick it to leave them seeding).
+  - **Safer**: a torrent counts as imported only when Sonarr's or Radarr's history says so; files another torrent still seeds are kept; time spent stopped no longer counts as seeding; a torrent the download app stopped early is no longer taken as done when its tracker has a goal that is not met.
+  - **The settings are four short steps**: which downloads, each private tracker's goal, public trackers, and what happens then. Your saved goals are kept.
+
 ## v1.0.45.6 — 2026-12-22
 
 - **Fixed: app downloads came again with every update.** Each release rebuilt every app pack, and a rebuilt pack differs from the last one in its timestamps even when the app has not changed, so containers downloaded Seerr, Kometa, Tautulli, Wizarr and cross-seed again after each update. A pack is now named after its app's version and how it is made, and a release reuses the one already published when neither changed; a container that already has that version (made the same way) keeps it. This update still downloads them once more; after that, only apps with a new version are downloaded.

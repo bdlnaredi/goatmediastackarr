@@ -7,8 +7,8 @@
 //   gazelle: Gazelle sites (Orpheus' open code; PTP, BTN and others use their own versions): each torrent earns by its
 //            size, how long you have seeded it and how few others seed it. No limit either.
 //   none:    seeding earns no bonus (or it is not known how).
-// Per tracker, at least the set number of torrents keep seeding, even after they met their seeding goal: first the
-// ones still short of it, then the ones that earn the most, then the smallest. Torrents few others seed keep seeding too.
+// Per tracker, the set number of torrents keep seeding, even after they met their seeding goal: first the ones still
+// short of it, then the newest downloads. The oldest downloads go first. Torrents few others seed keep seeding too.
 
 const GB = 1024 ** 3, DAY = 86400e3, MONTH = 30 * DAY;
 const age = (x, now) => x.added > 0 ? now - x.added : 0;
@@ -33,7 +33,6 @@ const MODELS = {
     // least that old).
     extra: (x, now) => (age(x, now) > 182 * DAY && x.seeds != null && x.seeds <= 2 && (x.leeches || 0) >= 1 ? 1 : 0)
       + ((x.size || 0) > 10 * GB ? 0.1 : 0) + ((x.size || 0) > 99 * GB ? 0.5 : 0),
-    beyond: (x, now) => age(x, now) > 182 * DAY && x.seeds != null && x.seeds <= 2 && (x.leeches || 0) >= 1,
     cap: () => 99,
   },
   torrentleech: {
@@ -91,7 +90,7 @@ const PRESETS = [
   { name: 'TorrentDay', tracker: 'torrentday.com', match: ['torrentday', 'td.al', 'tday.love', 'torrentday.it'], ratio: 1, days: 3.5, how: 'either', model: 'each', bonus: 15, pts: 0.2, minSeeds: 0, activeDays: 89, loginDays: 89, from: 'you',
     note: 'Seed to 1:1 or 72 hours (half a day more is used, as the site\'s own count is what counts). Bonus: 0.2 points an hour for each torrent seeding, up to 15 torrents (72 a day), and 1 more an hour while uploading to someone. Use the account at least every 89 days.' },
   { name: 'SceneTime', tracker: 'scenetime.com', match: ['scenetime'], ratio: 0, days: 3.5, how: 'either', model: 'each', bonus: 25, pts: 0, minSeeds: 0, activeDays: 0, from: 'you',
-    note: 'Seed every torrent at least 72 hours, whatever the ratio (half a day more is used, to be safe). Bonus: every torrent seeding in full earns the same each hour, with no limit, so more torrents earn more; the 25 smallest keep seeding (raise it for more points). How many points each earns is not published.' },
+    note: 'Seed every torrent at least 72 hours, whatever the ratio (half a day more is used, to be safe). Bonus: every torrent seeding in full earns the same each hour, with no limit, so more torrents earn more; the 25 newest keep seeding (raise it for more points). How many points each earns is not published.' },
   { name: 'AvistaZ', tracker: 'avistaz.to', match: ['avistaz'], ...AVZ, from: 'you',
     note: 'Ratio 0.5 for each torrent; do not stop while few others seed it. Bonus by number of torrents seeding (full at 100), plus old, big and huge torrents. Download at least one torrent every 90 days.' },
   { name: 'PrivateHD', tracker: 'privatehd.to', match: ['privatehd'], ...AVZ, from: 'network', note: 'AvistaZ network: the same rules and bonus as AvistaZ.' },
@@ -139,36 +138,32 @@ const others = x => x.seeds == null ? null : Math.max(0, x.seeds - (SEEDING_STAT
 // What one torrent earns an hour on that tracker (the count part shared out, for the capped kinds).
 const worth = (x, r, now = Date.now()) => modelOf(r).extra(x, now);
 
-// rows: finished torrents { host, size, state, met, importing, added (ms), seeds, leeches, seedSecs }; ruleOf(host) →
-// the rule. Marks the ones kept for bonus or for few seeders (met = false, bonus/rare = true, keepFor) and returns a
-// summary per tracker that has a bonus.
+// rows: finished torrents { host, size, state, met, importing, scope, added (ms), seeds, leeches, seedSecs }; ruleOf(host) →
+// the rule. A tracker has so many bonus places. Every torrent seeding there that is not free to go fills one (still
+// short of its goal, waiting for its import, or in a category that is left alone). The places left go to the newest
+// downloads that met their goal, so when all are filled the oldest downloads are the ones removed. Marks the ones kept
+// (met = false, bonus/rare = true, keepFor) and returns a summary per tracker that has a bonus.
 function pick(rows, ruleOf, now = Date.now()) {
-  const out = [];
-  for (const host of [...new Set(rows.map(x => x.host).filter(Boolean))]) {
-    const r = ruleOf(host); if (!r) continue;
-    const mine = rows.filter(x => x.host === host), M = modelOf(r);
+  const out = [], by = new Map();
+  // By goal, not by address: a tracker can announce on several.
+  for (const x of rows) { const r = x.host && ruleOf(x.host); if (!r) continue; const k = r.tracker && r.tracker !== '*' && r.tracker !== 'public' ? r.tracker : x.host; if (!by.has(k)) by.set(k, { r, mine: [] }); by.get(k).mine.push(x); }
+  for (const [host, { r, mine }] of by) {
+    const M = modelOf(r), free = x => x.met && !x.importing && x.scope !== false, seeding = x => SEEDING_STATE.test(x.state || '');
     // Few others seeding it: kept, whatever the bonus.
-    if (r.minSeeds > 0) for (const x of mine) { const o = others(x); if (x.met && !x.importing && o != null && o < r.minSeeds) { x.met = false; x.rare = true; x.keepFor = `only ${o} other seeder${o === 1 ? '' : 's'}`; } }
+    if (r.minSeeds > 0) for (const x of mine) { const o = others(x); if (free(x) && o != null && o < r.minSeeds) { x.met = false; x.rare = true; x.keepFor = `only ${o} other seeder${o === 1 ? '' : 's'} (kept while fewer than ${r.minSeeds})`; } }
     const full = M.full(r); if (!(full > 0) || r.model === 'none') continue;
-    const extra = x => M.extra(x, now);
-    const order = (a, b) => (extra(b) - extra(a)) || ((a.size || 0) - (b.size || 0)) || (SEEDING_STATE.test(b.state) - SEEDING_STATE.test(a.state));
+    const extra = x => M.extra(x, now), earns = x => !M.earns || M.earns(x);
     // Trackers that count torrents in groups (TorrentLeech: 100 common, 100 rare) fill each group's places on its own.
-    const groups = M.groups ? M.groups(r) : [{ test: () => true, cap: full }];
+    const groups = M.groups ? M.groups(r) : [{ test: () => true, cap: full }], stays = [];
     for (const gr of groups) {
-    let slots = Math.max(0, gr.cap - mine.filter(x => !x.met && gr.test(x)).length);
-    const can = mine.filter(x => x.met && !x.importing && gr.test(x) && (!M.earns || M.earns(x))).sort(order);
-    for (const x of can) {
-      // AvistaZ: a torrent that earns 1 an hour by itself (old and rare) is worth keeping even past the count.
-      const past = !slots && M.beyond && M.beyond(x, now);
-      if (!slots && !past) continue;
-      if (slots) slots--;
-      const e = Math.round(extra(x) * 100) / 100;
-      x.met = false; x.bonus = true; x.keepFor = `earning bonus points${e ? ` (${M.capped && !M.groups ? '+' : ''}${e} an hour)` : ''}`;
+      const held = mine.filter(x => gr.test(x) && earns(x) && !free(x) && (seeding(x) || x.rare));
+      const kept = mine.filter(x => gr.test(x) && earns(x) && free(x)).sort((a, b) => ((b.added || 0) - (a.added || 0)) || ((a.size || 0) - (b.size || 0))).slice(0, Math.max(0, gr.cap - held.length));
+      for (const x of kept) { x.met = false; x.bonus = true; x.keepFor = `one of the ${full} bonus places on ${host}`; }
+      stays.push([...held, ...kept]);
     }
-    }
-    const kept = mine.filter(x => !x.met), n = kept.length;
+    const n = stays.reduce((a, l) => a + l.length, 0);
     // Only each group's best count (as many as it has places).
-    const earned = groups.reduce((a, gr) => a + kept.filter(gr.test).map(extra).sort((p, q) => q - p).slice(0, gr.cap).reduce((s2, v) => s2 + v, 0), 0);
+    const earned = stays.reduce((a, l, i) => a + l.map(extra).sort((p, q) => q - p).slice(0, groups[i].cap).reduce((s2, v) => s2 + v, 0), 0);
     const perHour = Math.min(M.cap(r), M.base(n, r) + earned);
     out.push({ host, model: r.model || 'each', capped: !!M.capped, keep: full, seeding: Math.min(n, full), short: Math.max(0, full - n),
       perHour: Math.round(perHour * 100) / 100, perDay: Math.round(perHour * 24 * 10) / 10, fullPerHour: Math.round(M.base(full, r) * 100) / 100 });

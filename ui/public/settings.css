@@ -83,3 +83,30 @@ main.sx #m .fqsec>h3{margin:0 0 6px;padding:0 0 8px;border-bottom:1px solid var(
 .fqa p{margin:0 0 10px}.fqa ul,.fqa ol{margin:0 0 10px;padding-left:22px}.fqa li{margin:3px 0}
 .fqa code{font-size:.9em;padding:1px 5px;border-radius:4px;background:var(--s2)}
 .fqa a{color:var(--accent)}
+
+/* Remove after the tracker's seeding goal */
+.sgp .sgmode{margin-top:4px}
+.sgp .sgtop{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--s2)}
+.sgp .sgbig{font-size:22px;margin-right:4px}
+.sgp details.sgs,.sgp details.sgset{margin-top:12px}
+.sgp details.sgset{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
+.sgp summary{cursor:pointer}
+.sgp .sgi{flex-wrap:nowrap;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sgp .sgi:last-of-type{border-bottom:0}
+.sgp .sgi .grow{min-width:0;overflow-wrap:anywhere}
+.sgp .sgi button{flex:none}
+.sgp .sgb{margin-top:8px;font-size:13.5px}
+.sgp .sgstep{margin-top:20px}
+.sgp .sgstep h4{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.sgp .sgstep h4 i{font-style:normal;font-size:13px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--s2);border:1px solid var(--line)}
+.sgp .sgt{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px}
+.sgp .sgt .grow{min-width:0;flex:1}
+.sgp .sgl{margin-top:8px;font-size:14px}
+.sgp .sgt details{margin-top:8px}
+.sgp .sgn{width:76px}
+.sgp .sgr{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
+.sgp .sgr input{width:auto;margin-top:3px}
+.sgp .sgr small{display:block}
+.sgp [hidden]{display:none!important}
+html .panel.sgp .seg.sgmode button.on,html .panel.sgp .seg.sgmode button.on:hover:not(:disabled){background:var(--accent)!important;color:#111!important}
+@media(max-width:600px){.sgp .sgtop .grow{flex:1 0 100%}.sgp .sgn{width:62px}.sgp .sgr input{min-height:0;margin-top:4px}}

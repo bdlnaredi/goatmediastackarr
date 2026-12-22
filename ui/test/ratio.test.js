@@ -22,7 +22,7 @@ test('torrents below their tracker rule are listed, asked about before removing,
     r = (await a.get('/api/ratio')).data;
     const t = r.trackers.find(x => x.host === 'private-hd.net');
     assert.equal(t.n, 1); assert.equal(t.up, 4e9); assert.equal(t.ratio, 0.4); assert.equal(t.risk, 1); assert.deepEqual(t.rule, { tracker: 'private-hd.net', ratio: 1, days: 7, how: 'either' });
-    assert.equal(r.risk.length, 1); assert.equal(r.risk[0].hash, gm.hash); assert.match(r.risk[0].need, /ratio 1 \(now 0\.40\) or 7 days seeding \(now 0\)/); assert.equal(r.risk[0].stopped, false);
+    assert.equal(r.risk.length, 1); assert.equal(r.risk[0].hash, gm.hash); assert.match(r.risk[0].need, /ratio 1 \(now 0\.40\) or 7 days seeding \(now 0\.1\)/); assert.equal(r.risk[0].stopped, false);
     // Removing it asks first; with force it goes.
     let d = await a.post(`/api/qb/${id}/act`, { action: 'delete', hashes: [gm.hash] });
     assert.equal(d.status, 409); assert.equal(d.data.risk[0].name, gm.name);

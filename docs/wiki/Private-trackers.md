@@ -4,12 +4,19 @@ Settings → Download rules (and *Download rules* in the app). Everything here i
 
 ## Seeding goals
 
-**Remove after the tracker's seeding goal** has two sets of rules:
+**Remove after the tracker's seeding goal** has one switch:
+
+- **Manual**: nothing is removed by itself. Torrents that met their goal but are still seeding are listed, each with **Remove**, and **Remove all**.
+- **Automatic**: they are removed by themselves, checked every 10 minutes.
+
+The list says for every other finished torrent why it is still there: waiting for Sonarr or Radarr, kept for bonus points, few other seeders, stopped before its goal, still seeding, or no goal for its tracker. If a tracker's torrents show under *No goal for its tracker* although you gave it one, the torrent uses another address: choose which tracker it is under Settings, step 2.
+
+There are two sets of goals:
 
 - **Private trackers**, each with its own goal (a ratio or hours to seed), what happens when it is met (**remove** or **stop**, kept ready to seed again), and **Any other private tracker** for the rest. **Fill in a tracker's rules** knows IPTorrents, TorrentDay, TorrentLeech, SceneTime, the AvistaZ network (AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ), FileList, BeyondHD, Blutopia, Aither, LST, OnlyEncodes, Fearnopeer, DesiTorrents, PassThePopcorn, BroadcasTheNet, MoreThanTV and any other UNIT3D or Gazelle site, and says where each number comes from.
 - **Public trackers**: one rule for all of them: done as soon as they finish downloading, or after a ratio or some days; then removed or stopped.
 
-Private or public comes from the torrent itself (and from Prowlarr). Nothing is removed before Sonarr or Radarr has imported it. It works with qBittorrent, ruTorrent and Deluge.
+Private or public comes from the torrent itself (and from Prowlarr). Nothing is removed before Sonarr or Radarr has imported it. Copies made by cross-seed follow the goal of their own tracker, and files another torrent still seeds are kept. It works with qBittorrent, ruTorrent and Deluge.
 
 ![Seeding goals](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/seeding-goals.png)
 
@@ -17,12 +24,12 @@ Private or public comes from the torrent itself (and from Prowlarr). Nothing is 
 
 Trackers pay bonus their own way, and each tracker's rule says which:
 
-- **The same for each torrent, up to a number** (IPTorrents: 0.2 points an hour, up to 15; TorrentDay likewise): exactly that many keep seeding.
+- **The same for each torrent, up to a number** (IPTorrents: 0.2 points an hour, up to 15; TorrentDay likewise): that many keep seeding.
 - **The AvistaZ formula**: by how many torrents seed (full at 100), plus extra for old, rarely seeded, big and huge ones.
 - **TorrentLeech**: two groups of 100 places (more than 5 seeders; up to 5), each filled on its own, with size and rarity extras.
-- **UNIT3D** and **Gazelle**: every torrent earns by age, size, seeding time and seeders; you choose how many of the best keep seeding.
+- **UNIT3D** and **Gazelle**: every torrent earns by age, size, seeding time and seeders; you choose how many keep seeding.
 
-Places go first to torrents still short of their goal, then to the best earners, then the smallest (same points, least space). **Keep seeding while fewer than** so many others seed protects torrents few people have.
+Places go first to torrents still short of their goal, then to the newest downloads. When all are filled, the oldest downloads that met their goal are removed first. **Also keep it while fewer than** so many others seed protects torrents few people have.
 
 ## Ratio keeper
 

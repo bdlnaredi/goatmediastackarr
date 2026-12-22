@@ -126,6 +126,9 @@ function create(opts = {}) {
       return json(res, [{ ...file, movie: mv ? { id: mv.id, title: mv.title, year: mv.year } : null, rejections: mv ? file.rejections : [{ reason: 'Unknown Movie' }] }]);
     }
     if (p === '/api/v3/queue/details') return json(res, (st.queueDetails || []).filter(r => (q.get('movieId') && +r.movieId === +q.get('movieId')) || (q.get('seriesId') && +r.seriesId === +q.get('seriesId'))));
+    if (st.arrDown === type) { res.writeHead(503); return res.end('{}'); }
+    if (p === '/api/v3/downloadclient' && m === 'GET' && st.arrCat) return json(res, [{ id: 1, name: 'qBittorrent', implementation: 'QBittorrent', fields: [{ name: tv ? 'tvCategory' : 'movieCategory', value: tv ? 'tv' : 'movies' }] }]);
+    if (p === '/api/v3/history' && q.get('downloadId')) return json(res, { records: (st.arrHist || []).filter(r => r.app === type && r.downloadId === q.get('downloadId')) });
     if (p === '/api/v3/queue') return json(res, { records: [{ id: 1, title: 'Harbor.Lights.S04E06', size: 1.4e9, sizeleft: 5e8, timeleft: '00:12:00', status: 'downloading', trackedDownloadStatus: 'ok', series: { title: 'Harbor Lights' }, movie: { title: 'Glass Meridian' }, seriesId: 1, episodeId: 1406, seasonNumber: 4, episode: { seasonNumber: 4, episodeNumber: 6, title: 'Episode 6' }, movieId: 1 },
       { id: 2, title: 'Stuck.Release.1080p', size: 2e9, sizeleft: 2e9, status: 'warning', trackedDownloadStatus: 'warning', statusMessages: [{ messages: ['No files found are eligible for import'] }], series: { title: 'Night Shift' }, seriesId: 2, episodeId: 2101, episode: { seasonNumber: 1, episodeNumber: 1 } }].slice(0, tv ? 2 : 1).concat((st.importing || []).map((h, i) => ({ id: 90 + i, title: 'Importing', downloadId: h.toUpperCase(), trackedDownloadState: 'importPending' }))), totalRecords: 2 });
     if (p === '/api/v3/release' && m === 'GET') st.lastRelease = q.toString();
