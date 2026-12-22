@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Audiobookshelf is no longer built in.** It is gone from the container, the Unraid template and the start order (the container is smaller and builds faster). An Audiobookshelf you run yourself can still be added under Settings → Apps, and Home still shows *Continue listening* from it. Its settings in `/config/audiobookshelf` are left as they were.
 ## v1.0.45.2 — 2026-12-21
 
 - **Wizarr invite links fixed**: Wizarr answers with only the end of the link (`/j/CODE`), which came out as a broken link. The link is now made whole with Wizarr's outside address (Stack → From outside your home) or, without one, your server's address and Wizarr's port. Links for a few days now last a week (Wizarr has a day, a week, a month or for ever), not for ever, and a Wizarr with no media server added gets a clear message.

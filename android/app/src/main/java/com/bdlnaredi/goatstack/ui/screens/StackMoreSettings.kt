@@ -107,7 +107,7 @@ private val ENGINE_NOTES = mapOf(
     "sonarr" to "Shows", "radarr" to "Movies", "lidarr" to "Music", "prowlarr" to "Indexers", "bazarr" to "Subtitles",
     "qbittorrent" to "Torrents", "rutorrent" to "Torrents · page on port 8090", "deluge" to "Torrents · page on port 8112", "sabnzbd" to "Usenet", "jellyfin" to "Media server", "plex" to "Media server",
     "seerr" to "Requests", "tautulli" to "Plex statistics", "flaresolverr" to "Cloudflare helper",
-    "transmission" to "Torrents", "nzbget" to "Usenet", "emby" to "Media server · port 8097", "audiobookshelf" to "Audiobooks and podcasts · port 13378",
+    "transmission" to "Torrents", "nzbget" to "Usenet", "emby" to "Media server · port 8097", 
     "kometa" to "Plex collections and badges", "byparr" to "Cloudflare helper", "wizarr" to "Invite links · port 5690",
 )
 

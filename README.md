@@ -4,7 +4,7 @@
 
 <p align="center"><b>Your whole media server in one container.</b><br>
 Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser, already set up and talking to each other,<br>
-plus Plex, Tautulli, Emby, Audiobookshelf, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Unpackerr, cross-seed and autobrr when you switch them on,<br>
+plus Plex, Tautulli, Emby, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Unpackerr, cross-seed and autobrr when you switch them on,<br>
 behind one web page, one Android app and one login, with a VPN and kill switch for the download apps.</p>
 
 <p align="center">
@@ -70,7 +70,6 @@ Each one has its own **App:** switch in the Unraid template (Yes/No); see [Switc
 | **Plex** | A built-in Plex server (downloaded from plex.tv on first start) | off |
 | **Tautulli** | Plex statistics, Stats and Year in review | off |
 | **Emby** | A media server like Jellyfin, on port 8097 (downloaded on first start) | off |
-| **Audiobookshelf** | Audiobooks and podcasts, with its own phone app, on port 13378 | off |
 | **ruTorrent** | Another torrent app (rTorrent), with its own page | off |
 | **Deluge** | Another torrent app, with its own page | off |
 | **Transmission** | Another torrent app, its page through the Stack page | off |
@@ -114,7 +113,7 @@ Five steps, about ten minutes, most of it waiting.
    | `/config` | `/mnt/user/appdata/goatmediastackarr` (every app's settings: back this up) |
    | `/media` | `/mnt/user/media` (your library) |
    | `/downloads` | `/mnt/user/downloads` (torrents and usenet) |
-   | Ports | `2806` GoatMediaStackarr · `8096` Jellyfin · `5055` Seerr · and only if turned on: `32400` Plex, `8097` Emby, `13378` Audiobookshelf, `5690` Wizarr, `8090` ruTorrent, `8112` Deluge |
+   | Ports | `2806` GoatMediaStackarr · `8096` Jellyfin · `5055` Seerr · and only if turned on: `32400` Plex, `8097` Emby, `5690` Wizarr, `8090` ruTorrent, `8112` Deluge |
    | Extra parameters | `--cap-add=NET_ADMIN --device=/dev/net/tun --sysctl net.ipv4.conf.all.src_valid_mark=1 --sysctl net.ipv4.conf.all.rp_filter=2` |
 
    Not on Unraid? Use [`docker-compose.yml`](docker-compose.yml).
@@ -140,7 +139,6 @@ What the ones that start off need:
 - **Plex**: map port 32400, put a claim code from [plex.tv/claim](https://plex.tv/claim) in `PLEX_CLAIM` and start within 4 minutes. Its libraries are made for you. Plex isn't shipped in the image (it isn't open source); it is downloaded from plex.tv on first start, like the official container. `PLEX_UPDATE=false` keeps the installed version. Already have a Plex server? Add it under Settings → Apps instead; both work alongside Jellyfin.
 - **Tautulli**: Plex statistics, Stats, Year in review and *Catch me up* (needs Plex).
 - **Emby**: a media server like Jellyfin, on port 8097, set up with Movies, TV Shows and Music libraries and an admin login (on the Stack page). Everything that works with Jellyfin works with it: Continue watching, Recently added, title pages, watch parties, offline saving.
-- **Audiobookshelf**: audiobooks and podcasts on port 13378. Put audiobooks in `media/audiobooks` (one folder per book); Audiobooks and Podcasts libraries and an admin login are made for you, and Home shows *Continue listening* and *Recently added*.
 - **ruTorrent**, **Deluge**, **Transmission** and **NZBGet**: more download apps next to qBittorrent and SABnzbd ([below](#rutorrent-and-deluge)). Sonarr, Radarr and Lidarr get them as download clients, they follow qBittorrent and SABnzbd onto the VPN, and the Downloads and Usenet pages show them all together.
 - **FlareSolverr** and **Byparr**: for when indexer sites show Cloudflare's "checking your browser" page. They are downloaded on first start, added to Prowlarr as a proxy with the tag `flaresolverr` (Byparr gets `byparr` when both run; tag the sites that need it), and follow Prowlarr onto the VPN. FlareSolverr is x86 only.
 - **Unpackerr**: unpacks downloads that arrive as `.rar` (or `.zip`, `.7z`) archives, waits for the import, then removes the unpacked copy (the archive keeps seeding). `UNPACKERR_PROTOCOLS=torrent,usenet` also handles usenet.
@@ -201,7 +199,7 @@ The front door: what's playing and who is watching (with *End stream* and a mess
 - **On the way to your library**: how many titles are searching, downloading, importing, stuck or missing, one tap from the full list.
 - **Festival rows** around Diwali, Holi, Navratri, Eid, Christmas, New Year, Republic Day and Independence Day: movies for the festival that are here, and some to ask for.
 - **Leaving soon** (when space rules are on), with **Keep it** for everyone.
-- **Continue watching** and **Recently added** from Plex, Jellyfin or Emby, **Continue listening** from Audiobookshelf, Radarr's and Sonarr's newest, top rated, coming up and a drifting poster wall.
+- **Continue watching** and **Recently added** from Plex, Jellyfin or Emby, **Continue listening** from your own Audiobookshelf (Settings → Apps), Radarr's and Sonarr's newest, top rated, coming up and a drifting poster wall.
 - **🎲 Surprise me**: three titles from your library you haven't watched, leaning to the genres you watch most. Pick movie or show, how long, a mood (funny, exciting, feel-good, thoughtful, scary, mind-bending) and family-friendly.
 - **Because you watched**: suggestions from what each person actually watched, with *Not interested*.
 - **Screen time left today** for profiles that have a limit, and the **monthly report** in the first week of the month.
@@ -416,7 +414,7 @@ Settings changed on the Stack page are saved in `appdata/goatmediastackarr/goat/
 
 ## From outside your home
 
-GoatMediaStackarr's own page (port 2806) is the way in to everything except Jellyfin, Seerr, Plex, Emby, Audiobookshelf, Wizarr, ruTorrent and Deluge, which have their own ports. The other apps' own pages are at `/engines/<app>/` (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Tautulli, autobrr), for admins, signed in through GoatMediaStackarr.
+GoatMediaStackarr's own page (port 2806) is the way in to everything except Jellyfin, Seerr, Plex, Emby, Wizarr, ruTorrent and Deluge, which have their own ports. The other apps' own pages are at `/engines/<app>/` (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Tautulli, autobrr), for admins, signed in through GoatMediaStackarr.
 
 - **Tailscale** (the Unraid plugin): use `http://<unraid's tailscale name>:2806` in the browser and the app; the other ports work as they are. Best for watching away from home.
 - **Cloudflare Tunnel**: point a hostname such as `goat.example.com` at port 2806, give Jellyfin and Seerr their own hostnames, and enter those on the Stack page under *From outside your home*. Cloudflare's terms don't allow streaming lots of video through a free tunnel.
@@ -436,7 +434,6 @@ On the Stack page, **Bring in your current setup** copies shows, movies, artists
 /media/tv            TV shows (Sonarr, Jellyfin "TV Shows")
 /media/movies        Movies (Radarr, Jellyfin "Movies")
 /media/music         Music (Lidarr, Jellyfin "Music")
-/media/audiobooks    Audiobooks (Audiobookshelf)
 /downloads/torrents  qBittorrent, ruTorrent, Deluge and Transmission
 /downloads/usenet    SABnzbd and NZBGet
 ```

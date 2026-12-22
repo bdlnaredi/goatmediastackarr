@@ -13,8 +13,6 @@ out BAZARR_VERSION "$(gh_latest morpheus65535/bazarr)"
 out SABNZBD_VERSION "$(gh_latest sabnzbd/sabnzbd)"
 out KOMETA_VERSION "$(gh_latest Kometa-Team/Kometa)"
 out RTORRENT_VERSION "$(gh_latest rakshasa/rtorrent)"
-# Audiobookshelf stays on version 2 for now (version 3 is a rewrite with a one-way database change).
-out AUDIOBOOKSHELF_VERSION "$(curl -fsSL --retry 3 --retry-delay 3 "${auth[@]}" "https://api.github.com/repos/advplyr/audiobookshelf/releases?per_page=100" 2>/dev/null | jq -er '[.[] | select(.prerelease | not) | .tag_name | select(startswith("v2."))][0] // empty' 2>/dev/null)"
 out WIZARR_VERSION "$(gh_latest wizarrrr/wizarr)"
 out S6_OVERLAY_VERSION "$(gh_latest just-containers/s6-overlay)"
 out SONARR_VERSION "$(gh_latest Sonarr/Sonarr)"

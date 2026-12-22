@@ -15,14 +15,13 @@ const ORDER = [
   ['qbittorrent', 'rutorrent', 'deluge', 'transmission', 'sabnzbd', 'nzbget'], // 2. the download apps
   ['prowlarr'],                                                             // 3. indexers (uses 1, sends to 2)
   ['sonarr', 'radarr', 'lidarr'],                                           // 4. the main apps (use 2 and 3)
-  ['plex', 'jellyfin', 'emby', 'audiobookshelf'],                           // 5. the media servers
+  ['plex', 'jellyfin', 'emby'],                                             // 5. the media servers
   ['bazarr', 'unpackerr', 'cross-seed', 'autobrr', 'tautulli', 'seerr', 'kometa', 'wizarr'], // 6. apps that use 4 and 5
 ];
 // Where each one answers once it is ready (inside the container). rTorrent and Deluge: their downloaders, not their pages.
 const PORT = {
   flaresolverr: 8191, byparr: 8192, qbittorrent: 8080, rutorrent: 5000, deluge: 58846, transmission: 9091, sabnzbd: 8085,
   nzbget: 6789, prowlarr: 9696, sonarr: 8989, radarr: 7878, lidarr: 8686, plex: 32400, jellyfin: 8096, emby: 8097,
-  audiobookshelf: 13378,
 };
 
 const stepOf = app => ORDER.findIndex(s => s.includes(app));

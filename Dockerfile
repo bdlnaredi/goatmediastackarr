@@ -143,27 +143,6 @@ RUN (for i in 1 2 3 4 5; do apt-get update && exit 0; echo "apt-get update faile
     node -e "console.log('cross-seed', require('/opt/cross-seed/node_modules/cross-seed/package.json').version)" && \
     node -p "require('/opt/cross-seed/node_modules/cross-seed/package.json').version" > /opt/cross-seed/.goat-version
 
-# ---------- Audiobookshelf (audiobooks and podcasts), built from its own release: its page, then its server ----------
-FROM node:${NODE_VERSION}-bookworm AS audiobookshelf
-ARG AUDIOBOOKSHELF_VERSION=latest
-ARG REFRESH=
-RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
-    set -e; tag="${AUDIOBOOKSHELF_VERSION}"; \
-    # Kept on version 2 for now: version 3 is a rewrite (another page, Node 24, a one-way database change).
-    [ "$tag" = latest ] && tag=$(curl -fsSL --retry 4 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/advplyr/audiobookshelf/releases?per_page=100" | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).map(r=>r.tag_name).find(t=>/^v2\./.test(t))'); \
-    echo "Audiobookshelf $tag"; \
-    git clone -q --depth 1 --branch "$tag" https://github.com/advplyr/audiobookshelf /opt/audiobookshelf; \
-    cd /opt/audiobookshelf/client && npm ci --no-audit --no-fund && npm run generate && rm -rf node_modules .nuxt; \
-    cd /opt/audiobookshelf && npm ci --omit=dev --no-audit --no-fund; \
-    # Security fixes its release does not have yet (the image scan blocks on them): newer patch versions of these.
-    # Its build tools (node-gyp and the tar it unpacks with) are dropped: the database driver is already built.
-    npm pkg set overrides.form-data='^4.0.4' overrides.proxy-addr='^2.0.8' overrides.tar='^8.0.2' overrides.uuid='^11.1.1' \
-      dependencies.sequelize='^6.37.4' dependencies.axios='^0.36.0' dependencies.nodemailer='^10.1.4' && \
-    npm update --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund; \
-    node -e 'const s=require("sqlite3");new s.Database(":memory:").get("select 1 x",(e,r)=>{if(e||!r)process.exit(1)});require("axios");require("nodemailer");require("sequelize")'; \
-    rm -rf .git test docs .github; \
-    test -f /opt/audiobookshelf/client/dist/index.html; echo "${tag#v}" > /opt/audiobookshelf/.goat-version
-
 # ---------- Wizarr (invite links for Plex, Jellyfin and Emby), with its own Python (uv) and its page's styles and scripts ----------
 FROM node:${NODE_VERSION}-bookworm AS wizarr
 ARG WIZARR_VERSION=latest
@@ -394,7 +373,6 @@ COPY --from=kometa /opt/kometa /opt/kometa
 # Node.js for the UI, the wiring script and Seerr.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=crossseed /opt/cross-seed /opt/cross-seed
-COPY --from=audiobookshelf /opt/audiobookshelf /opt/audiobookshelf
 COPY --from=wizarr /opt/wizarr /opt/wizarr
 COPY --from=seerr /app /opt/seerr
 
@@ -423,7 +401,7 @@ RUN chmod +x /opt/goat/bin/*.sh /opt/goat/bin/*.js && \
     # what an update changed.
     v=/opt/goat/versions && cp /opt/bazarr/.goat-version $v/bazarr && cp /opt/sabnzbd/.goat-version $v/sabnzbd && \
     cp /opt/rtorrent/.goat-version $v/rtorrent && cp /opt/deluge/.goat-version $v/deluge && \
-    cp /opt/kometa/.goat-version $v/kometa && cp /opt/audiobookshelf/.goat-version $v/audiobookshelf && cp /opt/wizarr/.goat-version $v/wizarr && \
+    cp /opt/kometa/.goat-version $v/kometa && cp /opt/wizarr/.goat-version $v/wizarr && \
     dpkg-query -W -f='${Version}' transmission-daemon | sed 's/[-+~].*//' > $v/transmission && \
     jq -r .commitTag /opt/seerr/committag.json > $v/seerr && \
     dpkg-query -W -f='${Version}' jellyfin-server | sed 's/[+-].*//' > $v/jellyfin && \
@@ -437,8 +415,8 @@ VOLUME ["/config"]
 # 2806 = GoatMediaStackarr, 8096 = Jellyfin, 5055 = Seerr's request page, 32400 = Plex (when turned on), 50413 = torrent port when the VPN is off
 # (not 6881: trackers block 6881-6889; set TORRENT_PORT for another one). When turned on: 8090 = ruTorrent, 8112 = Deluge,
 # with 50414 and 50415 as their torrent ports.
-# 8097 = Emby, 13378 = Audiobookshelf, 5690 = Wizarr (when turned on); 50416 = Transmission's torrent port.
-EXPOSE 2806 8096 5055 32400 50413 50413/udp 8090 8112 50414 50414/udp 50415 50415/udp 8097 13378 5690 50416 50416/udp
+# 8097 = Emby, 5690 = Wizarr (when turned on); 50416 = Transmission's torrent port.
+EXPOSE 2806 8096 5055 32400 50413 50413/udp 8090 8112 50414 50414/udp 50415 50415/udp 8097 5690 50416 50416/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
   CMD curl -fsS http://127.0.0.1:2806/api/health >/dev/null || exit 1

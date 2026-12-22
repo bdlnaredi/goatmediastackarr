@@ -62,7 +62,7 @@ if [[ "${GOAT_LOW_MEMORY:-true}" != false ]]; then
   export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072
   case "$name" in
     sonarr|radarr|lidarr|prowlarr|jellyfin|emby) export DOTNET_gcServer=0 DOTNET_GCConserveMemory=5 DOTNET_TieredPGO=0 ;;
-    ui|seerr|cross-seed|sitefetch|audiobookshelf) export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=4" ;;
+    ui|seerr|cross-seed|sitefetch) export NODE_OPTIONS="${NODE_OPTIONS:-} --max-semi-space-size=4" ;;
   esac
 fi
 case "$name" in
@@ -280,13 +280,6 @@ case "$name" in
       OCL_ICD_VENDORS=$A/extra/etc/OpenCL/vendors PCI_IDS_PATH=$A/share/hwdata/pci.ids SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
     mkdir -p /config/emby/data && chown "$PUID:$PGID" /config/emby/data
     cmd=("$A/system/EmbyServer" -programdata /config/emby/data -ffdetect "$A/bin/ffdetect" -ffmpeg "$A/bin/ffmpeg" -ffprobe "$A/bin/ffprobe" -restartexitcode 3) ;;
-  audiobookshelf)
-    # Audiobookshelf on its own port (13378) with its own sign-in (made for you; see the Stack page).
-    cd /opt/audiobookshelf || exit 1
-    mkdir -p /config/audiobookshelf/config /config/audiobookshelf/metadata && chown -R "$PUID:$PGID" /config/audiobookshelf
-    export NODE_ENV=production PORT="${GOAT_PORT_AUDIOBOOKSHELF:-13378}" HOST=0.0.0.0 CONFIG_PATH=/config/audiobookshelf/config METADATA_PATH=/config/audiobookshelf/metadata \
-      FFMPEG_PATH=/usr/local/bin/ffmpeg FFPROBE_PATH=/usr/local/bin/ffprobe SOURCE=docker
-    cmd=(/usr/local/bin/node index.js) ;;
   kometa)
     # Kometa: Plex collections and overlays. GoatMediaStackarr writes its config.yml (Stack page, Kometa); it then runs
     # every night at the time set there, and once straight away when asked (the run-now file).

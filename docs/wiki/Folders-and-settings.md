@@ -6,8 +6,6 @@
 /media/tv            TV shows (Sonarr; Jellyfin, Emby and Plex "TV Shows")
 /media/movies        Movies (Radarr; "Movies")
 /media/music         Music (Lidarr; "Music")
-/media/audiobooks    Audiobooks (Audiobookshelf)
-/media/podcasts      Podcasts (Audiobookshelf)
 /downloads/torrents  qBittorrent, ruTorrent, Deluge and Transmission
 /downloads/usenet    SABnzbd and NZBGet
 ```

@@ -2,7 +2,7 @@
 
 # GoatMediaStackarr
 
-**Your whole media server in one container.** Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser come already set up and talking to each other. Plex, Tautulli, Emby, Audiobookshelf, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Unpackerr, cross-seed and autobrr are there when you switch them on. All of it sits behind one web page, one Android app and one login, with a VPN and kill switch for the download apps.
+**Your whole media server in one container.** Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, qBittorrent, SABnzbd, Jellyfin, Seerr and File Browser come already set up and talking to each other. Plex, Tautulli, Emby, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Unpackerr, cross-seed and autobrr are there when you switch them on. All of it sits behind one web page, one Android app and one login, with a VPN and kill switch for the download apps.
 
 ![Home in the Aurora style](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/style-aurora.png)
 

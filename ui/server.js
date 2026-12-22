@@ -583,8 +583,7 @@ const goatStatus = () => {
       qbittorrent: sec.qbitUser && db.services.some(x => x.managed === 'qbittorrent') ? { user: sec.qbitUser, pass: sec.qbitPass } : null,
       rutorrent: sec.rutorrentPass && db.services.some(x => x.managed === 'rutorrent') ? { user: sec.rutorrentUser, pass: sec.rutorrentPass } : null,
       deluge: sec.delugePass && db.services.some(x => x.managed === 'deluge') ? { user: '(password only)', pass: sec.delugePass } : null,
-      emby: sec.embyPass && db.services.some(x => x.managed === 'emby') ? { user: sec.embyUser, pass: sec.embyPass } : null,
-      audiobookshelf: sec.absPass && db.services.some(x => x.managed === 'audiobookshelf') ? { user: sec.absUser, pass: sec.absPass } : null } };
+      emby: sec.embyPass && db.services.some(x => x.managed === 'emby') ? { user: sec.embyUser, pass: sec.embyPass } : null } };
 };
 // For the setup checklist: how many indexers the built-in Prowlarr has and how many news servers SABnzbd has.
 // null when that app is off or not answering.
@@ -635,7 +634,7 @@ goatSync(); goatOwnPlex();
 // so an update (the weekly rebuild, say) says what it changed: on the Stack page, in the bell, and to alert channels.
 const GOAT_VERSIONS = process.env.GOAT_VERSIONS || '/opt/goat/versions.json';
 const APP_NAME = { sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', prowlarr: 'Prowlarr', bazarr: 'Bazarr', qbittorrent: 'qBittorrent', sabnzbd: 'SABnzbd', jellyfin: 'Jellyfin', seerr: 'Seerr', tautulli: 'Tautulli', rutorrent: 'ruTorrent', rtorrent: 'rTorrent', deluge: 'Deluge',
-  transmission: 'Transmission', nzbget: 'NZBGet', emby: 'Emby', audiobookshelf: 'Audiobookshelf', kometa: 'Kometa', byparr: 'Byparr', wizarr: 'Wizarr' };
+  transmission: 'Transmission', nzbget: 'NZBGet', emby: 'Emby', kometa: 'Kometa', byparr: 'Byparr', wizarr: 'Wizarr' };
 const appVersions = () => (goatRead(GOAT_VERSIONS) || {}).apps || {};
 function goatVersionCheck() {
   const now = appVersions(); if (!Object.keys(now).length) return;
@@ -661,7 +660,7 @@ const APP_REPOS = { sonarr: 'Sonarr/Sonarr', radarr: 'Radarr/Radarr', lidarr: 'L
   sabnzbd: 'sabnzbd/sabnzbd', qbittorrent: 'userdocs/qbittorrent-nox-static', jellyfin: 'jellyfin/jellyfin', seerr: 'seerr-team/seerr', tautulli: 'Tautulli/Tautulli',
   rutorrent: 'Novik/ruTorrent', rtorrent: 'rakshasa/rtorrent', filebrowser: 'filebrowser/filebrowser', unpackerr: 'Unpackerr/unpackerr', autobrr: 'autobrr/autobrr',
   'cross-seed': 'cross-seed/cross-seed', flaresolverr: 'FlareSolverr/FlareSolverr', transmission: 'transmission/transmission', nzbget: 'nzbgetcom/nzbget',
-  audiobookshelf: 'advplyr/audiobookshelf', kometa: 'Kometa-Team/Kometa', wizarr: 'wizarrrr/wizarr' };
+  kometa: 'Kometa-Team/Kometa', wizarr: 'wizarrrr/wizarr' };
 const APP_TITLES = { ...APP_NAME, filebrowser: 'File Browser', unpackerr: 'Unpackerr', autobrr: 'autobrr', 'cross-seed': 'cross-seed', flaresolverr: 'FlareSolverr' };
 const cleanVer = v => String(v || '').trim().replace(/^(v|release-)/i, '').replace(/_v[0-9.]+$/, '');
 // Every number counts (Sonarr has four: 4.0.11.2680); a version with fewer numbers is padded with zeros.
@@ -5299,7 +5298,7 @@ const goatServer = http.createServer(async (req, res) => {
       // The addresses Jellyfin, Seerr and Plex have from outside the home (a Cloudflare hostname, say), for the Open buttons.
       if (p === '/api/goat/outside') {
         const b = await readBody(req), o = {};
-        for (const k of ['jellyfin', 'seerr', 'plex', 'rutorrent', 'deluge', 'transmission', 'nzbget', 'emby', 'audiobookshelf', 'wizarr']) { const v = String(b[k] || '').trim().replace(/\/+$/, ''); if (v && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v)) return send(res, 400, { error: `The ${k} address must start with https:// (or http://)` }); if (v) o[k] = v.slice(0, 300); }
+        for (const k of ['jellyfin', 'seerr', 'plex', 'rutorrent', 'deluge', 'transmission', 'nzbget', 'emby', 'wizarr']) { const v = String(b[k] || '').trim().replace(/\/+$/, ''); if (v && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v)) return send(res, 400, { error: `The ${k} address must start with https:// (or http://)` }); if (v) o[k] = v.slice(0, 300); }
         db.settings.outside = o; save(); goatLinks(); return send(res, 200, o);
       }
       if (p === '/api/goat/settings') {

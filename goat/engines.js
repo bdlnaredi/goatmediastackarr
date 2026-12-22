@@ -48,8 +48,6 @@ const ENGINES = {
   // Emby: a media server like Jellyfin (its own port, 8097, since Jellyfin has 8096). Free to use but not open
   // source, so like Plex it is downloaded from Emby's releases on first start instead of being in the image.
   emby:        { name: 'Emby',        port: 8097, base: '' },
-  // Audiobookshelf: audiobooks and podcasts, with its own phone app and its own sign-in (port 13378).
-  audiobookshelf: { name: 'Audiobookshelf', port: 13378, base: '' },
   // Kometa: makes Plex collections (trending, award winners…) and poster overlays (4K, HDR) once a night. No page.
   kometa:      { name: 'Kometa',      port: 0, base: '' },
   // Byparr: gets past Cloudflare checks like FlareSolverr (same API), with a Firefox-based browser that works on

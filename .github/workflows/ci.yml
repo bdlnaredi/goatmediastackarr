@@ -101,7 +101,7 @@ jobs:
           docker run -d --name goat -p 2806:2806 -p 8096:8096 \
             -e PUID=1001 -e PGID=121 -e TZ=Asia/Kolkata \
             -e GOAT_APP_RUTORRENT=true -e GOAT_APP_DELUGE=true -e GOAT_APP_TAUTULLI=true -e GOAT_APP_UNPACKERR=true -e GOAT_APP_CROSS_SEED=true -e GOAT_APP_AUTOBRR=true \
-            -e GOAT_APP_TRANSMISSION=true -e GOAT_APP_NZBGET=true -e GOAT_APP_AUDIOBOOKSHELF=true -e GOAT_APP_WIZARR=true -e GOAT_APP_KOMETA=true \
+            -e GOAT_APP_TRANSMISSION=true -e GOAT_APP_NZBGET=true -e GOAT_APP_WIZARR=true -e GOAT_APP_KOMETA=true \
             -v /tmp/goat/config:/config -v /tmp/goat/media:/media -v /tmp/goat/downloads:/downloads \
             --cap-add=NET_ADMIN --device=/dev/net/tun \
             --sysctl net.ipv4.conf.all.src_valid_mark=1 --sysctl net.ipv4.conf.all.rp_filter=2 \
@@ -125,7 +125,6 @@ jobs:
             [autobrr]=http://127.0.0.1:7474/engines/autobrr/api/healthz/liveness
             [transmission]=http://127.0.0.1:9091/engines/transmission/web/
             [nzbget]=http://127.0.0.1:6789/
-            [audiobookshelf]=http://127.0.0.1:13378/healthcheck
             [wizarr]=http://127.0.0.1:5690/
             [wizarr-scripts]=http://127.0.0.1:5690/static/js/vendor/htmx.min.js
             [ui]=http://127.0.0.1:2806/api/health )

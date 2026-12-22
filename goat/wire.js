@@ -248,32 +248,6 @@ async function wireEmby(s, on) {
   return { out, apiKey: k && k.AccessToken };
 }
 
-// ---------- Audiobookshelf (optional) ----------
-// Its first start asks for the admin account (made here), then the Audiobooks and Podcasts libraries, and a key for
-// GoatMediaStackarr's Home (an API key on newer versions, the account's token on older ones).
-const ABS = E.url('audiobookshelf');
-async function wireAudiobookshelf(s) {
-  const st = await waitFor('Audiobookshelf', async () => { const d = (await http('GET', `${ABS}/status`)).data; if (!d || !('isInit' in d)) throw new Error('Audiobookshelf is still starting'); return d; });
-  const out = {};
-  if (!st.isInit) { await http('POST', `${ABS}/init`, { body: { newRoot: { username: s.absUser, password: s.absPass } } }); out.setup = 'done'; } else out.setup = 'already done';
-  const login = (await http('POST', `${ABS}/login`, { body: { username: s.absUser, password: s.absPass } })).data || {};
-  const user = login.user || {}, tok = login.accessToken || user.accessToken || user.token;
-  if (!tok) throw new Error('could not sign in to Audiobookshelf with the account made for you');
-  const h = { Authorization: 'Bearer ' + tok };
-  const libs = ((await http('GET', `${ABS}/api/libraries`, { headers: h })).data || {}).libraries || [];
-  for (const [name, dir, mediaType] of [['Audiobooks', E.DIRS.audiobooks, 'book'], ['Podcasts', E.DIRS.podcasts, 'podcast']]) {
-    if (libs.some(l => l.name === name || (l.folders || []).some(f => f.fullPath === dir))) { out[name] = 'already there'; continue; }
-    await http('POST', `${ABS}/api/libraries`, { headers: h, body: { name, mediaType, folders: [{ fullPath: dir }], icon: mediaType === 'podcast' ? 'podcast' : 'audiobookshelf' } });
-    out[name] = 'added';
-  }
-  // A key that does not expire: an API key (2.26 and later), else the account's own token.
-  let key = '';
-  try { const k = (await http('POST', `${ABS}/api/api-keys`, { headers: h, body: { name: 'GoatMediaStackarr', userId: user.id, isActive: true } })).data; key = (k && (k.apiKey && (k.apiKey.apiKey || k.apiKey.token) || k.token)) || ''; } catch {}
-  if (!key) key = user.token || tok;
-  out.apiKey = key ? 'ready' : 'missing';
-  return { out, apiKey: key };
-}
-
 // ---------- FlareSolverr (optional) ----------
 // Added to Prowlarr as its FlareSolverr proxy, linked to a "flaresolverr" tag: indexers given that tag are fetched
 // through it, which gets them past Cloudflare's "checking your browser" page.
@@ -496,7 +470,6 @@ async function run() {
     ['flaresolverr', async () => { if (!on.includes('prowlarr')) return { proxy: 'Prowlarr is off' }; return wireFlareSolverr(keys); }],
     ['byparr', async () => { if (!on.includes('prowlarr')) return { proxy: 'Prowlarr is off' }; return wireFlareSolverr(keys, 'byparr', on); }],
     ['emby', async () => { const r = await wireEmby(s, on); setKey('emby', r.apiKey); return r.out; }],
-    ['audiobookshelf', async () => { const r = await wireAudiobookshelf(s); setKey('audiobookshelf', r.apiKey); return r.out; }],
     ['seerr', async () => {
       // Seerr signs in through its media server, so it can only be set up once that server is.
       const ms = E.seerrServer(process.env, on);

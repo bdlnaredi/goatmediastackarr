@@ -1,6 +1,6 @@
 # Apps
 
-Every app has its own **App:** switch in the Unraid template: **true** runs it, **false** leaves it out; then **Apply**. Not on Unraid? Set `GOAT_APP_<NAME>=true` or `false` (`GOAT_APP_SONARR`, `GOAT_APP_CROSS_SEED`, `GOAT_APP_AUDIOBOOKSHELF`…).
+Every app has its own **App:** switch in the Unraid template: **true** runs it, **false** leaves it out; then **Apply**. Not on Unraid? Set `GOAT_APP_<NAME>=true` or `false` (`GOAT_APP_SONARR`, `GOAT_APP_CROSS_SEED`, `GOAT_APP_WIZARR`…).
 
 > Already have a list in *Apps to run* (`GOAT_ENGINES`)? It keeps deciding, so an updated template can't turn your apps on or off by itself. Set the switches to match, then empty that list (advanced view). The log says which one is in charge at every start.
 
@@ -27,7 +27,6 @@ Every app has its own **App:** switch in the Unraid template: **true** runs it, 
 | **Transmission** | Another torrent app | off | Stack page |
 | **NZBGet** | Another Usenet app | off | Stack page |
 | **Emby** | A media server like Jellyfin (downloaded on first start) | off | 8097 |
-| **Audiobookshelf** | Audiobooks and podcasts, with its own phone app | off | 13378 |
 | **Kometa** | Plex collections and poster badges, every night | off | Stack page |
 | **Wizarr** | Invite links that make a Plex, Jellyfin or Emby account | off | 5690 |
 | **Unpackerr** | Unpacks `.rar`, `.zip`, `.7z` downloads for import | off | inside |
@@ -46,7 +45,7 @@ When the container starts or restarts, the apps start step by step, so the main 
 | 2 | qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd, NZBGet |
 | 3 | Prowlarr |
 | 4 | Sonarr, Radarr, Lidarr |
-| 5 | Plex, Jellyfin, Emby, Audiobookshelf |
+| 5 | Plex, Jellyfin, Emby |
 | 6 | Bazarr, Unpackerr, cross-seed, autobrr, Tautulli, Seerr, Kometa, Wizarr |
 
 Each step waits until the switched-on apps of the steps before it answer, at most 3 minutes (then it starts anyway, and its log says which app it gave up on). GoatMediaStackarr's own page, File Browser and the VPN don't wait. Restarting a single app later starts it straight away. `GOAT_START_WAIT` (seconds) changes the limit; `0` starts everything at once, as before.
@@ -76,9 +75,6 @@ Another Usenet app next to SABnzbd. Added to Sonarr, Radarr and Lidarr, shown on
 
 ### Emby
 A media server like Jellyfin on port 8097. Downloaded from Emby's releases on first start (`EMBY_UPDATE=false` keeps the installed version) and set up with Movies, TV Shows and Music libraries and an admin account (its login is on the Stack page). Everything that works with Jellyfin works with Emby: Continue watching, Recently added, the title pages in the app, watch parties, offline saving.
-
-### Audiobookshelf
-Audiobooks and podcasts on port 13378, with its own phone app. Put audiobooks in `media/audiobooks` (one folder per book) and podcasts are kept in `media/podcasts`. Audiobooks and Podcasts libraries and an admin login are made for you. Home shows **Continue listening** and **Recently added**.
 
 ### Kometa
 Makes Plex collections (new releases, trending, IMDb top, by streaming service, Oscar winners, franchises…) and small badges on posters (4K, HDR, audio, ratings), once a night. Kometa has no page of its own, so it has no **Open** button: it is set up inside GoatMediaStackarr.

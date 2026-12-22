@@ -1,4 +1,4 @@
-// Transmission, NZBGet, Emby, Audiobookshelf, Kometa, Byparr and Wizarr inside the container: their settings, the VPN,
+// Transmission, NZBGet, Emby, Kometa, Byparr and Wizarr inside the container: their settings, the VPN,
 // and how GoatMediaStackarr lists them.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,18 +34,18 @@ test('they follow the right app onto the VPN', () => {
   assert.ok(!E.vpnApps({ ...env, VPN_APPS: 'qbittorrent' }).includes('nzbget'));
 });
 
-test('the apps GoatMediaStackarr shows: logins made for Emby and Audiobookshelf, the others listed', () => {
+test('the apps GoatMediaStackarr shows: a login made for Emby, the others listed', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'goat-new-'));
   const env = { ...process.env, GOAT_CONFIG_DIR: path.join(root, 'config'), MEDIA_DIR: path.join(root, 'm'), DOWNLOADS_DIR: path.join(root, 'd'), GOAT_ENGINES: '',
-    GOAT_APP_TRANSMISSION: 'true', GOAT_APP_NZBGET: 'true', GOAT_APP_EMBY: 'true', GOAT_APP_AUDIOBOOKSHELF: 'true', GOAT_APP_KOMETA: 'true', GOAT_APP_BYPARR: 'true', GOAT_APP_WIZARR: 'true' };
+    GOAT_APP_TRANSMISSION: 'true', GOAT_APP_NZBGET: 'true', GOAT_APP_EMBY: 'true', GOAT_APP_KOMETA: 'true', GOAT_APP_BYPARR: 'true', GOAT_APP_WIZARR: 'true' };
   // init.js reads the folders from engines.js when it loads, so run it in a fresh process.
   const out = require('node:child_process').execFileSync(process.execPath, ['-e', `const r=require(${JSON.stringify(path.join(__dirname, '..', 'goat', 'init.js'))}).run(process.env);console.log(JSON.stringify(r.managed))`], { env }).toString();
   const m = JSON.parse(out.trim().split('\n').pop());
   const types = m.services.map(x => x.type);
-  for (const k of ['transmission', 'nzbget', 'emby', 'audiobookshelf']) assert.ok(types.includes(k), k);
+  for (const k of ['transmission', 'nzbget', 'emby']) assert.ok(types.includes(k), k);
   assert.equal(m.services.find(x => x.type === 'nzbget').url, 'http://127.0.0.1:6789');
   assert.deepEqual(m.extras.map(x => x.key).filter(k => ['kometa', 'byparr', 'wizarr'].includes(k)).sort(), ['byparr', 'kometa', 'wizarr']);
   const sec = JSON.parse(fs.readFileSync(path.join(root, 'config', 'goat', 'secrets.json'), 'utf8'));
-  assert.ok(sec.embyPass && sec.absPass);
-  assert.ok(fs.existsSync(path.join(root, 'm', 'audiobooks')) && fs.existsSync(path.join(root, 'config', 'transmission', 'settings.json')));
+  assert.ok(sec.embyPass && !sec.absPass);
+  assert.ok(fs.existsSync(path.join(root, 'config', 'transmission', 'settings.json')));
 });

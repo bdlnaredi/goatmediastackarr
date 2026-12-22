@@ -66,7 +66,6 @@ function loadSecrets(file, on = null) {
     ...(runs('rutorrent') ? { rutorrentUser: () => 'goat', rutorrentPass: password } : {}),
     ...(runs('deluge') ? { delugePass: password } : {}),
     ...(runs('emby') ? { embyUser: () => 'goat-admin', embyPass: password } : {}),
-    ...(runs('audiobookshelf') ? { absUser: () => 'goat-admin', absPass: password } : {}),
   };
   let changed = false;
   for (const [k, make] of Object.entries(want)) if (!s[k]) { s[k] = make(); changed = true; }
@@ -360,7 +359,6 @@ function run(env = process.env) {
     for (const d of ['nzbget', 'complete', 'incomplete']) fs.mkdirSync(`${E.DIRS.usenet}/${d}`, { recursive: true });
   }
   if (on.includes('emby')) { const f = `${C}/emby/data/config/system.xml`; writeText(f, embySystem(readText(f))); }
-  if (on.includes('audiobookshelf')) for (const d of [E.DIRS.audiobooks, E.DIRS.podcasts]) if (!fs.existsSync(d)) { fs.mkdirSync(d, { recursive: true }); made.push(d); }
 
   const tf = `${C}/tautulli/config.ini`;
   const plex = on.includes('plex') ? plexPrefs() : null;
@@ -383,7 +381,6 @@ function run(env = process.env) {
     transmission: svc('transmission', {}),
     nzbget: svc('nzbget', {}),
     emby: svc('emby', { apiKey: (managed.services || []).find(x => x.key === 'emby')?.apiKey || '' }),
-    audiobookshelf: svc('audiobookshelf', { apiKey: (managed.services || []).find(x => x.key === 'audiobookshelf')?.apiKey || '' }),
     sabnzbd: svc('sabnzbd', { apiKey: s.sabnzbd }),
     tautulli: svc('tautulli', { apiKey: s.tautulli }),
     jellyfin: svc('jellyfin', { apiKey: (managed.services || []).find(x => x.key === 'jellyfin')?.apiKey || '' }),

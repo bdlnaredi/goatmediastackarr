@@ -45,7 +45,6 @@ Keep App data on a cache drive or SSD with room to grow. The image is about 2.5 
 | 8090 | ruTorrent | ruTorrent on |
 | 8112 | Deluge | Deluge on |
 | 8097 | Emby | Emby on |
-| 13378 | Audiobookshelf (and its phone app) | Audiobookshelf on |
 | 5690 | Wizarr's invite pages | Wizarr on |
 | 50413 tcp/udp | qBittorrent's torrent port (with the VPN off) | optional |
 | 50414, 50415, 50416 | ruTorrent's, Deluge's and Transmission's torrent ports | optional |
@@ -60,6 +59,6 @@ Use [`docker-compose.yml`](https://github.com/bdlnaredi/goatmediastackarr/blob/m
 
 - Every app gets its own API key and, where it needs one, a login (they are listed on the Stack page under *Logins made for you*).
 - Sonarr, Radarr and Lidarr get their library folders and the download clients; Prowlarr sends its indexers to all three; Bazarr is linked to Sonarr and Radarr.
-- Jellyfin (and Emby, Plex, Audiobookshelf when on) get their libraries.
+- Jellyfin (and Emby and Plex when on) get their libraries.
 - Seerr signs in through Jellyfin or Plex and sends requests to Sonarr and Radarr.
 - The Stack page's *Connections* shows each step. *Connect the apps again* is safe any time; anything that failed is retried at the next start.
