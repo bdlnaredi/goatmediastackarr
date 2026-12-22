@@ -4,7 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
-- **Fixed: qBittorrent starting over and over** with *LocalPeer: failed to connect to server* in the log. After a stop that was cut short, its lock file stayed behind and it took itself for already running. The old lock (and a copy left running) is now cleared before it starts.
+- **Fixed: qBittorrent starting over and over** with *LocalPeer: failed to connect to server* in the log. After a stop that was cut short, its lock file stayed behind and it took itself for already running. The old lock (and a copy left running) is now cleared before it starts. The same message also comes when it cannot write its settings folder (a full disk, wrong permissions): the log now says so, with the space left.
 
 ## v1.0.45.7 — 2026-12-22
 

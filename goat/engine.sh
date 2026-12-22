@@ -103,6 +103,13 @@ case "$name" in
     rm -f /config/qbittorrent/qBittorrent/config/{lockfile,ipc-socket}
     # It must be able to write its own settings folder (it puts the lock there).
     chown "$PUID:$PGID" /config/qbittorrent /config/qbittorrent/qBittorrent /config/qbittorrent/qBittorrent/config 2>/dev/null
+    # It gives the same message when it cannot write there at all (disk full, read-only, wrong owner), so say which it is.
+    qd=/config/qbittorrent/qBittorrent/config
+    if ! werr=$(s6-applyuidgid -u "$PUID" -g "$PGID" -G "$PGID" sh -c 'echo test > "$1/.goat-write" && rm -f "$1/.goat-write"' _ "$qd" 2>&1); then
+      rm -f "$qd/.goat-write"
+      echo "[goat] qbittorrent cannot start: user $PUID:$PGID cannot write in $qd (${werr:-unknown reason}). Space there: $(df -h "$qd" 2>/dev/null | awk 'NR==2 {print $4 " free of " $2 " (" $5 " used)"}'). Free some space on the disk with the config folder (appdata), or correct its permissions. Trying again in 30 seconds."
+      sleep 30; exit 1
+    fi
     cmd=(/usr/local/bin/qbittorrent-nox --profile=/config/qbittorrent --webui-port=8080) ;;
   rutorrent)
     # rTorrent, the downloader behind ruTorrent. -D keeps the older command names ruTorrent still uses.
