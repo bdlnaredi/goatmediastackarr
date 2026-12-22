@@ -35,6 +35,7 @@ for app in "${PACKS[@]}"; do
   fi
   layers=$(jq -c '[.layers[] | {digest, size}]' <<<"$manifest")
   jq -e 'length > 0 and all(.[]; .digest | startswith("sha256:"))' <<<"$layers" >/dev/null
+  v=$(ver "$app")
   json=$(jq -c --arg a "$app" --arg v "$v" --argjson l "$layers" '.apps[$a] = {version: $v, layers: $l}' <<<"$json")
   echo "pack $app $v: $(jq -r 'map(.size) | add / 1048576 | floor' <<<"$layers") MB" >&2
 done
