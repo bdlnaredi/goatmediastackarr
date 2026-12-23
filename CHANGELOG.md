@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Better copies on Home shows only what is still going to be upgraded.** Titles already replaced are gone from it. New titles no longer appear as *Upgrading* just after they are imported, and a film you already have from the web is no longer listed because its digital release came out (only its Blu-ray can still better it).
 - **Fixed: qBittorrent starting over and over** with *LocalPeer: failed to connect to server* in the log. After a stop that was cut short, its lock file stayed behind and it took itself for already running. The old lock (and a copy left running) is now cleared before it starts. The same message also comes when it cannot write its settings folder (a full disk, wrong permissions): the log now says so, with the space left.
 
 ## v1.0.45.7 — 2026-12-22
