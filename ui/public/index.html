@@ -3162,12 +3162,14 @@ function rssView(){
       const draw=()=>{const q=$('#aq').value.toLowerCase(),uo=$('#uo').checked;
         rows=list.filter(a=>a.title.toLowerCase().includes(q)&&(!uo||!a.read)).slice(0,150);const un=list.filter(a=>!a.read).length;
         $('#uc').textContent=un?`${un} unread`:'All read';$('#mr').disabled=!un;
-        $('#al').innerHTML=rows.map((a,i)=>`<div class="box row art ${a.read?'rd':''}"><input type="checkbox" data-ck="${i}" aria-label="Select ${esc(a.title)}" ${selR.has(kf(a))?'checked':''}><span class="ud" title="${a.read?'Read':'Unread'}"></span><div class="grow"><b style="word-break:break-word">${esc(a.title)}</b><div class="mute">${esc(fp(a.feed))}${a.date?', '+esc(fdt(a.date)):''}</div></div>
+        $('#al').innerHTML=rows.map((a,i)=>`<div class="box row art ${a.read?'rd':''}"><input type="checkbox" data-ck="${i}" aria-label="Select ${esc(a.title)}" ${selR.has(kf(a))?'checked':''}><span class="ud" title="${a.read?'Read':'Unread'}"></span><div class="grow" data-o="${i}" role="button" tabindex="0" style="cursor:pointer"><b style="word-break:break-word">${esc(a.title)}</b><div class="mute">${esc(fp(a.feed))}${a.date?', '+esc(fdt(a.date)):''}</div></div>
           ${a.read?'':`<button class="icon" data-k="${i}" title="${T('Mark read')}" aria-label="${T('Mark read')}">${ic('check')}</button>`}${can('add')?`<button class="icon" data-d="${i}" title="${T('Download')}" aria-label="${T('Download')}">${ic('dl')}</button>`:''}</div>`).join('')||empty(uo?'No unread articles':'No articles',uo?'You have read everything in this view.':'Refresh the feeds to look for new items.');
         bar()};
       $('#al').onchange=e=>{const c=e.target.closest('[data-ck]');if(!c)return;const a=rows[c.dataset.ck];c.checked?selR.add(kf(a)):selR.delete(kf(a));bar()};
       $('#ma').onchange=e=>{rows.forEach(a=>e.target.checked?selR.add(kf(a)):selR.delete(kf(a)));draw()};
-      $('#al').onclick=async e=>{const rk=e.target.closest('[data-k]'),b=e.target.closest('[data-d]');
+      $('#al').onkeydown=e=>{const o=e.target.closest('[data-o]');if(o&&e.target===o&&(e.key==='Enter'||e.key===' ')){e.preventDefault();o.click()}};
+      $('#al').onclick=async e=>{const rk=e.target.closest('[data-k]'),b=e.target.closest('[data-d]'),op=e.target.closest('[data-o]');
+        if(op){const a=rows[op.dataset.o];rssArticle(s,base,a,()=>$('#ac').value,()=>{if(live('art')&&$('#al'))draw()});return}
         if(rk){const a=rows[rk.dataset.k];rk.disabled=true;try{await api(`${base}/read`,'POST',{path:a.feed,id:a.id});a.read=true;draw()}catch(x){rk.disabled=false;toast(x.message,'bad')}return}
         if(b){const a=rows[b.dataset.d];b.disabled=true;
           try{await api('/api/rss/download','POST',{sid:s.id,feed:a.feed,id:a.id,category:$('#ac').value});a.read=true;toast('Added to downloads','ok');draw()}
@@ -3238,6 +3240,28 @@ function rssView(){
   art();
   // New articles show up by themselves: checked every minute (and when you come back to the page).
   timer=[tick(()=>{if(sub==='art')art(true);else if(sub==='fd')fd(true)},60000)];
+}
+// One RSS article: its description with the pictures. A feed that sends no picture (or ones that do not load) gets the
+// poster and plot of the movie or show instead.
+async function rssArticle(s,base,a,cat,done){
+  const q=`feed=${encodeURIComponent(a.feed)}&id=${encodeURIComponent(a.id)}`;
+  const o=modal(`<div class="row" style="flex-wrap:nowrap;align-items:flex-start"><h2 style="margin:0;flex:1;min-width:0;overflow-wrap:anywhere;font-size:19px">${esc(a.title)}</h2><button class="icon" data-cl aria-label="${T('Close')}">${ic('x')}</button></div>
+    <p class="mute" style="margin:6px 0 12px">${esc(fp(a.feed))}${a.date?', '+esc(fdt(a.date)):''}<span data-au></span></p><div data-ab></div><div data-bd class="rsb">${skel(2)}</div>
+    <div class="row" style="margin-top:16px">${can('add')?`<button class="primary" data-dl>${ic('dl')}${T('Download')}</button>`:''}<span data-pg></span></div>`);
+  const $o=x=>o.querySelector(x);$o('[data-cl]').onclick=()=>o.close();
+  const dl=$o('[data-dl]');if(dl)dl.onclick=async()=>{dl.disabled=true;try{await api('/api/rss/download','POST',{sid:s.id,feed:a.feed,id:a.id,category:cat()});a.read=true;toast(T('Added to downloads'),'ok');o.close();done()}catch(x){dl.disabled=false;toast(x.message,'bad')}};
+  let asked=false,text=false;
+  const about=async()=>{if(asked)return;asked=true;let d=null;try{d=(await api(`${base}/article/about?${q}`)).about}catch{}
+    if(d)$o('[data-ab]').innerHTML=`<div class="rsa">${d.poster?`<img src="${esc(d.poster)}" alt="">`:''}<div><b>${esc(d.title)}${d.year?` (${d.year})`:''}</b>${d.genres.length?`<div class="mute">${esc(d.genres.join(', '))}</div>`:''}<p>${esc(d.overview)}</p>${d.tmdb?`<button type="button" data-ti>${T('Open title')}</button>`:''}</div></div>`;
+    const t=$o('[data-ti]');if(t)t.onclick=()=>{o.close();openTitle(d.tv?'tv':'movie',d.tmdb,()=>titlePage(d.tv?'tv':'movie',d.tmdb,{title:d.title}))};
+    if(!d&&!text)$o('[data-bd]').innerHTML=`<p class="mute">${T('This feed sends no description for it.')}</p>`};
+  try{const d=await api(`${base}/article?${q}`),bd=$o('[data-bd]');text=d.blocks.some(b=>b.t!=='img');let pics=d.blocks.filter(b=>b.t==='img').length;
+    if(d.author)$o('[data-au]').textContent=' · '+d.author;
+    if(d.page){$o('[data-pg]').innerHTML=`<button type="button">${T('Open its page')}</button>`;$o('[data-pg] button').onclick=()=>window.open(d.page,'_blank','noopener,noreferrer')}
+    bd.innerHTML=d.blocks.map(b=>b.t==='img'?`<img src="${esc(b.v)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:b.t==='h'?`<h3>${esc(b.v)}</h3>`:`<p${b.t==='li'?' class="li"':''}>${esc(b.v)}</p>`).join('');
+    bd.querySelectorAll('img').forEach(i=>i.onerror=()=>{i.remove();if(!--pics)about()});
+    if(!pics)about()}catch(x){$o('[data-bd]').innerHTML=`<div class="err">${esc(x.message)}</div>`}
+  if(!a.read&&can('control'))api(`${base}/read`,'POST',{path:a.feed,id:a.id}).then(()=>{a.read=true;done()}).catch(()=>{});
 }
 const matchHtml=m=>{const ks=Object.keys(m||{});return ks.length?ks.map(k=>`<h3>${esc(k)}</h3>${m[k].map(t=>`<div class="box">${esc(t)}</div>`).join('')}`).join(''):'<p class="mute">No articles match right now.</p>'};
 function ruleEditor(s,d,rule,done,meta){

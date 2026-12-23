@@ -57,7 +57,7 @@ qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd and NZBGet in one place: p
 - **Speed limits per category**, for some hours and days if you like.
 - **Removing** asks once: the files, Sonarr/Radarr, blocklist, search for another. Removed files can wait in the **Recycle bin**.
 - **Download rules** (Settings), each folded to its name with **Find a setting** at the top: preferred audio language, import finished downloads, speed schedule, seeding rules and goals, slow downloads while someone streams, stop public torrents when done, stuck downloads, disk guard, Recyclarr, ratio keeper, freeleech hunter, tracker log-in reminders, season packs, replace cam copies, leaving soon, space saver, wake and sleep, electricity and streaming services you pay for. See [[Private trackers]] for the tracker ones.
-- **RSS**, **Usenet**, **Indexers**, a **Data plan** counter, and **Trackers**: search every Prowlarr tracker at once, or browse a tracker's own site inside the page.
+- **RSS** (tap an article for its description and pictures, or the title's poster and plot when the feed has none), **Usenet**, **Indexers**, a **Data plan** counter, and **Trackers**: search every Prowlarr tracker at once, or browse a tracker's own site inside the page.
 
 ![Download rules](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/download-rules.png)
 

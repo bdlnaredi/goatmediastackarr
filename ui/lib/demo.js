@@ -23,7 +23,8 @@ function create(opts = {}) {
     streams: opts.streams || 0, altSpeed: false, calls: [],
     // A pretend feed, so the RSS page has articles to pick.
     rssItems: { 'Open Movies': { uid: 'demo', url: 'https://example.org/open-movies.rss', articles: ['Glass Meridian 2024 1080p WEB', 'Blue Hour 2023 2160p WEB', 'Harbor Lights S03E01 1080p', 'Harbor Lights S03E02 1080p', 'Paper Kingdoms S02E05 720p', 'Orbit Breakers 2021 1080p BluRay']
-      .map((t, i) => ({ id: 'a' + i, title: t, date: new Date(Date.now() - i * 3600e3).toUTCString(), isRead: i > 3, torrentURL: 'magnet:?xt=urn:btih:' + String(i).repeat(40).slice(0, 40) })) } },
+      .map((t, i) => ({ id: 'a' + i, title: t, date: new Date(Date.now() - i * 3600e3).toUTCString(), isRead: i > 3, torrentURL: 'magnet:?xt=urn:btih:' + String(i).repeat(40).slice(0, 40),
+        ...(i === 1 ? { link: 'https://example.org/details/42', description: '<h2>Blue Hour</h2><p>A lighthouse keeper finds a &quot;lost&quot; radio.<br>Size: 14.2 GB</p><img src="https://image.tmdb.org/t/p/w500/bluehour.jpg"><ul><li>2160p WEB</li><li>Hindi, English</li></ul>' } : i === 3 ? { description: 'Size: 2.1 GB' } : {}) })) } },
     profiles: [{ id: 1, name: 'Any' }, { id: 2, name: 'HD-1080p' }, { id: 3, name: 'Ultra-HD' }],
     shows: [
       ['Harbor Lights', 2019, 4, 8, 'continuing', 'Northwind', ['Drama', 'Mystery'], 8.1],

@@ -110,3 +110,9 @@ main.sx #m .fqsec>h3{margin:0 0 6px;padding:0 0 8px;border-bottom:1px solid var(
 .sgp [hidden]{display:none!important}
 html .panel.sgp .seg.sgmode button.on,html .panel.sgp .seg.sgmode button.on:hover:not(:disabled){background:var(--accent)!important;color:#111!important}
 @media(max-width:600px){.sgp .sgtop .grow{flex:1 0 100%}.sgp .sgn{width:62px}.sgp .sgr input{min-height:0;margin-top:4px}}
+/* An RSS article */
+.art .grow[data-o]:hover b{color:var(--accent)}
+.rsb{overflow-wrap:anywhere}.rsb p{margin:0 0 8px}.rsb h3{margin:14px 0 6px}
+.rsb p.li{padding-left:16px;position:relative}.rsb p.li::before{content:"•";position:absolute;left:3px}
+.rsb img{display:block;max-width:100%;max-height:520px;border-radius:12px;margin:10px auto}
+.rsa{display:flex;gap:14px;margin-bottom:14px}.rsa img{width:120px;flex:none;align-self:flex-start;border-radius:12px}.rsa>div{min-width:0}.rsa p{margin:6px 0}

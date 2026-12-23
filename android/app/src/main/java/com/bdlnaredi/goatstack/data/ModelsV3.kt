@@ -106,6 +106,11 @@ data class Device(val id: String = "", val user: String = "", val device: String
 // ---------- RSS (qBittorrent) ----------
 @Serializable data class RssFeed(val path: String = "", val name: String = "", val url: String = "", val unread: Int = 0, val total: Int = 0, val error: Boolean = false)
 @Serializable data class RssArticle(val id: String = "", val title: String = "", val date: String = "", val feed: String = "", val read: Boolean = false)
+/** One article's description: pieces of text (h, p, li) and pictures (img), made safe by the server. */
+@Serializable data class RssBlock(val t: String = "p", val v: String = "")
+@Serializable data class RssBody(val blocks: List<RssBlock> = emptyList(), val page: String = "", val author: String = "")
+@Serializable data class RssAboutBox(val about: RssAbout? = null)
+@Serializable data class RssAbout(val title: String = "", val year: Int = 0, val overview: String = "", val poster: String = "")
 
 // ---------- Download categories and tags (/api/qb/{sid}/meta) ----------
 @Serializable data class QbMeta(val free: Long = 0, val categories: List<QbCategory> = emptyList(), val tags: List<String> = emptyList())

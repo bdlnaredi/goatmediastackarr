@@ -1758,6 +1758,24 @@ const rssFlat = (node, base, out) => {
   }
   return out;
 };
+const RSSB = require('./lib/rssbody');
+// What an article is about (poster and plot), from Radarr's or Sonarr's own search: for feeds that send no picture.
+const rssAboutC = new Map();
+async function rssAbout(name) {
+  const rel = RSSB.release(name); if (!rel || !rel.title) return null;
+  const key = (rel.tv ? 't' : 'm') + '|' + rel.title.toLowerCase() + '|' + rel.year, was = rssAboutC.get(key);
+  if (was && Date.now() - was.at < DAY) return was.v;
+  let v = null, asked = false;
+  for (const sv of db.services.filter(x => x.type === (rel.tv ? 'sonarr' : 'radarr'))) {
+    try {
+      const x = RSSB.pick(rel, await ext(sv, `/api/v3/${rel.tv ? 'series' : 'movie'}/lookup?term=${encodeURIComponent(rel.title)}`)); asked = true; if (!x) continue;
+      const img = (x.images || []).find(i => i.coverType === 'poster') || {}, pic = String(img.remoteUrl || x.remotePoster || '');
+      v = { tv: rel.tv, tmdb: +x.tmdbId || 0, title: cut(x.title, 200), year: +x.year || 0, overview: cut(x.overview || '', 1500), poster: /^(https:|data:image\/)/.test(pic) ? pic : '', genres: (x.genres || []).slice(0, 4).map(g => cut(g, 40)) }; break;
+    } catch {}
+  }
+  if (asked) { if (rssAboutC.size > 500) rssAboutC.clear(); rssAboutC.set(key, { at: Date.now(), v }); }
+  return v;
+}
 const rssItems = async s => rssFlat(await qb(s, '/api/v2/rss/items?withData=true'), '', []);
 const ruleDef = x => ({ enabled: !!x.enabled, mustContain: cut(x.mustContain, 500), mustNotContain: cut(x.mustNotContain, 500), useRegex: !!x.useRegex,
   episodeFilter: cut(x.episodeFilter, 200), smartFilter: !!x.smartFilter, affectedFeeds: (Array.isArray(x.affectedFeeds) ? x.affectedFeeds : []).filter(u => typeof u === 'string').slice(0, 100),
@@ -5722,6 +5740,14 @@ const goatServer = http.createServer(async (req, res) => {
       for (const f of await rssItems(s)) if (!feed || f.path === feed) for (const a of f.articles) out.push({ id: a.id, title: a.title, date: a.date, feed: f.path, read: !!a.isRead });
       out.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
       return send(res, 200, out.slice(0, 300));
+    }
+    // One article: its description as text and pictures; /about: the poster and plot of what it is.
+    if ((r = p.match(/^\/api\/rss\/(\w+)\/article(\/about)?$/)) && m === 'GET') {
+      const s = rssOf(r[1]), q = new URL(req.url, 'http://x').searchParams; if (!s) return send(res, 404, { error: 'Not found' });
+      const f = (await rssItems(s)).find(x => x.path === q.get('feed')), a = f && f.articles.find(x => x.id === q.get('id'));
+      if (!a) return send(res, 404, { error: 'That article is not in the feed any more' });
+      if (r[2]) return send(res, 200, { about: await rssAbout(a.title) });
+      return send(res, 200, { id: a.id, title: a.title, date: a.date, feed: f.path, read: !!a.isRead, author: cut(a.author || '', 100), page: RSSB.pageOf(a), blocks: RSSB.blocks(RSSB.bodyOf(a), RSSB.address(a.link || '', '') || f.url) });
     }
     if ((r = p.match(/^\/api\/rss\/(\w+)\/(refresh|read)$/)) && m === 'POST') {
       if (deny('control', 'control downloads')) return;

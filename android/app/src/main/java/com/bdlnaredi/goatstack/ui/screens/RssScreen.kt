@@ -268,7 +268,7 @@ private fun Articles(sid: String, feeds: List<RssFeed>, checked: Int, tabMenu: @
     }
 }
 
-/** One article: download it (into a category, if wanted) or just mark it read. */
+/** One article: its description with the pictures (or the title's poster and plot when the feed has none); download it (into a category, if wanted) or mark it read. */
 @Composable
 private fun GrabArticle(sid: String, a: RssArticle, startCat: String, onRead: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalCtx.current
@@ -281,10 +281,10 @@ private fun GrabArticle(sid: String, a: RssArticle, startCat: String, onRead: ()
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() }, containerColor = g.surface,
-        title = { Text("Download this?") },
+        title = { Text(a.title, style = MaterialTheme.typography.titleMedium, color = g.text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(a.title, color = g.text)
+                ArticleBody(sid, a)
                 val cats = meta.value?.categories.orEmpty()
                 if (cats.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
@@ -320,6 +320,54 @@ private fun GrabArticle(sid: String, a: RssArticle, startCat: String, onRead: ()
             }) { Text("Mark read", color = g.muted) }
         },
     )
+}
+
+/** The description as the server sends it: headings, text, list lines and pictures. */
+@Composable
+private fun ArticleBody(sid: String, a: RssArticle) {
+    val ctx = LocalCtx.current
+    val g = LocalGoat.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val q = "feed=${com.bdlnaredi.goatstack.data.Api.enc(a.feed)}&id=${com.bdlnaredi.goatstack.data.Api.enc(a.id)}"
+    var body by remember(a) { mutableStateOf<com.bdlnaredi.goatstack.data.RssBody?>(null) }
+    var about by remember(a) { mutableStateOf<com.bdlnaredi.goatstack.data.RssAbout?>(null) }
+    var done by remember(a) { mutableStateOf(false) }
+    val failed = remember(a) { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val pics = body?.blocks.orEmpty().filter { it.t == "img" }.map { it.v }
+    // No picture, or none that loads: the movie's or show's own poster and plot.
+    val bare = body != null && pics.all { failed[it] == true }
+    LaunchedEffect(a) {
+        body = try { ctx.api.get<com.bdlnaredi.goatstack.data.RssBody>("/api/rss/$sid/article?$q") }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { com.bdlnaredi.goatstack.data.RssBody() }
+    }
+    LaunchedEffect(bare) {
+        if (!bare) return@LaunchedEffect
+        about = try { ctx.api.get<com.bdlnaredi.goatstack.data.RssAboutBox>("/api/rss/$sid/article/about?$q").about }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        done = true
+    }
+    val b = body
+    if (b == null) { Text("Loading…", color = g.muted); return }
+    about?.let { x ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (x.poster.isNotEmpty()) coil.compose.AsyncImage(model = x.poster, contentDescription = null, modifier = Modifier.width(96.dp).clip(RoundedCornerShape(10.dp)))
+            Column(Modifier.weight(1f)) {
+                Text(x.title + if (x.year > 0) " (${x.year})" else "", style = MaterialTheme.typography.titleSmall, color = g.text)
+                Text(x.overview, style = MaterialTheme.typography.bodySmall, color = g.muted)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    b.blocks.forEach { p ->
+        when (p.t) {
+            "img" -> if (failed[p.v] != true) coil.compose.AsyncImage(model = p.v, contentDescription = null, onError = { failed[p.v] = true },
+                contentScale = androidx.compose.ui.layout.ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(10.dp)))
+            "h" -> Text(p.v, style = MaterialTheme.typography.titleSmall, color = g.text, modifier = Modifier.padding(vertical = 4.dp))
+            else -> Text(if (p.t == "li") "• ${p.v}" else p.v, style = MaterialTheme.typography.bodyMedium, color = g.text, modifier = Modifier.padding(vertical = 3.dp))
+        }
+    }
+    if (b.blocks.none { it.t != "img" } && bare && done && about == null) Text("This feed sends no description for it.", color = g.muted)
+    if (b.page.isNotEmpty()) TextButton(onClick = { runCatching { uri.openUri(b.page) } }) { Text("Open its page", color = g.primary) }
 }
 
 @Composable
