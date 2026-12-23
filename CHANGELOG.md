@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.45.8 — 2026-12-23
+
 - **RSS articles open.** Tap an article to read its description with the pictures, download it or open its page (on the web page and in the app). When a feed sends no picture, the poster and plot of the movie or show are shown instead, from Radarr or Sonarr. Opening an article marks it read. Addresses that hold your tracker key are never shown.
 - **Better copies on Home shows only what is still going to be upgraded.** Titles already replaced are gone from it. New titles no longer appear as *Upgrading* just after they are imported, and a film you already have from the web is no longer listed because its digital release came out (only its Blu-ray can still better it).
 - **Fixed: qBittorrent starting over and over** with *LocalPeer: failed to connect to server* in the log. After a stop that was cut short, its lock file stayed behind and it took itself for already running. The old lock (and a copy left running) is now cleared before it starts. The same message also comes when it cannot write its settings folder (a full disk, wrong permissions): the log now says so, with the space left.
