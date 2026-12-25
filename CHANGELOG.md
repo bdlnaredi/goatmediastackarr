@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.45.9 — 2026-12-25
+
 - **Player: sound and subtitles.** The player's menu lists the film's sound tracks and subtitles (Hindi, English, …) and switches while it plays; the language you pick is kept for the next episode and next time.
 - **Player: carries on everywhere.** Where you stop is told to Jellyfin or Emby (your own account there) and to Plex (for admins: Plex's key is the owner's), so *Continue watching* on the TV and the phone carries on from it, and the player offers to carry on from where you stopped on any device.
 - **Player: play on a TV.** A Cast button (Chrome, on a page opened over https) sends the film to a Chromecast or a TV with Chromecast built in; the player's controls drive the TV, and *Play here instead* brings it back.
