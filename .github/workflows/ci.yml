@@ -170,6 +170,16 @@ jobs:
           sys.exit(0 if requests.utils.should_bypass_proxies("http://192.168.1.5:32400", no_proxy=None) else 1)'
           for i in $(seq 1 20); do docker logs goat 2>&1 | grep -q 'Kometa waits to be set up' && exit 0; sleep 5; done
           echo "::error::Kometa did not start"; docker logs goat 2>&1 | grep -i kometa | tail -10 | sed 's/^/::error::/'; exit 1
+      - name: Wizarr sets itself up (admin account and the key GoatMediaStackarr uses)
+        run: |
+          for i in $(seq 1 36); do
+            if docker exec goat sh -c 'curl -fsS -H "X-API-Key: $(jq -r .wizarrKey /config/goat/secrets.json)" http://127.0.0.1:5690/api/status'; then echo; ok=1; break; fi
+            sleep 5
+          done
+          [ -n "${ok:-}" ] || { echo "::error::Wizarr did not get GoatMediaStackarr's key"; docker logs goat 2>&1 | grep -i wizarr | tail -30; exit 1; }
+          # Its first visit no longer asks for an admin account.
+          code=$(docker exec goat curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:5690/); echo "Wizarr / goes to: $code"
+          case "$code" in *setup*) echo "::error::Wizarr still asks to be set up"; exit 1;; esac
       - name: Apps start in order (helpers first, main apps after them)
         run: |
           docker logs goat 2>&1 | grep -E '\[goat\] [a-z-]+ (starts at step|starts now|: .* ready)' | head -20

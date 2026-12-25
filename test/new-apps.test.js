@@ -44,8 +44,11 @@ test('the apps GoatMediaStackarr shows: a login made for Emby, the others listed
   const types = m.services.map(x => x.type);
   for (const k of ['transmission', 'nzbget', 'emby']) assert.ok(types.includes(k), k);
   assert.equal(m.services.find(x => x.type === 'nzbget').url, 'http://127.0.0.1:6789');
-  assert.deepEqual(m.extras.map(x => x.key).filter(k => ['kometa', 'byparr', 'wizarr'].includes(k)).sort(), ['byparr', 'kometa', 'wizarr']);
+  assert.deepEqual(m.extras.map(x => x.key).filter(k => ['kometa', 'byparr', 'wizarr'].includes(k)).sort(), ['byparr', 'kometa']);
   const sec = JSON.parse(fs.readFileSync(path.join(root, 'config', 'goat', 'secrets.json'), 'utf8'));
   assert.ok(sec.embyPass && !sec.absPass);
+  // Wizarr is a built-in app now: its admin login and the key GoatMediaStackarr uses are made for it.
+  const wz = m.services.find(x => x.type === 'wizarr');
+  assert.ok(wz && wz.url === 'http://127.0.0.1:5690' && sec.wizarrUser === 'goat-admin' && sec.wizarrPass && sec.wizarrKey && wz.apiKey === sec.wizarrKey);
   assert.ok(fs.existsSync(path.join(root, 'config', 'transmission', 'settings.json')));
 });

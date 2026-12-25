@@ -25,6 +25,11 @@ const PORT = {
 };
 
 const stepOf = app => ORDER.findIndex(s => s.includes(app));
+// What each app is doing while the container starts, for the Stack page (one small file per app).
+const DIR = process.env.GOAT_START_DIR || '/run/goat/start';
+function mark(app, o) {
+  try { fs.mkdirSync(DIR, { recursive: true }); const f = `${DIR}/${app}.json`; fs.writeFileSync(f + '.tmp', JSON.stringify({ ...o, at: Date.now() })); fs.renameSync(f + '.tmp', f); } catch {}
+}
 const list = s => String(s || '').toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
 
 // The apps this one waits for: switched on, not stopped by hand, in an earlier step, with a port to ask.
@@ -41,6 +46,7 @@ const answers = port => new Promise(res => {
 
 // Seconds since the container started (process 1), or Infinity if that cannot be read.
 function containerAge() {
+  if (process.env.GOAT_TEST_AGE) return Number(process.env.GOAT_TEST_AGE);
   try {
     const up = parseFloat(fs.readFileSync('/proc/uptime', 'utf8'));
     const start = Number(fs.readFileSync('/proc/1/stat', 'utf8').replace(/^.*\)\s*/, '').split(' ')[19]) / 100;
@@ -48,9 +54,9 @@ function containerAge() {
   } catch { return Infinity; }
 }
 
-async function wait(app, { engines, stopped, limit = 180, check = answers, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log } = {}) {
+async function wait(app, { engines, stopped, limit = 180, check = answers, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, note = mark } = {}) {
   const want = before(app, { engines, stopped });
-  if (!want.length) return { waited: [], late: [] };
+  if (!want.length) { note(app, { state: 'starting', step: stepOf(app) + 1 }); return { waited: [], late: [] }; }
   const step = stepOf(app) + 1, end = Date.now() + limit * 1000;
   log(`[goat] ${app} starts at step ${step} of ${ORDER.length}: waiting for ${want.join(', ')}.`);
   let left = want;
@@ -58,20 +64,22 @@ async function wait(app, { engines, stopped, limit = 180, check = answers, sleep
     const ok = await Promise.all(left.map(a => check(PORT[a])));
     left = left.filter((_, i) => !ok[i]);
     if (!left.length) break;
-    if (Date.now() >= end) { log(`[goat] ${app} starts now; still not answering after ${limit}s: ${left.join(', ')}.`); return { waited: want, late: left }; }
+    note(app, { state: 'waiting', step, waiting: left });
+    if (Date.now() >= end) { log(`[goat] ${app} starts now; still not answering after ${limit}s: ${left.join(', ')}.`); note(app, { state: 'starting', step, late: left }); return { waited: want, late: left }; }
     await sleep(2000);
   }
+  note(app, { state: 'starting', step });
   log(`[goat] ${app}: ${want.join(', ')} ready, starting.`);
   return { waited: want, late: [] };
 }
 
-module.exports = { ORDER, PORT, before, wait, stepOf };
+module.exports = { ORDER, PORT, before, wait, stepOf, DIR, containerAge };
 
 if (require.main === module && process.argv[2] === 'wait') {
   const app = String(process.argv[3] || '').toLowerCase();
   const limit = Math.max(0, Number(process.env.GOAT_START_WAIT ?? 180) || 0);
   // Only while the container is starting (its first 10 minutes): a later restart of one app starts straight away.
-  if (!limit || containerAge() > 600) process.exit(0);
+  if (!limit || containerAge() > 600) { if (stepOf(app) >= 0) mark(app, { state: 'starting', step: stepOf(app) + 1 }); process.exit(0); }
   let stopped = [];
   try { stopped = JSON.parse(fs.readFileSync(process.env.GOAT_STOPPED || '/run/goat/stopped.json', 'utf8')); } catch {}
   wait(app, { engines: list(process.env.GOAT_ENGINES), stopped, limit }).then(() => process.exit(0), () => process.exit(0));

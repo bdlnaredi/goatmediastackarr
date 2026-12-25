@@ -486,7 +486,10 @@ const goatSync = () => {
   const want = (m.services || []).filter(x => x && x.key && KINDS.includes(x.type));
   let changed = false;
   for (const w of want) {
-    const s = db.services.find(x => x.managed === w.key);
+    // One added by hand for the same built-in app (the same address) becomes the built-in one, rather than a second.
+    const local = u => String(u || '').replace(/\/+$/, '').replace('//localhost', '//127.0.0.1');
+    let s = db.services.find(x => x.managed === w.key);
+    if (!s) { s = db.services.find(x => !x.managed && x.type === w.type && local(x.url) === local(w.url)); if (s) { s.managed = w.key; changed = true; } }
     const fields = { type: w.type, url: w.url, apiKey: w.apiKey || '', user: w.user || '', pass: w.pass || '' };
     if (!s) { db.services.push({ id: uid(), name: w.name, managed: w.key, ...fields }); changed = true; continue; }
     for (const [k, v] of Object.entries(fields)) if (s[k] !== v) { s[k] = v; changed = true; }
@@ -583,7 +586,8 @@ const goatStatus = () => {
       qbittorrent: sec.qbitUser && db.services.some(x => x.managed === 'qbittorrent') ? { user: sec.qbitUser, pass: sec.qbitPass } : null,
       rutorrent: sec.rutorrentPass && db.services.some(x => x.managed === 'rutorrent') ? { user: sec.rutorrentUser, pass: sec.rutorrentPass } : null,
       deluge: sec.delugePass && db.services.some(x => x.managed === 'deluge') ? { user: '(password only)', pass: sec.delugePass } : null,
-      emby: sec.embyPass && db.services.some(x => x.managed === 'emby') ? { user: sec.embyUser, pass: sec.embyPass } : null } };
+      emby: sec.embyPass && db.services.some(x => x.managed === 'emby') ? { user: sec.embyUser, pass: sec.embyPass } : null,
+      wizarr: sec.wizarrPass && db.services.some(x => x.managed === 'wizarr') ? { user: sec.wizarrUser, pass: sec.wizarrPass } : null } };
 };
 // For the setup checklist: how many indexers the built-in Prowlarr has and how many news servers SABnzbd has.
 // null when that app is off or not answering.
@@ -630,6 +634,55 @@ const goatOwnPlex = () => {
   goatControl({ cmd: 'rewire' }).then(() => db.services.some(x => x.managed === 'tautulli') && goatControl({ cmd: 'restart', engine: 'tautulli' }));
 };
 goatSync(); goatOwnPlex();
+// ---- The built-in Wizarr sets itself up (goat/wizarr-setup.py): its admin account (login on the Stack page), your
+// Plex, Jellyfin and Emby with their libraries, and the API key this interface uses. Only what is missing is added;
+// a Wizarr set up by hand keeps its own settings. Runs again when a media server is added or changed.
+const goatOrder = (() => { for (const p of [process.env.GOAT_BIN && path.join(process.env.GOAT_BIN, 'start-order.js'), path.join(__dirname, '..', 'bin', 'start-order.js'), path.join(__dirname, '..', 'goat', 'start-order.js')]) { try { if (p && fs.existsSync(p)) return require(p); } catch {} } return null; })();
+const portAnswers = port => new Promise(ok => { const c = require('net').connect({ host: '127.0.0.1', port }, () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); c.setTimeout(1000, () => { c.destroy(); ok(false); }); });
+async function goatStartup() {
+  if (!goatOrder || !goatEngines) return { steps: [], active: false };
+  let on = []; try { on = goatEngines.enabled(process.env.GOAT_TEST_AGE ? { ...process.env, DEMO: '' } : process.env); } catch { on = String(process.env.GOAT_ENGINES || '').split(','); }
+  const age = goatOrder.containerAge(), name = k => (goatEngines.ENGINES[k] || {}).name || k;
+  const read = k => { try { return JSON.parse(fs.readFileSync(path.join(goatOrder.DIR, k + '.json'), 'utf8')); } catch { return null; } };
+  const steps = await Promise.all(goatOrder.ORDER.map(async (apps, i) => ({ n: i + 1, apps: await Promise.all(apps.filter(a => on.includes(a)).map(async a => {
+    const f = read(a), port = goatOrder.PORT[a], up = port ? await portAnswers(port) : null;
+    const state = up ? 'ready' : !f ? 'queued' : f.state === 'waiting' ? 'waiting' : up === null ? 'running' : 'starting';
+    return { key: a, name: name(a), state, waiting: state === 'waiting' ? (f.waiting || []).map(name) : [], late: (f && f.late || []).map(name), since: f && f.at || 0 };
+  })) })));
+  const list = steps.filter(x => x.apps.length);
+  // Shown while the container is in its first minutes and something is not ready yet.
+  return { steps: list, age: Math.round(age), active: age < 900 && list.some(x => x.apps.some(a => a.state !== 'ready' && a.state !== 'running')) };
+}
+let wzLast = { sig: '', at: 0, ok: false, busy: false, out: null };
+async function wizarrAuto(force) {
+  const wz = db.services.find(x => x.managed === 'wizarr'); if (!wz || DEMO || !GOAT_MANAGED) return null;
+  const py = process.env.WIZARR_PYTHON || '/opt/wizarr/.venv/bin/python', script = path.join(process.env.GOAT_BIN || '/opt/goat/bin', 'wizarr-setup.py');
+  if (!fs.existsSync(py) || !fs.existsSync(script) || wzLast.busy) return null;
+  const sec = goatRead(path.join(GOAT_CONFIG, 'goat', 'secrets.json')) || {}, o = (db.settings || {}).outside || {};
+  const servers = db.services.filter(x => isMS(x) && x.url && x.apiKey).map(x => ({ type: x.type, name: x.name || x.type, url: x.url, key: x.apiKey, external: o[x.type] || '' }));
+  const input = { user: sec.wizarrUser || '', pass: sec.wizarrPass || '', key: sec.wizarrKey || wz.apiKey || '', servers };
+  const sig = crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex');
+  // Done for these settings; a failure is tried again after two minutes.
+  if (!force && sig === wzLast.sig && (wzLast.ok || Date.now() - wzLast.at < 120e3)) return wzLast.out;
+  // Wizarr makes its database when it starts: wait until it answers.
+  try { await fetch(wz.url.replace(/\/+$/, '') + '/static/', { signal: AbortSignal.timeout(4000) }); } catch { return null; }
+  wzLast.busy = true;
+  try {
+    const out = await new Promise(ok => {
+      const ch = require('child_process').execFile(py, [script], { cwd: path.dirname(path.dirname(py)) === '/opt/wizarr/.venv' ? '/opt/wizarr' : undefined, timeout: 180e3, maxBuffer: 1 << 20,
+        env: { ...process.env, WZ: JSON.stringify(input), HOME: path.join(GOAT_CONFIG, 'wizarr'), FLASK_APP: 'run.py', LOG_LEVEL: 'WARNING' } }, (e, so, se) => {
+        let j = null; try { j = JSON.parse(String(so).trim().split('\n').pop()); } catch {}
+        ok(j || { error: (se || (e && e.message) || 'no answer').toString().trim().split('\n').slice(-1)[0].slice(0, 300) });
+      });
+      ch.on('error', () => {});
+    });
+    wzLast = { sig, at: Date.now(), ok: !out.error && out.admin !== '' && out.key !== '', busy: false, out };
+    if (out.admin === 'made' || (out.servers || []).length || out.key === 'made') audit('GoatMediaStackarr', 'Wizarr set up', [out.admin === 'made' && 'admin account made', (out.servers || []).length && 'added ' + out.servers.join(', '), out.key === 'made' && 'API key made'].filter(Boolean).join('; '));
+    for (const w of out.warn || []) console.error('Wizarr setup:', w);
+    if (out.error) console.error('Wizarr setup:', out.error);
+    return out;
+  } finally { wzLast.busy = false; }
+}
 // Which version of each app the image carries (written while it is built). Compared with the last one this server ran,
 // so an update (the weekly rebuild, say) says what it changed: on the Stack page, in the bell, and to alert channels.
 const GOAT_VERSIONS = process.env.GOAT_VERSIONS || '/opt/goat/versions.json';
@@ -696,6 +749,8 @@ async function appNewsCheck(force) {
 const PLAY_LANGS = { en: ['English', 'eng'], hi: ['Hindi', 'hin'], ta: ['Tamil', 'tam'], te: ['Telugu', 'tel'], ml: ['Malayalam', 'mal'], kn: ['Kannada', 'kan'], bn: ['Bengali', 'ben'],
   mr: ['Marathi', 'mar'], pa: ['Punjabi', 'pan'], gu: ['Gujarati', 'guj'], ur: ['Urdu', 'urd'], es: ['Spanish', 'spa'], fr: ['French', 'fre|fra'], de: ['German', 'ger|deu'], it: ['Italian', 'ita'],
   pt: ['Portuguese', 'por'], ru: ['Russian', 'rus'], ja: ['Japanese', 'jpn'], ko: ['Korean', 'kor'], zh: ['Chinese', 'chi|zho'], ar: ['Arabic', 'ara'], tr: ['Turkish', 'tur'] };
+// The same language code on two tracks (Plex and Jellyfin both give ISO codes, mostly three letters).
+const sameLang = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
 const langIs = (code, l) => { const x = String(l || '').toLowerCase(); return !!x && (x === code || PLAY_LANGS[code][1].split('|').includes(x) || x.startsWith(PLAY_LANGS[code][0].toLowerCase())); };
 const DFC = require('./lib/diskfc'), STOR = require('./lib/storage'), MARKS = require('./lib/markers'), BED = require('./lib/bedtime'), SURP = require('./lib/surprise'), HIST = require('./lib/history'), REFRACT = require('./lib/refract'), RK = require('./lib/ratiokeeper'), GAPS = require('./lib/gaps'), LEAVE = require('./lib/leaving'), LIVE = require('./lib/livetv'), POWER = require('./lib/power'), ST = require('./lib/screentime'), FL = require('./lib/freeleech'), ENERGY = require('./lib/energy'), FEST = require('./lib/festivals'), ANI = require('./lib/anilist'), CATCH = require('./lib/catchup'), PIPE = require('./lib/pipeline');
 const diskKey = d => d.path + '|' + d.total;
@@ -728,7 +783,7 @@ const diskFc = d => { const e = (db.diskHist || {})[diskKey(d)]; return e ? { ..
 const appNewsView = () => { const have = appVersions(), c = db.appNews || { apps: {} };
   return { checked: c.at || 0, built: (goatRead(GOAT_VERSIONS) || {}).built || '', apps: Object.keys(APP_REPOS).filter(k => have[k]).map(k => { const x = c.apps[k] || {};
     return { key: k, name: APP_TITLES[k] || k, installed: cleanVer(have[k]), latest: x.latest || '', newer: !!(x.latest && verNewer(x.latest, have[k])), url: x.url || `https://github.com/${APP_REPOS[k]}/releases`, published: x.at || '', notes: x.latest && verNewer(x.latest, have[k]) ? x.notes || '' : '' }; }) }; };
-if (GOAT_MANAGED) setInterval(() => { goatSync(); goatOwnPlex(); }, Number(process.env.GOAT_SYNC_MS) || 15000).unref();
+if (GOAT_MANAGED) setInterval(() => { goatSync(); goatOwnPlex(); wizarrAuto().catch(() => {}); }, Number(process.env.GOAT_SYNC_MS) || 15000).unref();
 if (GOAT_MANAGED) setTimeout(() => goatLinks(), 20000).unref();
 // Admins can open each built-in engine's own page at /engines/<name>/ (the "Advanced" pages), signed in through
 // GoatMediaStackarr. The engines themselves listen only inside the container, so this is the only way in.
@@ -1605,7 +1660,7 @@ function playUpstream(sv, t, rest, query) {
     return `${base}/video/:/transcode/universal/${rest}?${qs}`;
   }
   const id = encodeURIComponent(t.key);
-  if (rest === 'master.m3u8') return `${base}/Videos/${id}/master.m3u8?MediaSourceId=${id}&VideoCodec=h264&AudioCodec=aac&AudioChannels=2&MaxStreamingBitrate=${Q.kbps * 1000}&MaxWidth=${Q.w}&MaxHeight=${Q.h}&SegmentContainer=ts&StartTimeTicks=${(t.from || 0) * 1e7}&PlaySessionId=${t.session}&DeviceId=goatmediastackarr-player${t.audio != null ? '&AudioStreamIndex=' + t.audio : ''}&api_key=${encodeURIComponent(sv.apiKey || '')}`;
+  if (rest === 'master.m3u8') return `${base}/Videos/${id}/master.m3u8?MediaSourceId=${id}&VideoCodec=h264&AudioCodec=aac&AudioChannels=2&MaxStreamingBitrate=${Q.kbps * 1000}&MaxWidth=${Q.w}&MaxHeight=${Q.h}&SegmentContainer=ts&StartTimeTicks=${(t.from || 0) * 1e7}&PlaySessionId=${t.session}&DeviceId=goatmediastackarr-player${t.audio != null ? '&AudioStreamIndex=' + t.audio : ''}${t.sub != null ? '&SubtitleStreamIndex=' + t.sub + '&SubtitleMethod=Encode' : ''}&api_key=${encodeURIComponent(sv.apiKey || '')}`;
   qs.set('api_key', sv.apiKey || '');
   return `${base}/Videos/${id}/${rest}?${qs}`;
 }
@@ -1616,6 +1671,11 @@ function playRewrite(text, sv, t, prefix) {
   return text.split(base + path).join(prefix).split(base.replace(/^https?:/, '') + path).join(prefix)
     .replace(/^\/(video\/:\/transcode\/universal|Videos\/[^/\s]+)\//gm, prefix).replace(/(URI=")\/(video\/:\/transcode\/universal|Videos\/[^/\s"]+)\//g, '$1' + prefix)
     .replace(/([?&])(X-Plex-Token|api_key|ApiKey)=[^&\s"]*/gi, '$1').replace(/[?&](?=\s|$|")/g, '');
+}
+/** This person's own account on a Jellyfin or Emby (by their name there), or null. */
+async function jfUserOf(sv, u) {
+  const names = partyNames(u);
+  return ((await (await jfGet(sv, '/Users')).json()) || []).find(x => names.includes(String(x.Name || '').trim().toLowerCase())) || null;
 }
 /** Whether this person may take the title away: their app access, their libraries; never for kids or limited profiles. */
 async function offlineMay(u, sv, key) {
@@ -4788,7 +4848,7 @@ const goatServer = http.createServer(async (req, res) => {
   res.secure = !!req.socket.encrypted || (TRUST && req.headers['x-forwarded-proto'] === 'https');
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; connect-src 'self'; media-src 'self' blob:; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if (res.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   res.info = { ua: cut(req.headers['user-agent'], 200), ip: ipOf(req) };
   if (DEMO && p.startsWith('/__demo/')) return demo.handle(req, res, req.url.slice(7));
@@ -5074,6 +5134,9 @@ const goatServer = http.createServer(async (req, res) => {
       }
       return send(res, 200, {});
     }
+    // A TV (Chromecast) fetches the stream from its own page: it may read it (the ticket in the link is the only key).
+    if (plm) { res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type'); res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range'); }
+    if (plm && m === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Max-Age': '600' }); return res.end(); }
     if (plm && (m === 'GET' || m === 'HEAD')) {
       const t = playTickets.get(plm[1]);
       if (!t || t.exp < Date.now() || plm[2].includes('..')) return send(res, 404, { error: 'This play link has run out. Start it again in the app.' });
@@ -5397,6 +5460,9 @@ const goatServer = http.createServer(async (req, res) => {
       ...(b.savepath && me.role === 'admin' && !/[\r\n]/.test(b.savepath) ? { savepath: cut(b.savepath, 500) } : {}), ...(b.paused ? { paused: 'true', stopped: 'true' } : {}) });
     const hs = v => { const a = Array.isArray(v) ? v : [v]; return a.length && a.length <= 500 && a.every(x => /^[0-9a-f]{40}([0-9a-f]{24})?$/i.test(x)) ? a.join('|') : null; };
     const adminOnly = () => me.role === 'admin' ? false : (send(res, 403, { error: 'Admins only' }), true);
+    // The Stack page while the container starts: each step of the start order, and what each app is doing
+    // (waiting for the apps before it, starting, or ready).
+    if (p === '/api/goat/startup' && m === 'GET') { if (adminOnly()) return; return send(res, 200, await goatStartup()); }
     if (p === '/api/goat/status' && m === 'GET') { if (adminOnly()) return; return send(res, 200, { ...goatStatus(), counts: await goatCounts() }); }
     if (p === '/api/goat/import' && m === 'GET') { if (adminOnly()) return; return send(res, 200, goatImport || { state: 'idle' }); }
     // PIA's regions, for picking one in the VPN settings: the list built into the image (kept for an hour).
@@ -6002,15 +6068,56 @@ const goatServer = http.createServer(async (req, res) => {
       for (const [k, v] of offTickets) if (v.exp < Date.now()) offTickets.delete(k);
       // How long it is (to start part way: [at] is the part watched, or [from] seconds in).
       // Where the intro and the credits are too (for "Skip intro" and "Next episode"), when the server knows.
-      let duration = 0, markers = [], audio = null;
+      let duration = 0, markers = [], audio = null, sub = null, resume = 0;
+      // The sound tracks and subtitles it has, for the player's menu; [b.audio] and [b.subs] (-1: none) pick them.
+      const tracks = { audio: [], subs: [] }, pick = v => v === undefined || v === null || v === '' || !Number.isFinite(+v) ? null : +v;
+      let wantA = pick(b.audio), wantS = pick(b.subs);   // [b.sub] is the episode's name
+      // Or by language (the next episode keeps the language picked for the last one).
+      const aLang = String(b.audioLang || '').slice(0, 8).toLowerCase(), sLang = String(b.subLang || '').slice(0, 8).toLowerCase();
       try {
         if (sv.type === 'plex') {
           const md = ((((await plexGet(sv, '/library/metadata/' + encodeURIComponent(key) + '?includeMarkers=1')).MediaContainer) || {}).Metadata || [{}])[0];
           duration = Math.round(md.duration / 1000) || 0; markers = MARKS.fromPlex(md);
+          // Where you stopped, as Plex knows it (the owner's account: an admin's).
+          if (me.role === 'admin' && md.viewOffset) resume = Math.floor(md.viewOffset / 1000);
+          const part = (((md.Media || [])[0] || {}).Part || [])[0];
+          if (part) {
+            const st0 = part.Stream || [];
+            if (wantA == null && aLang) { const x = st0.find(z => z.streamType === 2 && sameLang(aLang, z.languageCode)); if (x && !x.selected) wantA = x.id; }
+            if (wantS == null && sLang) { const x = sLang === 'off' ? null : st0.find(z => z.streamType === 3 && sameLang(sLang, z.languageCode)); if (sLang === 'off' ? st0.some(z => z.streamType === 3 && z.selected) : x && !x.selected) wantS = x ? x.id : -1; }
+            // Plex makes the stream with the tracks chosen for this file (it remembers the choice for next time too).
+            if ((wantA != null && wantA > 0) || wantS != null) {
+              const ps = new URLSearchParams({ allParts: '1' });
+              if (wantA != null && wantA > 0) ps.set('audioStreamID', String(wantA));
+              if (wantS != null) ps.set('subtitleStreamID', String(wantS < 0 ? 0 : wantS));
+              await fetch(`${sv.url.replace(/\/+$/, '')}/library/parts/${encodeURIComponent(part.id)}?${ps}`, { method: 'PUT', headers: { 'X-Plex-Token': sv.apiKey || '' }, signal: AbortSignal.timeout(8000) }).catch(() => {});
+            }
+            const st = part.Stream || [], label = x => cut(String(x.extendedDisplayTitle || x.displayTitle || x.language || ('Track ' + x.index)), 80);
+            let anyS = false;
+            for (const x of st) {
+              if (x.streamType === 2) tracks.audio.push({ id: x.id, label: label(x), lang: x.languageCode || '', on: wantA > 0 ? x.id === wantA : !!x.selected });
+              if (x.streamType === 3) { const on = wantS != null ? x.id === wantS : !!x.selected; anyS = anyS || on; tracks.subs.push({ id: x.id, label: label(x), lang: x.languageCode || '', on }); }
+            }
+            if (tracks.subs.length) tracks.subs.unshift({ id: -1, label: 'Off', lang: '', on: !anyS });
+          }
         } else {
           const it = (((await (await jfGet(sv, `/Items?Ids=${encodeURIComponent(key)}&Fields=RunTimeTicks,Chapters,MediaStreams`)).json()).Items || [{}])[0]);
-          // A smaller stream carries one sound track: the person's language when the video has it.
-          for (const c of me.audioLangs || []) { const a = (it.MediaStreams || []).find(x => x.Type === 'Audio' && langIs(c, x.Language)); if (a) { audio = a.Index; break; } }
+          const ms = it.MediaStreams || [];
+          // A smaller stream carries one sound track: the one picked, else the person's language when the video has it.
+          if (wantA == null && aLang) { const x = ms.find(z => z.Type === 'Audio' && sameLang(aLang, z.Language)); if (x) wantA = x.Index; }
+          if (wantS == null && sLang && sLang !== 'off') { const x = ms.find(z => z.Type === 'Subtitle' && sameLang(sLang, z.Language)); if (x) wantS = x.Index; }
+          if (wantA != null && ms.some(x => x.Type === 'Audio' && x.Index === wantA)) audio = wantA;
+          else for (const c of me.audioLangs || []) { const a = ms.find(x => x.Type === 'Audio' && langIs(c, x.Language)); if (a) { audio = a.Index; break; } }
+          if (wantS != null && wantS >= 0 && ms.some(x => x.Type === 'Subtitle' && x.Index === wantS)) sub = wantS;
+          const dA = audio != null ? audio : (ms.find(x => x.Type === 'Audio' && x.IsDefault) || ms.find(x => x.Type === 'Audio') || {}).Index;
+          const label = x => cut(String(x.DisplayTitle || x.Language || ('Track ' + x.Index)), 80);
+          for (const x of ms) {
+            if (x.Type === 'Audio') tracks.audio.push({ id: x.Index, label: label(x), lang: x.Language || '', on: x.Index === dA });
+            if (x.Type === 'Subtitle') tracks.subs.push({ id: x.Index, label: label(x), lang: x.Language || '', on: x.Index === sub });
+          }
+          if (tracks.subs.length) tracks.subs.unshift({ id: -1, label: 'Off', lang: '', on: sub == null });
+          // Where this person stopped, as Jellyfin or Emby knows it (their own account there).
+          try { const ju = await jfUserOf(sv, me); if (ju) { const ud = ((await (await jfGet(sv, `/Users/${ju.Id}/Items/${encodeURIComponent(key)}`)).json()) || {}).UserData || {}; resume = Math.floor((ud.PlaybackPositionTicks || 0) / 1e7); } } catch {}
           duration = Math.round((it.RunTimeTicks || 0) / 1e7);
           if (sv.type === 'emby') markers = MARKS.fromChapters(it.Chapters, duration);
           else {
@@ -6023,10 +6130,11 @@ const goatServer = http.createServer(async (req, res) => {
       let from = Math.max(0, Math.floor(Number(b.from) || 0));
       if (!from && b.at > 0 && b.at < 0.95 && duration) from = Math.floor(duration * b.at);
       if (duration && from > duration - 5) from = 0;
-      if (q === 'orig') { offTickets.set(t, { uid: me.id, sid: sv.id, key, q, name, exp }); return send(res, 200, { url: '/api/offline/file/' + t, hls: false, duration, from, markers }); }
-      playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex'), web: b.client === 'web', ...(audio != null ? { audio } : {}) });
+      if (resume && duration && resume > duration - 30) resume = 0;
+      if (q === 'orig') { offTickets.set(t, { uid: me.id, sid: sv.id, key, q, name, exp }); return send(res, 200, { url: '/api/offline/file/' + t, hls: false, duration, from, markers, resume }); }
+      playTickets.set(t, { uid: me.id, sid: sv.id, key, q, exp, from, session: crypto.randomBytes(8).toString('hex'), web: b.client === 'web', ...(audio != null ? { audio } : {}), ...(sub != null ? { sub } : {}) });
       // A smaller stream starts at [from]: the player's time 0 is [from] seconds in.
-      return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from, markers });
+      return send(res, 200, { url: `/api/play/${t}/master.m3u8`, hls: true, duration, from, markers, tracks, resume });
     }
     // The episodes either side of the one playing, for the player's previous and next buttons.
     if (p === '/api/play/around' && m === 'GET') {
@@ -6036,6 +6144,31 @@ const goatServer = http.createServer(async (req, res) => {
       // Only what this profile may play.
       for (const k of ['prev', 'next']) if (r[k] && !(await offlineMay(me, sv, r[k].key).catch(() => false))) r[k] = null;
       return send(res, 200, r);
+    }
+    // Where the player is: Plex (an admin's own account: Plex's key is the owner's) or Jellyfin and Emby (their own
+    // account there) remember it, so Continue watching on the TV, the phone and here all carry on from it.
+    if (p === '/api/play/progress' && m === 'POST') {
+      const b = await readBody(req), sv = db.services.find(x => x.id === b.sid && isMS(x) && allowed(x)), key = String(b.key || '');
+      const pos = Math.max(0, Math.floor(+b.pos || 0)), dur = Math.max(0, Math.floor(+b.dur || 0)), state = ['playing', 'paused', 'stopped'].includes(b.state) ? b.state : 'playing';
+      if (!sv || !key || me.kids) return send(res, 200, { ok: false });
+      try {
+        if (sv.type === 'plex') {
+          if (me.role !== 'admin') return send(res, 200, { ok: false });
+          const ps = new URLSearchParams({ ratingKey: key, key: '/library/metadata/' + key, state, time: String(pos * 1000), duration: String(dur * 1000), identifier: 'com.plexapp.plugins.library' });
+          const r = await fetch(`${sv.url.replace(/\/+$/, '')}/:/timeline?${ps}`, { headers: { 'X-Plex-Token': sv.apiKey || '', 'X-Plex-Client-Identifier': 'goatmediastackarr-web-' + me.id, 'X-Plex-Product': 'GoatMediaStackarr', 'X-Plex-Device-Name': 'GoatMediaStackarr' }, signal: AbortSignal.timeout(8000) });
+          return send(res, 200, { ok: r.ok });
+        }
+        const ju = await jfUserOf(sv, me); if (!ju) return send(res, 200, { ok: false });
+        const ticks = pos * 1e7, k = encodeURIComponent(key);
+        // Jellyfin 10.9 and newer, then older Jellyfin and Emby.
+        for (const [path, o] of [[`/UserItems/${k}/UserData?userId=${ju.Id}`, { method: 'POST', body: JSON.stringify({ PlaybackPositionTicks: ticks, LastPlayedDate: new Date().toISOString() }) }],
+          [`/Users/${ju.Id}/Items/${k}/UserData`, { method: 'POST', body: JSON.stringify({ PlaybackPositionTicks: ticks, LastPlayedDate: new Date().toISOString() }) }],
+          [`/Users/${ju.Id}/PlayingItems/${k}/Progress?PositionTicks=${ticks}`, { method: 'POST' }]]) {
+          const r = await jfGet(sv, path, { ...o, headers: { 'Content-Type': 'application/json' } }).catch(() => null);
+          if (r && r.ok) return send(res, 200, { ok: true });
+        }
+      } catch {}
+      return send(res, 200, { ok: false });
     }
     // Watched to the end in the app's player: marked as watched in Plex (for the owner's account) or Jellyfin (their own).
     if (p === '/api/play/done' && m === 'POST') {
@@ -8043,6 +8176,9 @@ const goatServer = http.createServer(async (req, res) => {
       if (/^update/.test(b.action)) audit(me.name, b.action === 'updateAll' ? 'Updated every container with an update' : 'Updated a container', s.name + (b.id ? ' ' + b.id : ''));
       return send(res, 200, {});
     }
+    // The Stack page's Wizarr panel: set it up again now (and what happened last time).
+    if (p === '/api/goat/wizarr/setup' && m === 'POST') { if (adminOnly()) return; return send(res, 200, (await wizarrAuto(true)) || { error: 'Wizarr is not running here' }); }
+    if (p === '/api/goat/wizarr/setup' && m === 'GET') { if (adminOnly()) return; return send(res, 200, wzLast.out || {}); }
     if (p === '/api/services' && m === 'POST') {
       const b = await readBody(req);
       if (!b.name || !/^https?:\/\//.test(b.url || '')) return send(res, 400, { error: 'Enter a name and an address starting with http:// or https://' });

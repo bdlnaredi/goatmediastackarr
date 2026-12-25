@@ -1,0 +1,56 @@
+name: Clean up old app packs
+
+# Every release can add new app packs (pack-<app>-<arch>-<version>-<recipe>) to the image's page on GitHub
+# Packages. Once a month the old ones go: for each app and processor type the three newest are kept, and nothing
+# younger than 90 days is touched (a container that has not been updated for a while can still fetch its packs).
+# Only versions whose every name is a pack name are looked at, so the images themselves are never touched.
+on:
+  schedule:
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list what would be removed'
+        type: boolean
+        default: true
+
+permissions:
+  packages: write
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove old app packs
+        env:
+          # A token with the packages scope (secret PACKAGES_TOKEN) is used when there is one; GitHub's own token
+          # works when this repository published the package.
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          PKG: ${{ github.event.repository.name }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          KEEP: '3'
+          DAYS: '90'
+        run: |
+          set -euo pipefail
+          pkg=$(printf '%s' "$PKG" | tr 'A-Z' 'a-z')
+          # The owner is a user or an organization: the API differs.
+          kind=users; gh api "/orgs/$OWNER" >/dev/null 2>&1 && kind=orgs
+          gh api --paginate "/$kind/$OWNER/packages/container/$pkg/versions?per_page=100" > /tmp/versions.json || {
+            echo "::warning::The package versions could not be listed. Add a secret PACKAGES_TOKEN (a token with read:packages and delete:packages) and run this again."; exit 0; }
+          jq -s 'add' /tmp/versions.json > /tmp/all.json
+          cutoff=$(date -u -d "$DAYS days ago" +%s)
+          jq -r --argjson keep "$KEEP" --argjson cutoff "$cutoff" '
+            [ .[] | select((.metadata.container.tags | length) > 0 and all(.metadata.container.tags[]; startswith("pack-")))
+              | (.metadata.container.tags[0] | capture("^pack-(?<g>.+-(amd64|arm64))-") | .g) as $g
+              | select($g != null) | {id, tags: .metadata.container.tags, created: (.created_at | fromdateiso8601), g: $g} ]
+            | group_by(.g)[] | sort_by(-.created) | .[$keep:][] | select(.created < $cutoff)
+            | "\(.id) \(.tags | join(","))"' /tmp/all.json > /tmp/old.txt
+          echo "$(wc -l < /tmp/old.txt) old app packs to remove"
+          while read -r id tags; do
+            [[ -n "$id" ]] || continue
+            if [[ "$DRY" == "true" ]]; then echo "would remove $tags"; continue; fi
+            if gh api -X DELETE "/$kind/$OWNER/packages/container/$pkg/versions/$id" >/dev/null; then echo "removed $tags"
+            else echo "::warning::Could not remove $tags (add a PACKAGES_TOKEN secret with delete:packages)"; fi
+          done < /tmp/old.txt

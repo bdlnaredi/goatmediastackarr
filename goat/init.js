@@ -66,6 +66,8 @@ function loadSecrets(file, on = null) {
     ...(runs('rutorrent') ? { rutorrentUser: () => 'goat', rutorrentPass: password } : {}),
     ...(runs('deluge') ? { delugePass: password } : {}),
     ...(runs('emby') ? { embyUser: () => 'goat-admin', embyPass: password } : {}),
+    // Wizarr: its admin account and the API key GoatMediaStackarr uses, made for you (the interface puts them in Wizarr).
+    ...(runs('wizarr') ? { wizarrUser: () => 'goat-admin', wizarrPass: password, wizarrKey: () => crypto.randomBytes(24).toString('base64url') } : {}),
   };
   let changed = false;
   for (const [k, make] of Object.entries(want)) if (!s[k]) { s[k] = make(); changed = true; }
@@ -385,6 +387,7 @@ function run(env = process.env) {
     tautulli: svc('tautulli', { apiKey: s.tautulli }),
     jellyfin: svc('jellyfin', { apiKey: (managed.services || []).find(x => x.key === 'jellyfin')?.apiKey || '' }),
     seerr: svc('seerr', { apiKey: (managed.services || []).find(x => x.key === 'seerr')?.apiKey || '' }),
+    wizarr: svc('wizarr', { apiKey: s.wizarrKey || '' }),
     plex: svc('plex', { apiKey: (plex && plex.token) || (managed.services || []).find(x => x.key === 'plex')?.apiKey || '' }),
   };
   // Apps the interface has no screen of its own for (FlareSolverr) are listed separately, for the Stack page.

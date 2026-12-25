@@ -4,6 +4,12 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Player: sound and subtitles.** The player's menu lists the film's sound tracks and subtitles (Hindi, English, …) and switches while it plays; the language you pick is kept for the next episode and next time.
+- **Player: carries on everywhere.** Where you stop is told to Jellyfin or Emby (your own account there) and to Plex (for admins: Plex's key is the owner's), so *Continue watching* on the TV and the phone carries on from it, and the player offers to carry on from where you stopped on any device.
+- **Player: play on a TV.** A Cast button (Chrome, on a page opened over https) sends the film to a Chromecast or a TV with Chromecast built in; the player's controls drive the TV, and *Play here instead* brings it back.
+- **Wizarr sets itself up.** Its admin account is made for you (the login is on the Stack page), your Plex, Jellyfin and Emby are added to it with your outside addresses, and GoatMediaStackarr connects to it with its own key, so *Wizarr invite link* works straight away. Only what is missing is added: a Wizarr you set up yourself keeps its settings.
+- **Starting up, live on the Stack page.** While the container starts, the Stack page shows the start order step by step and what each app is doing: waiting (and for which apps), starting, or ready.
+- **Old app packs are cleaned up** once a month on GitHub Packages (the three newest of each app are kept, and nothing younger than 90 days is touched).
 ## v1.0.45.8 — 2026-12-23
 
 - **RSS articles open.** Tap an article to read its description with the pictures, download it or open its page (on the web page and in the app). When a feed sends no picture, the poster and plot of the movie or show are shown instead, from Radarr or Sonarr. Opening an article marks it read. Addresses that hold your tracker key are never shown.

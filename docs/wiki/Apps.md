@@ -48,7 +48,7 @@ When the container starts or restarts, the apps start step by step, so the main 
 | 5 | Plex, Jellyfin, Emby |
 | 6 | Bazarr, Unpackerr, cross-seed, autobrr, Tautulli, Seerr, Kometa, Wizarr |
 
-Each step waits until the switched-on apps of the steps before it answer, at most 3 minutes (then it starts anyway, and its log says which app it gave up on). GoatMediaStackarr's own page, File Browser and the VPN don't wait. Restarting a single app later starts it straight away. `GOAT_START_WAIT` (seconds) changes the limit; `0` starts everything at once, as before.
+The **Stack** page shows it live while the container starts (*Starting up*: waiting, and for which apps, starting, ready). Each step waits until the switched-on apps of the steps before it answer, at most 3 minutes (then it starts anyway, and its log says which app it gave up on). GoatMediaStackarr's own page, File Browser and the VPN don't wait. Restarting a single app later starts it straight away. `GOAT_START_WAIT` (seconds) changes the limit; `0` starts everything at once, as before.
 
 ## Notes for each app that starts off
 
@@ -93,14 +93,14 @@ To take badges off again, untick them, save and run it once.
 ### Wizarr
 Invite links for friends and family. Whoever opens one gets an account on your Plex, Jellyfin or Emby and a short walk-through of how to start watching. Wizarr has its own page on port 5690.
 
-1. Turn on *App: Wizarr* in the Unraid template and map port 5690.
-2. Open `http://your-server:5690`. The first visit asks you to make Wizarr's admin account.
-3. In Wizarr, **Settings → Media servers**: add your Plex (sign in with Plex), Jellyfin or Emby (its address, for example `http://your-server:8096`, and an API key from Jellyfin's Dashboard → API Keys).
-4. In Wizarr, **Settings → API Keys**: make a key.
-5. In GoatMediaStackarr, **Settings → Apps → Add**: Wizarr, address `http://127.0.0.1:5690`, and that key. **Test connection**.
-6. Friends outside your home need to reach the link: give Wizarr an outside address (see [[Remote access]]) and enter it on the Stack page under **From outside your home**, so the links use it.
+Turn on *App: Wizarr* in the Unraid template and map port 5690. Wizarr **sets itself up**:
+- its admin account is made for you; the login is on the **Stack** page (*Logins made for you*)
+- your Plex, Jellyfin and Emby (the ones under Settings → Apps) are added to it, with your outside addresses
+- GoatMediaStackarr connects to it with its own API key, so **Settings → Users → Invites → Wizarr invite link** works straight away
 
-Then **Settings → Users → Invites** has a **Wizarr invite link** button (or make invites in Wizarr itself).
+A server you add later is added to Wizarr too. Anything you set up in Wizarr yourself is left as it is (a Wizarr that already had an admin keeps it, and a media server it already has is not added twice).
+
+Friends outside your home need to reach the link: give Wizarr an outside address (see [[Remote access]]) and enter it on the Stack page under **From outside your home**, so the links use it.
 
 ### Unpackerr
 For downloads that arrive as `.rar` (or `.zip`, `.7z`) archives. It unpacks them, waits for Sonarr, Radarr or Lidarr to import, then removes the unpacked copy (the archive keeps seeding). `UNPACKERR_PROTOCOLS=torrent,usenet` also handles usenet.
