@@ -4,8 +4,7 @@
 // Every torrent ends in exactly one fate, with a reason in plain words:
 //   due      its goal is met and nothing holds it: removed (or stopped) at the next check
 //   import   goal met, but Sonarr, Radarr or Lidarr has not imported it yet (or cannot be asked)
-//   bonus    goal met, kept: one of the tracker's bonus places (the newest downloads have them)
-//   rare     goal met, kept: few others seed it
+//   bonus    goal met, kept: one of the tracker's bonus slots (the newest downloads have them; the oldest go)
 //   ratio    goal met, kept: the ratio keeper says this tracker needs upload
 //   tag      kept by hand, with the tag "keep-seeding"
 //   seeding  goal not met yet, and it is seeding
@@ -73,7 +72,7 @@ const isCross = x => tagsOf(x).includes('cross-seed') || /(^|\.)cross-seed(-link
 function decide(rows, ctx, now = Date.now()) {
   for (const x of rows) {
     const r = x.rule = ctx.ruleOf(x.host) || null, seeding = SEED.SEEDING_STATE.test(x.state || '');
-    x.cross = isCross(x); x.bonus = x.rare = false; x.keepFor = '';
+    x.cross = isCross(x); x.bonus = false; x.keepFor = '';
     // Stopped by the download app's own limit: only for a tracker with no goal. With one, stopping early meets nothing.
     x.met = r ? goalMet(r, x) : !!ctx.done && /^(paused|stopped)UP$/.test(x.state || '');
     const wait = x.met && x.scope !== false ? ctx.waiting(x) : '';
@@ -91,9 +90,9 @@ function decide(rows, ctx, now = Date.now()) {
     if (ctx.act(x) === 'stop' && !seeding) { x.fate = 'done'; x.why = `Goal met (${by}), already stopped`; continue; }
     x.fate = 'due'; x.why = `Goal met: ${by}`;
   }
-  // Bonus places and few seeders take some of the due ones back (and stopped ones, to seed again).
+  // Bonus slots take some of the due ones back, the newest downloads (and stopped ones, to seed again).
   const bonus = SEED.pick(rows, ctx.ruleOf, now);
-  for (const x of rows) if (x.bonus || x.rare) { x.fate = x.bonus ? 'bonus' : 'rare'; x.why = `Goal met, kept: ${x.keepFor}`; }
+  for (const x of rows) if (x.bonus) { x.fate = 'bonus'; x.why = `Goal met, kept: ${x.keepFor}`; }
   return bonus;
 }
 /** The order they go in: the oldest download first. */

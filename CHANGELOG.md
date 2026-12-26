@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Remove after the tracker's seeding goal, made simpler.** Every torrent seeds until its tracker's goal is met: never removed before, and one that stopped early is started again (in Automatic, with qBittorrent's own limit lifted). After the goal, each tracker has **Bonus slots** (IPTorrents: 15): torrents still short of their goal take slots first, then the newest downloads; when a tracker has more seeding torrents than slots, the oldest downloads that met their goal are removed first. The bonus formulas and the "few other seeders" choice are gone. Seeding rules (by category) also wait for a private tracker's goal.
 - **Removing downloads asks one thing.** On the web page and in the app, Remove now just asks **Keep the files** or **Delete the files** (Sonarr and Radarr are told, so they stop waiting for it). The *Removing downloads* section in Download rules, and the app's *Ask before removing* setting, are gone.
 - Fixed: the new seeding rules and *Remove after the tracker's seeding goal* shared one "done" list, so each could show the other's entries.
 - **Ratio keeper in KB, MB, GB or TB.** *Show uploads and downloads in* picks the unit for every tracker's totals (or *Best fit*), and the profile page's uploaded and downloaded numbers can be typed in KB, MB, GB or TB, each with its own unit.

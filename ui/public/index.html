@@ -2268,16 +2268,13 @@ async function seedGoalsPanel(catNames,box){
   let g,sug={list:[]};try{g=await api('/api/seedgoals')}catch(x){box.innerHTML=H+`<div class="err">${esc(x.message)}</div>`;return}
   await api('/api/seedgoals/suggest').then(v=>sug=v).catch(()=>{});
   const c=g.cfg,cats=[...new Set([...catNames,...c.cats])],$$=q=>box.querySelector(q),day=t=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),date=t=>t?new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'';
-  const MODELS=[['each','the same for each torrent, up to a number'],['avistaz','AvistaZ network formula'],['torrentleech','TorrentLeech: 100 common + 100 rare torrents'],['unit3d','UNIT3D: by age, size and seeding time'],['gazelle','Gazelle: by size, seeding time and seeders']];
   const FROM={you:'from the rules you sent',network:'same network as AvistaZ',software:'the site software’s defaults: check its rules page',reported:'from other people’s write-ups: check its rules page'};
-  const full=m=>m==='avistaz'?100:m==='torrentleech'?200:'',num=(k,v,ph,step=1)=>`<input data-${k} type="number" min="0" step="${step}" value="${v||''}" placeholder="${ph}" class="sgn">`;
-  // One tracker: its goal as a sentence, then its bonus places; the rest under "More".
-  const row=r=>{const bon=r.model!=='none'&&(r.bonus>0||!!full(r.model)),more=r.minSeeds||r.activeDays;return `<div class="sgt" data-gr><div class="row"><input data-t list="sghosts" value="${esc(r.tracker||'')}" placeholder="${T('tracker, e.g. iptorrents.com')}" aria-label="${T('Tracker')}" class="grow"><button type="button" class="ghost" data-x aria-label="${T('Remove this tracker')}">${ic('trash')}</button></div>
-    <div class="row sgl"><span>${T('Seed to ratio')}</span>${num('r',r.ratio,'–',0.1)}<select data-h aria-label="${T('Either or both')}"><option value="either">${T('or')}</option><option value="both" ${r.how==='both'?'selected':''}>${T('and')}</option></select>${num('d',r.days,'–',0.5)}<span>${T('days')}</span></div>
-    <div class="row sgl"><label class="chk"><input type="checkbox" data-bon ${bon?'checked':''}>${T('Keep some for bonus points')}</label><span data-bl ${bon?'':'hidden'}>${T('at most')} ${num('b',r.bonus,full(r.model)||'15')} ${T('torrents')}</span></div>
-    <details ${more?'open':''}><summary class="mute">${T('More')}</summary>
-      <div class="row sgl" data-bl ${bon?'':'hidden'}><span>${T('Bonus is paid')}</span><select data-m>${MODELS.map(([k,n])=>`<option value="${k}" ${(r.model||'each')===k?'selected':''}>${T(n)}</option>`).join('')}</select><label data-pl ${(r.model||'each')!=='each'?'hidden':''}>${num('p',r.pts,'–',0.01)} ${T('points an hour each')}</label></div>
-      <div class="row sgl"><span>${T('Also keep it while fewer than')}</span>${num('ms',r.minSeeds,'–')}<span>${T('others seed it')}</span></div>
+  const num=(k,v,ph,step=1)=>`<input data-${k} type="number" min="0" step="${step}" value="${v||''}" placeholder="${ph}" class="sgn">`;
+  // One tracker: its goal, then its bonus slots; the activity warning under "More".
+  const row=r=>{const slots=r.model==='none'?0:+r.bonus||0;return `<div class="sgt" data-gr><div class="row"><input data-t list="sghosts" value="${esc(r.tracker||'')}" placeholder="${T('tracker, e.g. iptorrents.com')}" aria-label="${T('Tracker')}" class="grow"><button type="button" class="icon danger" data-x aria-label="${T('Remove')}">${ic('trash')}</button></div>
+    <div class="row sgl"><span>${T('Seed until ratio')}</span>${num('r',r.ratio,'–',0.1)}<select data-h aria-label="${T('Either or both')}"><option value="either">${T('or')}</option><option value="both" ${r.how==='both'?'selected':''}>${T('and')}</option></select>${num('d',r.days,'–',0.5)}<span>${T('days seeded')}</span></div>
+    <div class="row sgl"><span>${T('Bonus slots')}</span>${num('b',slots,'0')}<span class="mute">${T('torrents keep seeding after their goal; past that, the oldest go')}</span></div>
+    <details ${r.activeDays?'open':''}><summary class="mute">${T('More')}</summary>
       <div class="row sgl"><span>${T('Warn me when I have downloaded nothing from it for')}</span>${num('ad',r.activeDays,'–')}<span>${T('days')}</span></div></details></div>`};
   const u=c.pub||{on:false,now:true,ratio:0,days:0,how:'either',act:'remove'},todo=sug.list.filter(x=>x.preset&&!x.have),act=c.act==='stop'?'stop':c.files?'files':'keep';
   const mine=sug.list.length?`<details class="sgs" ${todo.length?'open':''}><summary><b>${T('Your trackers in Prowlarr')}</b> <span class="mute">${todo.length?`${todo.length} ${T('with rules ready to add')}`:T('all have a goal, or none is known')}</span></summary>
@@ -2292,7 +2289,7 @@ async function seedGoalsPanel(catNames,box){
     <details class="sgset" ${c.rules.length||c.other||u.on?'':'open'}><summary><b>${T('Settings')}</b> <span class="mute">${c.rules.length} ${T('trackers with a goal')}</span></summary>
     ${step(1,'Which downloads',`<div>${cats.map(n=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-sc="${esc(n)}" ${c.cats.includes(n)?'checked':''}>${esc(n)}</label>`).join('')||`<span class="mute">tv, movies</span>`}</div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" id="sgx" ${c.xseed!==false?'checked':''}>${T('Copies made by cross-seed, each by its own tracker’s goal')}</label>`)}
-    ${step(2,'The goal of each private tracker',`<p class="mute">${T('With bonus on, that many torrents keep seeding on the tracker after their goal. When all places are filled, the oldest downloads are removed first.')}</p>
+    ${step(2,'The goal of each private tracker',`<p class="mute">${T('Every torrent seeds until its tracker’s goal is met (one that stopped early is started again). After that, a tracker’s bonus slots keep seeding: IPTorrents pays bonus for 15 seeding torrents, say. Torrents still short of their goal take slots first, then the newest downloads; when a tracker has more than its slots, the oldest downloads are removed first. 0 slots: removed as soon as the goal is met.')}</p>
       <datalist id="sghosts"></datalist><div id="sgl">${(c.rules.length?c.rules:sug.list.length?[]:[{}]).map(row).join('')}</div>
       <div class="row" style="margin-top:12px"><button type="button" id="sga">${ic('rq')}${T('Add a tracker')}</button><select id="sgpre" aria-label="${T('Add a known tracker')}"><option value="">${T('Add a known tracker…')}</option>${(g.presets||[]).map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></div>
       ${mine}
@@ -2312,8 +2309,8 @@ async function seedGoalsPanel(catNames,box){
     try{await api('/api/seedgoals','PUT',{...c,on});c.on=on;box.querySelectorAll('[data-mode]').forEach(x=>{const s=x===b;x.classList.toggle('on',s);x.setAttribute('aria-pressed',s)});modeText();draw();toast(on?T('Automatic: the ones listed go within a minute'):T('Manual: nothing goes until you click'),'ok')}catch(x){toast(x.message,'bad')}});
   // ----- Right now: what met its goal, what is kept and why -----
   let chk=null;const stop=r=>r.act==='stop';
-  const GR=[['due','Goal met, ready to remove','ok'],['import','Goal met, waiting for Sonarr or Radarr','warn'],['bonus','Goal met, kept for bonus points','acc'],['rare','Goal met, kept because few others seed it','acc'],['ratio','Goal met, kept by the ratio keeper','acc'],['stopped','Stopped before its goal','bad'],['norule','No goal for its tracker','warn'],['seeding','Still seeding to its goal',''],['tag','Kept by the tag keep-seeding',''],['done','Goal met and stopped','']];
-  const CAN=['due','bonus','rare','ratio'];
+  const GR=[['due','Goal met, ready to remove','ok'],['import','Goal met, waiting for Sonarr or Radarr','warn'],['bonus','Goal met, kept for bonus points','acc'],['ratio','Goal met, kept by the ratio keeper','acc'],['stopped','Stopped before its goal','bad'],['norule','No goal for its tracker','warn'],['seeding','Still seeding to its goal',''],['tag','Kept by the tag keep-seeding',''],['done','Goal met and stopped','']];
+  const CAN=['due','bonus','ratio'];
   function draw(){const el=$$('#sgst');if(!el||!chk)return;
     const n=k=>chk.counts[k]||0,due=chk.rows.filter(r=>r.fate==='due'),sz=due.reduce((a,r)=>a+(r.size||0),0),anyStop=due.length&&due.every(stop);
     const item=r=>`<div class="row sgi"><div class="grow"><b>${esc(r.name)}</b><div class="mute">${esc(r.rule&&!['*','public'].includes(r.rule.tracker)?r.rule.tracker:r.host||T('unknown tracker'))}${r.cross?' · cross-seed':''} · ${esc(r.why)}${r.added?` · ${T('downloaded')} ${date(r.added)}`:''}</div></div>${CAN.includes(r.fate)?`<button type="button" data-rm="${esc(r.sid)}|${esc(r.hash)}">${stop(r)?T('Stop'):T('Remove')}</button>`:''}</div>`;
@@ -2321,7 +2318,7 @@ async function seedGoalsPanel(catNames,box){
     el.innerHTML=`<div class="row sgtop"><div class="grow"><b class="sgbig">${n('due')}</b> ${n('due')===1?T('torrent met its goal and can go'):T('torrents met their goal and can go')}${sz?` <span class="mute">(${fmtBig(sz)})</span>`:''}</div><button type="button" id="sgre">${T('Check again')}</button>${n('due')?`<button type="button" class="primary" id="sgra">${anyStop?T('Stop all'):T('Remove all')} ${n('due')}</button>`:''}</div>
       ${err.map(e=>`<div class="err">${esc(e)}</div>`).join('')}
       ${GR.filter(([k])=>n(k)).map(([k,t,cl])=>{const l=chk.rows.filter(r=>r.fate===k);return `<details class="sgs" data-g="${k}" ${k==='due'?'open':''}><summary><span class="pill ${cl}">${n(k)}</span> ${T(t)}</summary>${l.map(item).join('')}${n(k)>l.length?`<div class="mute" style="margin-top:6px">${T('and')} ${n(k)-l.length} ${T('more')}</div>`:''}</details>`}).join('')||`<p class="mute">${T('No finished torrents in the chosen categories.')}</p>`}
-      ${(chk.bonus||[]).map(b=>`<div class="mute sgb"><b>${esc(b.host)}</b>: ${b.seeding} ${T('of')} ${b.keep} ${T('bonus places filled')}${b.perHour?` · ${T('about')} ${b.perDay} ${T('points a day')}`:''}</div>`).join('')}
+      ${(chk.bonus||[]).map(b=>`<div class="mute sgb"><b>${esc(b.host)}</b>: ${b.seeding} ${T('of')} ${b.keep} ${T('bonus slots filled')}${b.held?` (${b.held} ${T('still short of their goal')})`:''}${b.over?` · ${b.over} ${T('over the slots, oldest first')}`:''}</div>`).join('')}
       ${(chk.active||[]).map(a=>`<div class="sgb ${a.left<=10?'':'mute'}"><b>${esc(a.tracker)}</b>: ${a.left>0?`${a.left} ${T('days left to download something')}`:T('download something now')}</div>`).join('')}`;
     const go=async(body,b)=>{b.disabled=true;try{const r=await api('/api/seedgoals/run','POST',body);const k=r.removed.length;
       if(r.errors.length)toast(r.errors[0],'bad');else toast(k===1?`${r.removed[0].name}: ${r.removed[0].stopped?T('stopped'):T('removed')}`:`${k} ${r.removed.some(x=>x.stopped)?T('torrents done'):T('torrents removed')}`,k?'ok':'');await look()}catch(x){toast(x.message,'bad');b.disabled=false}};
@@ -2335,7 +2332,7 @@ async function seedGoalsPanel(catNames,box){
   look();
   // ----- Settings -----
   const list=$$('#sgl');
-  $$('#sga').onclick=()=>{list.insertAdjacentHTML('beforeend',row({model:'none'}));list.lastElementChild.querySelector('[data-t]').focus()};
+  $$('#sga').onclick=()=>{list.insertAdjacentHTML('beforeend',row({bonus:0}));list.lastElementChild.querySelector('[data-t]').focus()};
   $$('#spon').onchange=e=>{$$('#spb').hidden=!e.target.checked};
   // A known tracker's rules: its row is filled in (or added), then Save.
   const fill=(x,quiet)=>{const old=[...list.querySelectorAll('[data-gr]')].find(r=>{const v=r.querySelector('[data-t]').value.trim();return !v||v.includes(x.tracker)||x.tracker.includes(v)});
@@ -2344,10 +2341,9 @@ async function seedGoalsPanel(catNames,box){
   box.querySelectorAll('[data-sug]').forEach(b=>b.onclick=()=>{fill(sug.list[+b.dataset.sug].preset);b.replaceWith(Object.assign(document.createElement('span'),{className:'pill',textContent:T('Added: press Save')}))});
   const all=$$('#sgall');if(all)all.onclick=()=>{todo.forEach(x=>fill(x.preset,true));box.querySelectorAll('[data-sug]').forEach(b=>b.remove());all.remove();toast(`${todo.length} ${T('trackers filled in. Press Save to keep them.')}`)};
   list.onclick=e=>{const x=e.target.closest('[data-x]');if(x)x.closest('[data-gr]').remove()};
-  list.onchange=e=>{const r=e.target.closest('[data-gr]');if(e.target.matches('[data-bon]'))r.querySelectorAll('[data-bl]').forEach(x=>x.hidden=!e.target.checked);
-    if(e.target.matches('[data-m]')){r.querySelector('[data-pl]').hidden=e.target.value!=='each';r.querySelector('[data-b]').placeholder=full(e.target.value)||'15'}};
+
   $$('#sgs').onclick=async()=>{const er=$$('#sge');er.textContent='';
-    const v=(r,k)=>+r.querySelector(`[data-${k}]`).value||0,rules=[...list.querySelectorAll('[data-gr]')].map(r=>{const on=r.querySelector('[data-bon]').checked,m=r.querySelector('[data-m]').value;return{tracker:r.querySelector('[data-t]').value.trim(),ratio:v(r,'r'),days:v(r,'d'),how:r.querySelector('[data-h]').value,model:on?m:'none',bonus:on?v(r,'b')||full(m)||15:0,pts:v(r,'p'),minSeeds:v(r,'ms'),activeDays:v(r,'ad')}}).filter(r=>r.tracker||r.ratio||r.days);
+    const v=(r,k)=>+r.querySelector(`[data-${k}]`).value||0,rules=[...list.querySelectorAll('[data-gr]')].map(r=>{const b=Math.round(v(r,'b'));return{tracker:r.querySelector('[data-t]').value.trim(),ratio:v(r,'r'),days:v(r,'d'),how:r.querySelector('[data-h]').value,model:b>0?'each':'none',bonus:b,pts:0,minSeeds:0,activeDays:v(r,'ad')}}).filter(r=>r.tracker||r.ratio||r.days);
     const bad=rules.find(r=>!r.tracker||!(r.ratio>0||r.days>0));if(bad){er.textContent=bad.tracker?`${bad.tracker}: ${T('give it a ratio or a number of days')}`:T('One of the goals has no tracker');return}
     const a=box.querySelector('[name=sgact]:checked').value,alias={...c.alias};box.querySelectorAll('[data-al]').forEach(x=>{if(x.value)alias[x.dataset.al]=x.value;else delete alias[x.dataset.al]});
     const b={on:c.on,act:a==='stop'?'stop':'remove',files:a==='stop'?c.files:a==='files',done:$$('#sgd').checked,xseed:$$('#sgx').checked,alias,cats:[...box.querySelectorAll('[data-sc]:checked')].map(x=>x.dataset.sc),rules,

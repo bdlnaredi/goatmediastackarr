@@ -9,7 +9,7 @@ Settings → Download rules (and *Download rules* in the app). Everything here i
 - **Manual**: nothing is removed by itself. Torrents that met their goal but are still seeding are listed, each with **Remove**, and **Remove all**.
 - **Automatic**: they are removed by themselves, checked every 10 minutes.
 
-The list says for every other finished torrent why it is still there: waiting for Sonarr or Radarr, kept for bonus points, few other seeders, stopped before its goal, still seeding, or no goal for its tracker. If a tracker's torrents show under *No goal for its tracker* although you gave it one, the torrent uses another address: choose which tracker it is under Settings, step 2.
+The list says for every other finished torrent why it is still there: waiting for Sonarr or Radarr, kept in a bonus slot, stopped before its goal (started again by itself in Automatic), still seeding, or no goal for its tracker. If a tracker's torrents show under *No goal for its tracker* although you gave it one, the torrent uses another address: choose which tracker it is under Settings, step 2.
 
 There are two sets of goals:
 
@@ -20,16 +20,13 @@ Private or public comes from the torrent itself (and from Prowlarr). Nothing is 
 
 ![Seeding goals](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/seeding-goals.png)
 
-## Bonus points
+## Bonus slots
 
-Trackers pay bonus their own way, and each tracker's rule says which:
+1. **Every torrent seeds until its tracker's goal is met.** It is never removed before. One that stopped early (qBittorrent's own share limit, say) is started again in Automatic, and qBittorrent's limit is lifted for it. Seeding rules (by category) wait for the goal too.
+2. **Then the bonus slots.** Each tracker has a number of **Bonus slots**: how many seeding torrents it pays bonus for (IPTorrents: 15). Torrents still short of their goal take slots first, then the newest downloads that met theirs.
+3. **Over the slots, the oldest go first.** When a tracker has more seeding torrents than its slots, the oldest downloads that met their goal are removed (or stopped, as chosen). 0 slots: removed as soon as the goal is met.
 
-- **The same for each torrent, up to a number** (IPTorrents: 0.2 points an hour, up to 15; TorrentDay likewise): that many keep seeding.
-- **The AvistaZ formula**: by how many torrents seed (full at 100), plus extra for old, rarely seeded, big and huge ones.
-- **TorrentLeech**: two groups of 100 places (more than 5 seeders; up to 5), each filled on its own, with size and rarity extras.
-- **UNIT3D** and **Gazelle**: every torrent earns by age, size, seeding time and seeders; you choose how many keep seeding.
-
-Places go first to torrents still short of their goal, then to the newest downloads. When all are filled, the oldest downloads that met their goal are removed first. **Also keep it while fewer than** so many others seed protects torrents few people have.
+The list on the page shows each tracker's slots filled, how many are still short of their goal, and how many are over.
 
 ## Ratio keeper
 

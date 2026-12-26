@@ -3636,6 +3636,9 @@ async function seedRulesRun() {
       if (!(x.progress >= 1) || done[x.hash]) continue;
       if (String(x.tags || '').split(',').map(t => t.trim().toLowerCase()).includes('keep-seeding')) continue;
       const r = seedRuleFor(mine, String(x.category || '')); if (!r || !seedMet(r, x)) continue;
+      // A private tracker's own seeding goal (Remove after the tracker's seeding goal) comes first: not before it is met.
+      const g = (db.settings.seedGoals || {}).rules && (db.settings.seedGoals.rules || []).length ? ruleFor(seedCfg(), trackerHost(x.tracker)) : null;
+      if (g && g.tracker !== 'public' && !GOALS.goalMet(g, { ratio: +x.ratio || 0, seedSecs: +x.seeding_time || 0 })) continue;
       by[r.action].push({ x, r });
     }
     for (const act of SEED_ACTIONS) {
@@ -4678,6 +4681,16 @@ async function seedCheck(dry, pick = null) {
   for (const x of rows) x.act = ctx.act(x);
   if (dry || (!cfg.on && !pick)) return { rows, removed, bonus, active, errors };
   const svcFor = x => db.services.find(y => y.id === x.sid);
+  // A torrent always seeds until its goal is met: one that stopped early (qBittorrent's own share limit, say) starts
+  // again, and qBittorrent's limit is lifted for it. Tried again at most every 6 hours.
+  if (!pick) for (const x of rows.filter(r => r.fate === 'stopped' && r.rule && !r.rule.now && /^(paused|stopped)UP$/.test(r.state || ''))) {
+    const s = svcFor(x), k = x.sid + x.hash; if (!s || Date.now() - (seedRestarted.get(k) || 0) < 6 * 3600e3) continue;
+    seedRestarted.set(k, Date.now());
+    try {
+      if (s.type === 'qbittorrent') await qb(s, '/api/v2/torrents/setShareLimits', { hashes: x.hash, ratioLimit: -1, seedingTimeLimit: -1, inactiveSeedingTimeLimit: -1 }).catch(() => {});
+      await torrentsDo(s, 'resume', [x.hash]); audit('system', 'Seeding again: its tracker\'s goal is not met yet', `${x.name} (${x.host}: ${x.why})`);
+    } catch (e) { errors.push(`${x.name}: could not start it again (${e.message})`); }
+  }
   if (!pick) for (const x of rows.filter(r => (r.bonus || r.rare) && !SEEDING_STATE.test(r.state))) {
     const s = svcFor(x); if (!s) continue;
     try { await torrentsDo(s, 'resume', [x.hash]); audit('system', x.bonus ? 'Seeding again for bonus points' : 'Seeding again: few other seeders', `${x.name} (${x.host})`); } catch (e) { errors.push(`${x.name}: could not start it again (${e.message})`); }
@@ -4706,7 +4719,7 @@ async function seedCheck(dry, pick = null) {
   }
   return { rows, removed, bonus, active, errors };
 }
-const seedTried = new Map();
+const seedTried = new Map(), seedRestarted = new Map();
 // One run at a time, on a clock of its own: the other checks (a slow app, a long clean-up) cannot hold it up.
 let seedRunning = null;
 const seedRun = async (pick = null) => { while (pick && seedRunning) await seedRunning.catch(() => {}); return seedRunning || seedGo(pick); };
