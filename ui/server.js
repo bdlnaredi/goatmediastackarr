@@ -3551,7 +3551,7 @@ async function learnTrackers(rows, cfg) {
 // an older qBittorrent that does not say, a tracker with a seeding-goal rule counts as private. When it cannot be told,
 // the torrent is left alone. A torrent stopped once is not stopped again, so starting it by hand keeps it seeding, and
 // the tag "keep-seeding" keeps a torrent out of this.
-const PUBSTOP_DEF = { on: false, cats: [] };
+const PUBSTOP_DEF = { on: false, cats: [], action: 'stop' };
 const pubStopCfg = () => ({ ...PUBSTOP_DEF, ...(db.settings.pubStop || {}) });
 const privCache = new Map();
 async function qbPrivate(s, x) {
@@ -3667,7 +3667,7 @@ async function seedRulesRun() {
 
 async function pubStop() {
   const cfg = pubStopCfg(); if (!cfg.on) return [];
-  const cats = (cfg.cats || []).map(c => String(c).toLowerCase()), done = new Set(db.pubStopped || []), stopped = [], by = new Map();
+  const cats = (cfg.cats || []).map(c => String(c).toLowerCase()), done = new Set(db.pubStopped || []), stopped = [], by = new Map(), remove = cfg.action === 'remove';
   for (const { s, x } of await allTorrents()) {
     if (!(x.progress >= 1) || !/^(uploading|stalledUP|queuedUP)$/.test(x.state || '') || done.has(x.hash)) continue;
     if (cats.length && !cats.includes(String(x.category || '').toLowerCase())) continue;
@@ -3675,13 +3675,16 @@ async function pubStop() {
     // qBittorrent says, or is asked; ruTorrent and Deluge say in their list. Not known: left alone.
     const priv = s.type === 'qbittorrent' ? await qbPrivate(s, x) : (typeof x.private === 'boolean' ? x.private : null);
     if (priv !== false) continue;
-    if (!by.has(s)) by.set(s, []); by.get(s).push(x.hash); stopped.push({ at: Date.now(), name: x.name, app: s.name, size: +x.size || 0 });
+    // Removing: only once Sonarr, Radarr or Lidarr have imported it, or they would lose track of the download.
+    if (remove && (await arrQueueHashes()).has(String(x.hash).toLowerCase())) continue;
+    if (!by.has(s)) by.set(s, []); by.get(s).push(x.hash); stopped.push({ at: Date.now(), name: x.name, app: s.name, size: +x.size || 0, action: remove ? 'remove' : 'stop' });
   }
-  for (const [s, hs] of by) { try { await torrentsDo(s, 'pause', hs); hs.forEach(h => done.add(h)); } catch (e) { console.log('[downloads] could not stop public torrents in', s.name + ':', e.message); } }
+  for (const [s, hs] of by) { try { await torrentsDo(s, remove ? 'delete' : 'pause', hs, { files: false }); hs.forEach(h => done.add(h)); } catch (e) { console.log('[downloads] could not', remove ? 'remove' : 'stop', 'public torrents in', s.name + ':', e.message); } }
   if (stopped.length) {
     db.pubStopped = [...done].slice(-3000); db.pubLog = [...stopped, ...(db.pubLog || [])].slice(0, 100); save();
-    for (const x of stopped) audit('system', 'Stopped a finished public torrent', x.name);
-    feed('@admins', 'info', 'Finished public torrents stopped', stopped.length === 1 ? `${stopped[0].name} finished downloading and was stopped (public tracker)` : `${stopped.length} finished torrents on public trackers were stopped`, 'downloads');
+    for (const x of stopped) audit('system', x.action === 'remove' ? 'Removed a finished public torrent (files kept)' : 'Stopped a finished public torrent', x.name);
+    const w = remove ? 'removed (files kept)' : 'stopped';
+    feed('@admins', 'info', remove ? 'Finished public torrents removed' : 'Finished public torrents stopped', stopped.length === 1 ? `${stopped[0].name} finished downloading and was ${w} (public tracker)` : `${stopped.length} finished torrents on public trackers were ${w}`, 'downloads');
   }
   return stopped;
 }
@@ -9093,7 +9096,7 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/pubstop' && m === 'PUT') {
       if (adminOnly()) return;
       const b = await readBody(req);
-      db.settings.pubStop = { on: !!b.on, cats: (Array.isArray(b.cats) ? b.cats : []).map(c => String(c).trim()).filter(Boolean).slice(0, 50) }; save();
+      db.settings.pubStop = { on: !!b.on, cats: (Array.isArray(b.cats) ? b.cats : []).map(c => String(c).trim()).filter(Boolean).slice(0, 50), action: b.action === 'remove' ? 'remove' : 'stop' }; save();
       audit(me.name, 'Changed stopping public torrents', db.settings.pubStop.on ? 'on' + (db.settings.pubStop.cats.length ? ' for ' + db.settings.pubStop.cats.join(', ') : ', every category') : 'off');
       if (db.settings.pubStop.on) pubStop().catch(() => {});
       return send(res, 200, { ...pubStopCfg(), log: (db.pubLog || []).slice(0, 20) });

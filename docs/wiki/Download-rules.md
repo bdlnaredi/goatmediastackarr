@@ -10,7 +10,7 @@
 | **Slow downloads while someone streams** | qBittorrent's alternative (slower) speed while someone watches on Plex or Jellyfin, the normal speed again when they stop |
 | **Seeding rules** | For a qBittorrent category (or *Every torrent*): when a finished torrent has reached a **ratio**, seeded so many **days**, or both (*or* / *and*), it is **stopped**, **removed** (files kept) or **deleted with its files** (into the recycle bin when it is on). A category's own rule comes before *Every torrent*; torrents tagged `keep-seeding` are left alone, and one you start again by hand is not stopped again. *Done by these rules* lists what each did |
 | **Seeding goals per tracker** | Each private tracker's own ratio or hours, with its bonus rules; see [[Private trackers]] |
-| **Stop public torrents when done** | Public torrents stop seeding once imported |
+| **Stop or remove public torrents when done** | A torrent from a public tracker is **stopped** or **removed** (files kept) once it has finished, for the categories you tick. Removing waits until Sonarr or Radarr has imported it. Private torrents keep seeding |
 | **Stuck downloads** | Downloads that haven't moved for a while (or that the tracker removed) are removed, blocked and searched again |
 | **Disk guard** | Downloads pause when a disk gets nearly full, and carry on when there is room again |
 | **Season packs** | A finished season with several episodes missing is searched as a whole season |

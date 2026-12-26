@@ -2240,15 +2240,17 @@ async function pubStopPanel(catNames){
   const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
   let c;try{c=await api('/api/pubstop')}catch(x){box.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
   const cats=[...new Set([...(catNames||[]),...(c.cats||[])])];
-  const draw=()=>{box.innerHTML=`<h3 style="margin-top:0">${T('Stop public torrents when done')}</h3>
-    <p class="mute" style="margin-top:0">${T('A torrent from a public tracker is stopped as soon as it has finished downloading, instead of seeding on. Torrents from private trackers keep seeding (their goals are below).')}</p>
+  const draw=()=>{box.innerHTML=`<h3 style="margin-top:0">${T('Stop or remove public torrents when done')}</h3>
+    <p class="mute" style="margin-top:0">${T('A torrent from a public tracker is stopped, or removed, as soon as it has finished downloading, instead of seeding on. Torrents from private trackers keep seeding (their goals are below).')}</p>
     <label class="chk" style="display:flex;gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="pso" ${c.on?'checked':''}><b style="font-weight:600">${T('Stop finished public torrents by themselves')}</b></label>
+    <div class="row" style="gap:8px;align-items:center;margin:0 0 12px;flex-wrap:wrap"><span>${T('When one has finished')}</span><select id="psa"><option value="stop" ${c.action!=='remove'?'selected':''}>${T('Stop it')}</option><option value="remove" ${c.action==='remove'?'selected':''}>${T('Remove it (keep the files)')}</option></select>
+      <span class="mute" style="font-size:13px">${T('Removed only once Sonarr or Radarr has imported it.')}</span></div>
     <div class="mute" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:4px 0 8px">${T('Categories')}</div>
     <div class="row" style="flex-wrap:wrap;gap:6px 16px;margin-bottom:6px">${cats.length?cats.map(n=>`<label class="chk" style="margin:0"><input type="checkbox" data-pc="${esc(n)}" ${(c.cats||[]).includes(n)?'checked':''}>${esc(n)}</label>`).join(''):`<span class="mute">${T('No categories in qBittorrent yet.')}</span>`}</div>
     <p class="mute" style="font-size:13px;margin-top:4px">${T('None ticked: every category.')} ${T('qBittorrent tells which torrents are private. If it cannot tell (an older qBittorrent), a tracker with a seeding-goal rule below counts as private, and a torrent it still cannot tell is left alone.')} ${T('To keep one seeding, start it again by hand (it is not stopped twice), or give it the tag keep-seeding.')}</p>
     <div class="row"><button class="primary" id="pss">${T('Save')}</button></div>
-    ${c.log&&c.log.length?`<h4 style="margin:18px 0 6px">${T('Stopped lately')}</h4><div class="mute" style="font-size:13px">${c.log.map(x=>`<div style="display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</span><span>${esc(ago(x.at))}</span></div>`).join('')}</div>`:''}`;
-    box.querySelector('#pss').onclick=async()=>{const b={on:box.querySelector('#pso').checked,cats:[...box.querySelectorAll('[data-pc]:checked')].map(x=>x.dataset.pc)};
+    ${c.log&&c.log.length?`<h4 style="margin:18px 0 6px">${T('Stopped or removed lately')}</h4><div class="mute" style="font-size:13px">${c.log.map(x=>`<div style="display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line)"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</span><span>${x.action==='remove'?T('removed'):T('stopped')}</span><span>${esc(ago(x.at))}</span></div>`).join('')}</div>`:''}`;
+    box.querySelector('#pss').onclick=async()=>{const b={on:box.querySelector('#pso').checked,action:box.querySelector('#psa').value,cats:[...box.querySelectorAll('[data-pc]:checked')].map(x=>x.dataset.pc)};
       try{c=await api('/api/pubstop','PUT',b);toast(T('Saved'),'ok');draw()}catch(x){toast(x.message,'bad')}}};
   draw();
 }
