@@ -1123,7 +1123,7 @@ document.addEventListener('keydown',e=>{if(!me)return;const t=(e.target&&e.targe
 // A section title with back and forward buttons that scroll the row under it.
 const rowHead=(t,sub)=>`<div class="cn-rh"><h2 class="sec">${T(t)}${sub?`<small class="cn-sub">${esc(sub)}</small>`:''}</h2><span class="cn-arrows" data-row><button type="button" data-s="-1" aria-label="Back" title="Back">‹</button><button type="button" data-s="1" aria-label="Forward" title="Forward">›</button></span></div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-row] [data-s]');if(!b)return;const h=b.closest('.cn-rh'),sc=h&&h.nextElementSibling;if(sc)sc.scrollBy({left:+b.dataset.s*sc.clientWidth*.8,behavior:reduceMotion()?'auto':'smooth'})});
-const DSEC=[['plexnew','Recently added to Plex'],['books','Audiobooks: continue listening and new'],['foryou','Because you watched'],['ticker','Poster ticker (Radarr and Sonarr)'],['hero','Featured'],['attn','Needs attention'],['tiles','Live tiles'],['rails','Recently added to Radarr and Sonarr, and top rated'],['plex','Who is watching'],['dl','Downloading now'],['sab','Usenet'],['apps','Apps'],['up','Coming up']];
+const DSEC=[['plexnew','Recently added to Plex'],['books','Audiobooks: continue listening and new'],['foryou','Because you watched'],['indian','Indian films and shows (Hindi, Tamil, Telugu…)'],['ticker','Poster ticker (Radarr and Sonarr)'],['hero','Featured'],['attn','Needs attention'],['tiles','Live tiles'],['rails','Recently added to Radarr and Sonarr, and top rated'],['plex','Who is watching'],['dl','Downloading now'],['sab','Usenet'],['apps','Apps'],['up','Coming up']];
 // Surprise me: three titles from the library this person has not watched (leaning to the genres they watch most), with
 // filters for what kind, how long, the mood and family-friendly. "Another" draws again.
 const SURP_MOODS=[['','Any mood'],['funny','Funny'],['exciting','Exciting'],['feelgood','Feel-good'],['thoughtful','Thoughtful'],['scary','Scary'],['mindbending','Mind-bending']];
@@ -1240,7 +1240,8 @@ function dashView(){
     hero:arrOn?'<div id="hero"><div class="cn-hero" style="min-height:420px"><div class="sk" style="position:absolute;inset:0;height:auto;border-radius:0"></div></div></div>':'',
     rails:arrOn?'<div id="rails"></div>':'',
     ticker:arrOn?'<div id="ticker"></div>':'',
-    foryou:sk||(me.lists||{}).tmdb?'<div id="fy"></div>':''};
+    foryou:sk||(me.lists||{}).tmdb?'<div id="fy"></div>':'',
+    indian:'<div id="inr"></div>'};
   $('#m').innerHTML=`<div class="row" style="align-items:flex-start;margin-bottom:22px"><div class="grow"><h1 class="gh">${g}, ${esc(me.name)}</h1>
     <p class="mute" style="margin:4px 0 0">${new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</p></div><span class="live" id="lv" role="status"><i></i><span>Connecting</span></span>${services.some(x=>x.type==='radarr'||x.type==='sonarr')?'<button id="sup" title="Something from the library you have not watched">🎲 Surprise me</button>':''}<button id="cz">${ic('set')}Customize</button></div>
     ${services.length?'':`<div class="panel"><b>Nothing connected yet</b><p class="mute">${me.role==='admin'?'Connect Sonarr, Radarr, qBittorrent or any other app to see it here.':'Ask the admin which apps you can use.'}</p>${me.role==='admin'?'<button class="primary" id="go">Connect an app</button>':''}</div>`}
@@ -1249,7 +1250,7 @@ function dashView(){
   // The first week of a month: last month's report, for admins.
   if(me.role==='admin'&&new Date().getDate()<=7){const h=$('#m').firstElementChild,pm=new Date(new Date().getFullYear(),new Date().getMonth()-1,1);if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="rpgo"><span><small>${pm.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</small><b>Last month: added, watched, space, trackers and electricity</b></span>${ic('chev')}</button>`);$('#rpgo').onclick=()=>reportOpen(`${pm.getFullYear()}-${String(pm.getMonth()+1).padStart(2,'0')}`)}}
   if([10,11,0].includes(new Date().getMonth())&&services.some(x=>x.type==='tautulli')){const h=$('#m').firstElementChild;if(h){h.insertAdjacentHTML('afterend',`<button class="wrban" id="wrgo"><span><small>${wrapYear()} in review</small><b>Your year in Plex: hours, top shows and movies, longest binge</b></span>${ic('chev')}</button>`);$('#wrgo').onclick=()=>wrappedOpen()}}
-  forYou($('#fy'));
+  forYou($('#fy'));indianRow($('#inr'));
   if(arrOn)Cinema.load(api).then(art=>{
     if(tab!=='dash'||!art)return;
     const lib=x=>{const sv=services.find(z=>z.id===x.sid);if(sv){libSel=sv.id;LB.q=x.title;tab='lib';render()}};
@@ -1398,6 +1399,21 @@ async function reqRulesPanel(users){
     Object.assign(r,{name:v('name'),kind:v('kind'),minRating:+v('minRating')||0,maxGb:+v('maxGb')||0,minYear:+v('minYear')||0,users:box.querySelector('[data-all]').checked?[]:[...box.querySelectorAll('[data-u]:checked')].map(c=>c.dataset.u)})});
   draw();
 }
+// Watch time per person: the last 14 days, a bar for each day, and the weekly summary of the kids' screen time.
+async function watchTimePanel(){
+  const el=$('#wtp');if(!el)return;let d;try{d=await api('/api/watchtime')}catch{el.remove();return}
+  if(!document.contains(el))return;
+  const hmT=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+(m%60)+' min':''}`:`${m} min`;
+  const max=Math.max(60,...d.people.flatMap(p=>p.days)),dn=k=>new Date(k+'T12:00:00').toLocaleDateString(undefined,{weekday:'narrow'});
+  el.innerHTML=`<div class="row" style="gap:8px"><h3 class="grow" style="margin:0">${T('Watch time')}</h3><span class="mute">${T('Last 14 days')}</span></div>
+    <p class="mute" style="margin:6px 0 12px">${T('Minutes a day each person watched, on Plex, Jellyfin, Emby and the player here.')}</p>
+    ${d.people.length?`<div style="display:grid;gap:12px">${d.people.map(p=>{const wk=p.days.slice(-7).reduce((a,b)=>a+b,0),td=p.days[p.days.length-1];
+      return `<div><div class="row" style="gap:8px"><b class="grow">${esc(p.name)}${p.kids?` <span class="pill">${T('kids')}</span>`:''}</b><span>${T('Today')} <b>${hmT(td)}</b>${p.limit?` / ${hmT(p.limit)}`:''}</span><span class="mute">· ${T('this week')} ${hmT(wk)}</span></div>
+        <div style="display:flex;gap:3px;align-items:flex-end;height:46px;margin-top:6px">${p.days.map((v,i)=>`<div title="${esc(new Date(d.days[i]+'T12:00:00').toLocaleDateString())}: ${hmT(v)}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;height:100%;justify-content:flex-end"><i style="display:block;width:100%;border-radius:3px;height:${Math.max(2,Math.round(v/max*34))}px;background:${p.limit&&v>=p.limit?'var(--bad)':'var(--accent)'};opacity:${i>=7?1:.55}"></i><small class="mute" style="font-size:9px">${dn(d.days[i])}</small></div>`).join('')}</div></div>`}).join('')}</div>`:`<p class="mute">${T('Nothing watched yet.')}</p>`}
+    ${d.people.some(p=>p.kids)?`<div class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap"><label class="chk grow"><input type="checkbox" id="wtw" ${d.weekly?'checked':''}>${T('Every Sunday evening, send the kids\' screen time of the week to the alert channels (WhatsApp, Telegram, email…) that have "Weekly screen time of the kids" ticked')}</label><button id="wtt">${T('Send one now')}</button></div>`:''}`;
+  const w=$('#wtw');if(w)w.onchange=async()=>{try{await api('/api/watchtime/weekly','POST',{on:w.checked});toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
+  const t=$('#wtt');if(t)t.onclick=async()=>{t.disabled=true;try{const r=await api('/api/watchtime/weekly','POST',{on:w?w.checked:true,test:true});toast(r.sent?T('Sent'):T('Nothing to send'),'ok')}catch(x){toast(x.message,'bad')}t.disabled=false};
+}
 async function stLimits(month){
   let d,users=[];try{[d,users]=await Promise.all([api('/api/streaming'+(month?'?month='+month:'')),api('/api/users')])}catch(x){$('#m').innerHTML=`<div class="panel err">${esc(x.message)}</div>`;return}
   if(tab!=='set'||stSub!=='limits')return;
@@ -1408,6 +1424,7 @@ async function stLimits(month){
     <p class="mute" style="margin:0 0 8px">How much each person may stream from Plex and Jellyfin in a calendar month, unless their own limit below says otherwise. 0 means no limit. Admins are never limited. At the limit their streams are stopped until the 1st.</p>
     <div class="row"><label class="mute">Default <input type="number" min="0" step="any" name="gb" value="${d.defaultGb||0}" style="width:100px"> GB a month</label><label class="chk"><input type="checkbox" name="wan" ${d.wanOnly?'checked':''}>Only count streams from outside the home</label><button class="primary">Save</button></div>
     <p class="mute" style="margin:8px 0 0;font-size:13px">Counts start again on ${new Date(d.resets).toLocaleDateString()}.</p></form>
+  <div class="panel" id="wtp" style="margin-bottom:16px"><h3 style="margin-top:0">${T('Watch time')}</h3><span class="mute">${T('Loading')}</span></div>
   <div class="panel" id="rrp" style="margin-bottom:16px"></div>
   <div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Who is using what</h3>
     ${d.months.length>1?`<label class="mute">Month <select id="lmo">${d.months.slice().reverse().map(k=>`<option ${k===cur?'selected':''}>${k}</option>`).join('')}</select></label>`:`<span class="mute">${esc(cur)}</span>`}</div>
@@ -1422,7 +1439,7 @@ async function stLimits(month){
     ${other.length?`<p class="mute" style="margin:14px 0 0;font-size:13px">Also streamed, with no profile to match: ${other.map(x=>`${esc(x.name)} ${gb(x.bytes)}`).join(' · ')}. Give a profile their Plex name in Users to count it against them.</p>`:''}</div>`;
   $('#sdf').onsubmit=async e=>{e.preventDefault();const f=e.target;try{await api('/api/streaming','PUT',{defaultGb:+f.gb.value||0,wanOnly:f.wan.checked});toast('Saved','ok');stLimits(month)}catch(x){toast(x.message,'bad')}};
   if($('#lmo'))$('#lmo').onchange=e=>stLimits(e.target.value);
-  reqRulesPanel(users);
+  reqRulesPanel(users);watchTimePanel();
   document.querySelectorAll('[data-lu]').forEach(async tr=>{const el=tr.querySelector('[data-sp]');try{const u=await api(`/api/users/${tr.dataset.lu}/usage`);
     el.innerHTML=u.space?`${gb(u.space.bytes)}${u.limitGb?` of ${u.limitGb} GB`:''}${bar(u.space.bytes,u.limitGb*1e9)}`:'—'}catch{el.textContent='—'}});
   $('#m').onchange=async e=>{const tr=e.target.closest('[data-lu]');if(!tr)return;const t=e.target,b=t.matches('[data-sl]')?{streamLimit:t.value===''?null:+t.value}:t.matches('[data-dl]')?{dataLimit:+t.value||0}:null;if(!b)return;
@@ -2832,42 +2849,79 @@ const PIPE_STAGES=['problem','importing','downloading','queued','searching','mis
 const agoT=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/6e4);return m<60?`${Math.max(1,m)} ${T('min ago')}`:m<1440?`${Math.round(m/60)} ${T('h ago')}`:`${Math.round(m/1440)} ${T('days ago')}`};
 const moneyT=n=>!n?'':n>=1e9?`$${(n/1e9).toFixed(2)} ${T('billion')}`:`$${Math.round(n/1e6)} ${T('million')}`;
 function newsRow(x){return `<a class="nwi" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer nofollow">${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
-  <div><b>${esc(x.title)}</b>${x.summary?`<p>${esc(x.summary.length>180?x.summary.slice(0,180)+'…':x.summary)}</p>`:''}<small class="mute">${esc(x.source)}${x.at?' · '+agoT(x.at):''}</small></div></a>`}
+  <div><b>${esc(x.title)}</b>${x.summary?`<p>${esc(x.summary.length>180?x.summary.slice(0,180)+'…':x.summary)}</p>`:''}<small class="mute">${(x.stars||[]).map(n=>`<span class="pill acc" style="font-size:11px;padding:1px 7px;margin-right:4px">★ ${esc(n)}</span>`).join('')}${esc(x.source)}${x.at?' · '+agoT(x.at):''}</small></div></a>`}
 const CIN_CSS=`<style>.nwl{display:grid;gap:10px}.nwi{display:flex;gap:12px;padding:10px;border-radius:12px;background:var(--s1);color:inherit;text-decoration:none;align-items:flex-start}.nwi:hover{background:var(--s2)}
 .nwi img{width:120px;height:72px;object-fit:cover;border-radius:8px;flex:none}.nwi p{margin:4px 0;color:var(--mute);font-size:13px}.nwi b{font-size:15px}
 .bxg{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.bxc{display:flex;gap:12px;padding:10px;border-radius:14px;background:var(--s1);cursor:pointer;text-align:left;border:0;color:inherit;font:inherit;width:100%}
-.bxc:hover{background:var(--s2)}.bxc img,.bxc .lvp{width:84px;height:126px;object-fit:cover;border-radius:8px;flex:none}.bxc .amt{font-size:20px;font-weight:700;margin:4px 0}
+.bxc:hover{background:var(--s2)}.ott{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px}.bxc .ott img{width:22px;height:22px;border-radius:6px;object-fit:cover}.btn.sm{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;font-size:12px;background:var(--s2);cursor:pointer;user-select:none}.btn.sm.primary{background:var(--accent);color:var(--onacc);font-weight:700}.btn.sm.on{outline:1px solid var(--accent)}.btn.sm svg{width:14px;height:14px}.bxc img,.bxc .lvp{width:84px;height:126px;object-fit:cover;border-radius:8px;flex:none}.bxc .amt{font-size:20px;font-weight:700;margin:4px 0}
 @media(max-width:600px){.nwi img{width:90px;height:60px}}</style>`;
+// Where a film streams, or when it comes out at home (TMDB's "digital" release date).
+function ottLine(o){if(!o)return'';const dt=x=>new Date(x).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+  if(o.streaming&&o.streaming.length)return`<div class="ott">${o.streaming.slice(0,3).map(p=>p.logo?`<img src="${esc(p.logo)}" alt="${esc(p.name)}" title="${esc(p.name)}">`:'').join('')}<span>${T('Streaming on')} ${esc(o.streaming.map(p=>p.name).slice(0,2).join(', '))}</span></div>`;
+  if(o.digital)return`<div class="ott"><span>${Date.parse(o.digital)>Date.now()?T('At home from')+' '+dt(o.digital):T('Out at home since')+' '+dt(o.digital)+(o.rent?' · '+T('to rent or buy'):'')}</span></div>`;
+  return`<div class="ott mute"><span>${T('Not at home yet')}</span></div>`}
+function boxActs(f,d){
+  const st=f.available>=5||f.available===4?`<span class="pill ok">${T('In your library')}</span>`:f.available===2?`<span class="pill">${T('Requested')}</span>`:d.seerr?`<span class="btn sm primary" role="button" tabindex="0" data-get="${f.tmdb}">${f.ott&&((f.ott.streaming||[]).length||(f.ott.digital&&Date.parse(f.ott.digital)<=Date.now()))?T('Get it'):T('Get it when it\'s out')}</span>`:'';
+  const streams=f.ott&&f.ott.streaming&&f.ott.streaming.length,w=(d.watching||[]).includes(f.tmdb);
+  const bell=streams?'':`<span class="btn sm${w?' on':''}" role="button" tabindex="0" data-ott="${f.tmdb}" title="${T('A message when it comes to Netflix, Prime Video, JioHotstar, ZEE5 and the others')}">${ic('al')}${w?T('Following'):T('Tell me when it streams')}</span>`;
+  return st||bell?`<div class="row bxa" style="gap:6px;margin-top:8px;flex-wrap:wrap">${st}${bell}</div>`:''}
 async function boxView(){
   const rg=UI.boxRegion||'in';
   $('#m').innerHTML=CIN_CSS+`<div class="row" style="gap:10px;margin-bottom:12px"><div class="seg" id="bxr">${[['in',T('India')],['us',T('USA')]].map(([k,n])=>`<button class="${k===rg?'on':''}" data-r="${k}">${n}</button>`).join('')}</div><span class="grow"></span><span class="mute" id="bxs"></span></div><div id="bxb">${skel(3)}</div>`;
   $('#bxr').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;UI.boxRegion=b.dataset.r;saveUI();boxView()};
   let d;try{d=await api('/api/cinema/box?region='+rg)}catch(e){$('#bxb').innerHTML=`<div class="panel">${esc(e.message)}</div>`;return}
   if(tab!=='box')return;
-  const films=d.films||[];
-  $('#bxb').innerHTML=(!d.tmdb?`<div class="panel warn" style="margin-bottom:12px">${T('Add a TMDB key in Settings → Lists to see the films in cinemas; the box-office reports below work without it.')}</div>`:'')+
-    (films.length?`<div class="bxg">${films.map((f,i)=>`<button class="bxc" data-i="${i}">${f.poster?`<img src="${esc(f.poster)}" alt="" loading="lazy">`:`<div class="lvp">${esc(f.title)}</div>`}
+  const films=d.films||[],sn=d.streamingNow||[],all=[...films,...sn];
+  const card=(f,i)=>`<div class="bxc" role="button" tabindex="0" data-i="${i}">${f.poster?`<img src="${esc(f.poster)}" alt="" loading="lazy">`:`<div class="lvp">${esc(f.title)}</div>`}
       <div style="min-width:0;flex:1"><b style="font-size:15px">${esc(f.title)}</b><div class="mute" style="font-size:12px">${f.date?new Date(f.date).toLocaleDateString(undefined,{day:'numeric',month:'short'}):''}${f.day?` · ${T('Day')} ${f.day}`:''}${f.lang&&f.lang!=='en'&&f.lang!=='hi'?' · '+esc(f.lang.toUpperCase()):''}</div>
-      ${f.latest&&f.latest.amount?`<div class="amt">${esc(f.latest.amount)}</div>`:f.revenue?`<div class="amt">${moneyT(f.revenue)}</div>`:`<div class="mute" style="margin:6px 0">${T('No figures yet')}</div>`}
-      ${f.revenue&&f.latest&&f.latest.amount?`<div class="mute" style="font-size:12px">${T('Worldwide')} ${moneyT(f.revenue)} (TMDB)</div>`:f.revenue?`<div class="mute" style="font-size:12px">${T('Worldwide, TMDB')}</div>`:''}
-      ${f.budget?`<div class="mute" style="font-size:12px">${T('Budget')} ${moneyT(f.budget)}</div>`:''}
-      ${f.latest?`<a href="${esc(f.latest.link)}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;font-size:12px;margin-top:6px" data-ext>${esc(f.latest.title.length>110?f.latest.title.slice(0,110)+'…':f.latest.title)} <span class="mute">· ${esc(f.latest.source)} ${agoT(f.latest.at)}</span></a>`:''}</div></button>`).join('')}</div>`:d.tmdb?`<div class="panel mute">${T('No new films found in cinemas right now.')}</div>`:'')+
+      ${i<films.length?(f.latest&&f.latest.amount?`<div class="amt">${esc(f.latest.amount)}</div>`:f.revenue?`<div class="amt">${moneyT(f.revenue)}</div>`:`<div class="mute" style="margin:6px 0">${T('No figures yet')}</div>`)
+        +(f.revenue&&f.latest&&f.latest.amount?`<div class="mute" style="font-size:12px">${T('Worldwide')} ${moneyT(f.revenue)} (TMDB)</div>`:f.revenue?`<div class="mute" style="font-size:12px">${T('Worldwide, TMDB')}</div>`:'')
+        +(f.budget?`<div class="mute" style="font-size:12px">${T('Budget')} ${moneyT(f.budget)}</div>`:''):''}
+      ${ottLine(f.ott)}
+      ${i<films.length&&f.latest?`<a href="${esc(f.latest.link)}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;font-size:12px;margin-top:6px" data-ext>${esc(f.latest.title.length>110?f.latest.title.slice(0,110)+'…':f.latest.title)} <span class="mute">· ${esc(f.latest.source)} ${agoT(f.latest.at)}</span></a>`:''}
+      ${boxActs(f,d)}</div></div>`;
+  $('#bxb').innerHTML=(!d.tmdb?`<div class="panel warn" style="margin-bottom:12px">${T('Add a TMDB key in Settings → Lists to see the films in cinemas; the box-office reports below work without it.')}</div>`:'')+
+    (films.length?`<div class="bxg">${films.map(card).join('')}</div>`:d.tmdb?`<div class="panel mute">${T('No new films found in cinemas right now.')}</div>`:'')+
+    (sn.length?`<h2 class="sec" style="margin-top:22px">${T('Just came to streaming')}</h2><p class="mute" style="margin-top:-4px">${T('Films from cinemas in the last four months that you can now watch at home')}${rg==='in'?' (Netflix, Prime Video, JioHotstar, ZEE5, SonyLIV…)':''}.</p><div class="bxg">${sn.map((f,i)=>card(f,films.length+i)).join('')}</div>`:'')+
     `<h2 class="sec" style="margin-top:22px">${T('Box-office reports')}</h2>`+((d.news||[]).length?`<div class="nwl">${d.news.map(newsRow).join('')}</div>`:`<div class="panel mute">${T('No box-office reports could be read right now.')}</div>`);
   $('#bxs').textContent=rg==='in'?T('Indian cinemas'):T('US cinemas');
-  $('#bxb').onclick=e=>{if(e.target.closest('a[data-ext]'))return;const b=e.target.closest('[data-i]');if(!b)return;const f=films[+b.dataset.i];openTitle('movie',f.tmdb,()=>titlePage('movie',f.tmdb,{title:f.title}))};
+  const act=async e=>{
+    if(e.target.closest('a[data-ext]'))return;
+    const g=e.target.closest('[data-get]'),o=e.target.closest('[data-ott]');
+    if(g){e.stopPropagation();const f=all.find(x=>x.tmdb===+g.dataset.get);g.style.pointerEvents='none';
+      try{const r=await requestWith({sid:d.seerr,mediaType:'movie',mediaId:f.tmdb,title:f.title,year:(f.date||'').slice(0,4),poster:f.poster,seasons:[]});
+        if(!r){g.style.pointerEvents='';return}f.available=2;g.outerHTML=`<span class="pill ok">${r.status==='approved'?T('Requested: it downloads once it is out at home'):T('Sent for approval')}</span>`}catch(x){toast(x.message,'bad');g.style.pointerEvents=''}return}
+    if(o){e.stopPropagation();const f=all.find(x=>x.tmdb===+o.dataset.ott),on=!(d.watching||[]).includes(f.tmdb);
+      try{await api('/api/cinema/watch','POST',{tmdb:f.tmdb,title:f.title,poster:f.poster,region:rg,on});d.watching=on?[...(d.watching||[]),f.tmdb]:(d.watching||[]).filter(x=>x!==f.tmdb);
+        o.classList.toggle('on',on);o.innerHTML=ic('al')+(on?T('Following'):T('Tell me when it streams'));toast(on?T('You\'ll get a message when it streams'):T('Not following it any more'),'ok')}catch(x){toast(x.message,'bad')}return}
+    const b=e.target.closest('[data-i]');if(!b||(e.type==='keydown'&&e.key!=='Enter'))return;const f=all[+b.dataset.i];openTitle('movie',f.tmdb,()=>titlePage('movie',f.tmdb,{title:f.title}))};
+  $('#bxb').onclick=act;$('#bxb').onkeydown=e=>{if(e.key==='Enter')act(e)};
 }
 async function newsView(){
   const tb=UI.newsTab||'bollywood';
-  $('#m').innerHTML=CIN_CSS+`<div class="row" style="gap:10px;margin-bottom:12px"><div class="seg" id="nwt">${[['bollywood','Bollywood'],['hollywood','Hollywood'],['events',T('Events & awards')]].map(([k,n])=>`<button class="${k===tb?'on':''}" data-t="${k}">${n}</button>`).join('')}</div><span class="grow"></span><button id="nwr">${ic('refresh')}${T('Refresh')}</button></div><div id="nwb">${skel(3)}</div>`;
+  $('#m').innerHTML=CIN_CSS+`<div class="row" style="gap:10px;margin-bottom:12px"><div class="seg" id="nwt">${[['stars','★ '+T('Your stars')],['bollywood','Bollywood'],['hollywood','Hollywood'],['events',T('Events & awards')]].map(([k,n])=>`<button class="${k===tb?'on':''}" data-t="${k}">${n}</button>`).join('')}</div><span class="grow"></span><button id="nwr">${ic('refresh')}${T('Refresh')}</button></div><div id="nwb">${skel(3)}</div>`;
   $('#nwt').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;UI.newsTab=b.dataset.t;saveUI();newsView()};
   $('#nwr').onclick=()=>newsView();
   let d;try{d=await api('/api/cinema/news?tab='+tb)}catch(e){$('#nwb').innerHTML=`<div class="panel">${esc(e.message)}</div>`;return}
   if(tab!=='news')return;
-  const soon=d.soon||[];
-  $('#nwb').innerHTML=(soon.length?`<h2 class="sec" style="margin-top:0">${T('In cinemas soon')}</h2><div class="strip" style="margin-bottom:16px">${soon.map((f,i)=>`<button class="lvc" data-s="${i}" style="all:unset;cursor:pointer;width:120px;flex:none;display:flex;flex-direction:column;gap:4px">${f.poster?`<img src="${esc(f.poster)}" alt="" loading="lazy" style="width:120px;height:180px;object-fit:cover;border-radius:10px">`:`<div class="lvp">${esc(f.title)}</div>`}<b style="font-size:13px">${esc(f.title)}</b><small class="mute">${new Date(f.date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})} · ${f.region==='IN'?T('India'):T('USA')}</small></button>`).join('')}</div>`:'')+
+  const soon=d.soon||[],stars=d.stars||[];
+  const starBar=`<div class="panel" style="margin-bottom:14px;padding:12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b>${T('Stars you follow')}</b>
+    ${stars.map(p=>`<span class="pill" style="gap:6px;display:inline-flex;align-items:center">${p.photo?`<img src="${esc(p.photo)}" alt="" style="width:20px;height:20px;border-radius:50%;object-fit:cover">`:''}<a href="#" data-person="${p.id}" style="color:inherit">${esc(p.name)}</a><span role="button" tabindex="0" data-unf="${p.id}" title="${T('Stop following')}" style="cursor:pointer;opacity:.6">✕</span></span>`).join('')||`<span class="mute">${T('No one yet.')}</span>`}
+    <span class="grow"></span><input id="nwq" placeholder="${T('Follow an actor or director…')}" style="min-width:220px"></div><div id="nwqr" class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+    <div class="mute" style="font-size:12px;margin-top:6px">${T('Their news comes first here, and you get a message when there is a trailer, a first look or a release date.')}</div></div>`;
+  if(tb==='stars'&&!stars.length)d.items=[];
+  // Your stars' news first, newest first within each.
+  if(tb!=='stars')d.items=[...(d.items||[]).filter(x=>x.stars),...(d.items||[]).filter(x=>!x.stars)];
+  $('#nwb').innerHTML=(tb==='stars'?starBar:'')+(tb==='stars'&&stars.length&&!(d.items||[]).length?`<div class="panel mute">${T('Nothing about them in the last two weeks.')}</div>`:'')+(soon.length?`<h2 class="sec" style="margin-top:0">${T('In cinemas soon')}</h2><div class="strip" style="margin-bottom:16px">${soon.map((f,i)=>`<button class="lvc" data-s="${i}" style="all:unset;cursor:pointer;width:120px;flex:none;display:flex;flex-direction:column;gap:4px">${f.poster?`<img src="${esc(f.poster)}" alt="" loading="lazy" style="width:120px;height:180px;object-fit:cover;border-radius:10px">`:`<div class="lvp">${esc(f.title)}</div>`}<b style="font-size:13px">${esc(f.title)}</b><small class="mute">${new Date(f.date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})} · ${f.region==='IN'?T('India'):T('USA')}</small></button>`).join('')}</div>`:'')+
     ((d.items||[]).length?`<div class="nwl">${d.items.map(newsRow).join('')}</div>`:`<div class="panel mute">${T('No news could be read right now. The news sites may be unreachable from your server.')}</div>`)+
     (d.sources&&d.sources.length?`<p class="mute" style="font-size:12px;margin-top:14px">${T('From')} ${d.sources.map(esc).join(', ')}. ${T('Headlines link to the articles on their sites.')}</p>`:'');
-  $('#nwb').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const f=soon[+b.dataset.s];openTitle('movie',f.tmdb,()=>titlePage('movie',f.tmdb,{title:f.title}))};
+  $('#nwb').onclick=async e=>{
+    const pp=e.target.closest('[data-person]');if(pp){e.preventDefault();return personPage(+pp.dataset.person)}
+    const u=e.target.closest('[data-unf]');if(u){e.preventDefault();try{await api('/api/people/'+u.dataset.unf+'/follow','DELETE')}catch{}return newsView()}
+    const fo=e.target.closest('[data-fol]');if(fo){e.preventDefault();const x=JSON.parse(fo.dataset.fol);try{await api('/api/people/'+x.id+'/follow','POST',{name:x.name,photo:x.photo});toast(T('Following')+' '+x.name,'ok')}catch(z){toast(z.message,'bad')}return newsView()}
+    const b=e.target.closest('[data-s]');if(!b)return;const f=soon[+b.dataset.s];openTitle('movie',f.tmdb,()=>titlePage('movie',f.tmdb,{title:f.title}))};
+  const q=$('#nwq');if(q){let t=null;q.oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{const r=$('#nwqr');if(q.value.trim().length<2){r.innerHTML='';return}
+    try{const l=await api('/api/cinema/people?q='+encodeURIComponent(q.value.trim()));r.innerHTML=l.length?l.map(x=>`<button class="pill" data-fol="${esc(JSON.stringify(x))}" style="cursor:pointer">+ ${esc(x.name)}${x.known?` <span class="mute">(${esc(x.known)})</span>`:''}</button>`).join(''):`<span class="mute">${T('No one found')}</span>`}catch(z){r.innerHTML=`<span class="err">${esc(z.message)}</span>`}},350)}}
 }
 // On the way: its own page in the menu (Downloads group), for everything Sonarr and Radarr are busy with.
 function otwView(){
@@ -4235,6 +4289,22 @@ async function festivalRow(){
   h.insertAdjacentHTML('afterend',`<section class="fest" id="fest"><h3>${esc(d.emoji)} ${esc(d.line)}</h3>${d.have.length?posterRow(T('Here to watch'),d.have):''}<div id="fsm">${d.more.length?posterRow(T('To ask for'),d.more):''}</div></section>`);
   const el=$('#fest');el.querySelectorAll('.cn-rs').forEach((row,ri)=>{const l=ri===0&&d.have.length?d.have:d.more;row.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const x=l[b.dataset.t];titlePage(x.type,x.id,x)})});
 }
+// ---------- Indian films and shows on Home: new and popular, by language (from TMDB).
+const IN_LANGS=[['hi','Hindi'],['ta','Tamil'],['te','Telugu'],['ml','Malayalam'],['kn','Kannada'],['pa','Punjabi'],['bn','Bengali'],['mr','Marathi']];
+async function indianRow(el){
+  if(!el)return;const lang=UI.inLang||'hi',kind=UI.inKind||'movie';
+  let d;try{d=await api(`/api/home/indian?lang=${lang}&kind=${kind}`)}catch{el.innerHTML='';return}
+  if(!document.contains(el))return;if(!d.tmdb){el.innerHTML='';return}
+  const nm=(IN_LANGS.find(x=>x[0]===lang)||[])[1];
+  el.innerHTML=`<section class="inrow" style="margin:6px 0 18px"><div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:4px"><h2 class="sec grow" style="margin:0">${T('Indian cinema')}</h2>
+    <div class="seg" id="inl" style="flex-wrap:wrap">${IN_LANGS.map(([k,n])=>`<button class="${k===lang?'on':''}" data-l="${k}">${n}</button>`).join('')}</div>
+    <div class="seg" id="ink"><button class="${kind==='movie'?'on':''}" data-k="movie">${T('Movies')}</button><button class="${kind==='tv'?'on':''}" data-k="tv">${T('Shows')}</button></div></div>
+    <div data-r="0">${posterRow(T('New in')+' '+nm,d.fresh)}</div><div data-r="1">${posterRow(T('Popular in')+' '+nm,d.popular)}</div>
+    ${!d.fresh.length&&!d.popular.length?`<p class="mute">${T('Nothing found right now.')}</p>`:''}</section>`;
+  el.querySelector('#inl').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;UI.inLang=b.dataset.l;saveUI();indianRow(el)};
+  el.querySelector('#ink').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;UI.inKind=b.dataset.k;saveUI();indianRow(el)};
+  el.querySelectorAll('[data-r]').forEach(box=>{const l=box.dataset.r==='0'?d.fresh:d.popular;box.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const x=l[b.dataset.t];titlePage(x.type,x.id,x)})});
+}
 // ---------- For you: "Because you watched …" rows on the dashboard.
 async function forYou(el){
   if(!el)return;
@@ -4555,7 +4625,7 @@ function rqView(){
 // The library in pages: [libPage] (from 0), UI.libPer titles each (60 to 1000, chosen at the bottom; remembered).
 const LIB_PERS=[60,120,240,480,1000];
 let libSel='',libData=[],libPage=0,libPick=false,libTicked=new Set(),libCur=[],libProf=[];
-const LB={q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:'',sort:'title',dir:1,view:'grid',open:false};
+const LB={q:'',show:'all',status:'',profile:'',genre:'',maker:'',audio:'',yf:'',yt:'',rmin:'',sort:'title',dir:1,view:'grid',open:false};
 const LSTAT={continuing:'Continuing',ended:'Ended',upcoming:'Upcoming',released:'Released',inCinemas:'In cinemas',announced:'Announced',tba:'To be announced',deleted:'Removed'};
 const LSORT={title:['Name',1],year:['Year',-1],added:['Date added',-1],size:['Size on disk',-1],missing:['Most missing',-1],rating:['Rating',-1],rt:['Rotten Tomatoes',-1],runtime:['Runtime',-1],next:['Next episode',1]};
 const SHOWS={all:'Everything',missing:'Missing files',complete:'Complete',mon:'Monitored',unmon:'Not monitored'};
@@ -4585,16 +4655,16 @@ function libView(){
   const sel=(id,label,list,cur,nice)=>`<label>${label}<select id="${id}"><option value="">Any</option>${list.map(([v,n])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(nice?nice(v):v)} (${n})</option>`).join('')}</select></label>`;
   const buildFilters=()=>{const t=tv();
     $('#fg').innerHTML=`<label>Show<select id="f-show">${Object.entries(SHOWS).map(([k,n])=>`<option value="${k}" ${k===LB.show?'selected':''}>${n}</option>`).join('')}</select></label>
-      ${sel('f-status','Status',uniq(x=>x.status),LB.status,v=>LSTAT[v]||v)}${sel('f-profile','Quality profile',uniq(x=>x.profile),LB.profile)}${sel('f-genre','Genre',uniq(x=>x.genres),LB.genre)}${sel('f-maker',ALL()?'Network or studio':t?'Network':'Studio',uniq(x=>x.maker),LB.maker)}
+      ${sel('f-status','Status',uniq(x=>x.status),LB.status,v=>LSTAT[v]||v)}${sel('f-profile','Quality profile',uniq(x=>x.profile),LB.profile)}${sel('f-genre','Genre',uniq(x=>x.genres),LB.genre)}${sel('f-maker',ALL()?'Network or studio':t?'Network':'Studio',uniq(x=>x.maker),LB.maker)}${sel('f-audio',T('Sound language'),uniq(x=>x.audio||[]),LB.audio)}
       <label>Year from<input id="f-yf" type="number" min="1900" max="2100" placeholder="Any" value="${esc(LB.yf)}"></label><label>Year to<input id="f-yt" type="number" min="1900" max="2100" placeholder="Any" value="${esc(LB.yt)}"></label>
       <label>Minimum rating<input id="f-rmin" type="number" min="0" max="10" step="0.1" placeholder="Any" value="${esc(LB.rmin)}"></label>`};
   const pass=(x,q,kind=true)=>{
     if(kind&&ALL()&&LB.kind&&LB.kind!==(x._tv?'tv':'movie'))return false;
     if(q&&!(x.title.toLowerCase().includes(q)||x.genres.some(g=>g.toLowerCase().includes(q))||(x.maker||'').toLowerCase().includes(q)))return false;
     if(LB.show==='missing'&&!x.missing)return false;if(LB.show==='complete'&&x.missing)return false;if(LB.show==='mon'&&!x.monitored)return false;if(LB.show==='unmon'&&x.monitored)return false;
-    if(LB.status&&x.status!==LB.status)return false;if(LB.profile&&x.profile!==LB.profile)return false;if(LB.genre&&!x.genres.includes(LB.genre))return false;if(LB.maker&&x.maker!==LB.maker)return false;
+    if(LB.status&&x.status!==LB.status)return false;if(LB.profile&&x.profile!==LB.profile)return false;if(LB.genre&&!x.genres.includes(LB.genre))return false;if(LB.maker&&x.maker!==LB.maker)return false;if(LB.audio&&!(x.audio||[]).includes(LB.audio))return false;
     if(LB.yf&&(x.year||0)<+LB.yf)return false;if(LB.yt&&(x.year||9999)>+LB.yt)return false;if(LB.rmin&&(x.rating||0)<+LB.rmin)return false;return true};
-  const chips=()=>[LB.show!=='all'&&['show',SHOWS[LB.show]],LB.status&&['status',LSTAT[LB.status]||LB.status],LB.profile&&['profile',LB.profile],LB.genre&&['genre',LB.genre],LB.maker&&['maker',LB.maker],
+  const chips=()=>[LB.show!=='all'&&['show',SHOWS[LB.show]],LB.status&&['status',LSTAT[LB.status]||LB.status],LB.profile&&['profile',LB.profile],LB.genre&&['genre',LB.genre],LB.maker&&['maker',LB.maker],LB.audio&&['audio',T('Sound')+': '+LB.audio],
     LB.yf&&['yf','From '+LB.yf],LB.yt&&['yt','Until '+LB.yt],LB.rmin&&['rmin','Rating '+LB.rmin+'+']].filter(Boolean);
   const paint=()=>{
     const t=tv(),q=LB.q.trim().toLowerCase(),l=libData.filter(x=>pass(x,q)),cs=chips();
@@ -4655,7 +4725,7 @@ function libView(){
   if($('#lcol'))$('#lcol').onclick=()=>collectionsPage(libSel);
   if($('#pk'))$('#pk').onclick=async()=>{libPick=!libPick;libTicked.clear();$('#pk').setAttribute('aria-pressed',String(libPick));$('#pk').classList.toggle('primary',libPick);$('#pk').textContent=libPick?'Done selecting':'Select';
     if(libPick&&!libProf.length&&!ALL())try{libProf=await api('/api/profiles?sid='+libSel)}catch{}paint()};
-  const readFilters=()=>{const v=i=>$(i)?$(i).value:'';LB.show=v('#f-show')||'all';LB.status=v('#f-status');LB.profile=v('#f-profile');LB.genre=v('#f-genre');LB.maker=v('#f-maker');LB.yf=v('#f-yf');LB.yt=v('#f-yt');LB.rmin=v('#f-rmin');libPage=0;paint()};
+  const readFilters=()=>{const v=i=>$(i)?$(i).value:'';LB.show=v('#f-show')||'all';LB.status=v('#f-status');LB.profile=v('#f-profile');LB.genre=v('#f-genre');LB.maker=v('#f-maker');LB.audio=v('#f-audio');LB.yf=v('#f-yf');LB.yt=v('#f-yt');LB.rmin=v('#f-rmin');libPage=0;paint()};
   const load=async()=>{try{
     if(ALL()){const [a,b]=await Promise.all([son,rad].map(sv=>api('/api/library?sid='+sv.id).then(l=>l.map(x=>({...x,_sid:sv.id,_tv:sv.type==='sonarr'})))));libData=[...a,...b]}
     else libData=(await api('/api/library?sid='+libSel)).map(x=>({...x,_sid:libSel,_tv:tv()}));
@@ -4669,10 +4739,10 @@ function libView(){
   $('#sd').onclick=()=>{LB.dir*=-1;paint()};
   $('#fb').onclick=()=>{LB.open=!LB.open;$('#fp').hidden=!LB.open};
   $('#vw').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;LB.view=b.dataset.v;paint()};
-  $('#fr').onclick=()=>{Object.assign(LB,{show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});buildFilters();paint()};
+  $('#fr').onclick=()=>{Object.assign(LB,{show:'all',status:'',profile:'',genre:'',maker:'',audio:'',yf:'',yt:'',rmin:''});buildFilters();paint()};
   $('#ch').onclick=e=>{const a=e.target.closest('[data-x]');if(!a)return;e.preventDefault();const k=a.dataset.x;LB[k]=k==='show'?'all':'';buildFilters();paint()};
   if($('#lk'))$('#lk').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;LB.kind=b.dataset.k;libPage=0;paint()};
-  $('#sv').onchange=e=>{libSel=e.target.value;libProf=[];Object.assign(LB,{kind:'',q:'',show:'all',status:'',profile:'',genre:'',maker:'',yf:'',yt:'',rmin:''});libView()};
+  $('#sv').onchange=e=>{libSel=e.target.value;libProf=[];Object.assign(LB,{kind:'',q:'',show:'all',status:'',profile:'',genre:'',maker:'',audio:'',yf:'',yt:'',rmin:''});libView()};
   load();
 }
 const CH_NAMES={ntfy:'ntfy',discord:'Discord',telegram:'Telegram',whatsapp:'WhatsApp',pushover:'Pushover',gotify:'Gotify',webhook:'Webhook',email:'Email'};
@@ -4999,6 +5069,35 @@ async function startupPanel(){
         return `<span class="pill ${c}" title="${esc(a.state==='waiting'?T('Waiting for')+' '+a.waiting.join(', '):w)}">${g} ${esc(a.name)} <span class="mute" style="font-weight:400">${a.state==='waiting'&&a.waiting.length?T('waiting for')+' '+esc(a.waiting.join(', ')):esc(w)}</span></span>`}).join('')}</div></div>`).join('')}</div></div>`;
   gsuT=setTimeout(startupPanel,3000);
 }
+// After an update: apps that worked before and do not answer now, with the ways back.
+async function afterUpdatePanel(){
+  const el=$('#gau');if(!el)return;
+  let d;try{d=await api('/api/goat/after-update')}catch{return}
+  if(!$('#gau'))return;
+  const u=d.update,held=d.held||[];
+  const bad=(d.broken||[]).filter(b=>!b.ok);
+  if(!held.length&&(!u||(!bad.length&&(!u.checked||Date.now()-u.checked>36e5)))){el.innerHTML='';return}
+  const what=u&&u.from&&u.from!==u.to?`${T('the update to')} <b>${esc(u.to)}</b>`:T('the app update');
+  el.innerHTML=`<div class="panel" style="margin-bottom:16px;${bad.length?'border-color:var(--bad)':''}">
+    <h2 style="margin-top:0">${bad.length?T('Not working since')+' '+what:u&&u.checked?T('Every app came back after')+' '+what:T('Apps on an earlier version')}</h2>
+    ${!bad.length&&!held.length?`<p class="mute" style="margin-bottom:0">${T('Checked ten minutes after the start: every app that worked before the update answers again.')}</p>`:''}
+    ${bad.length?`<p class="mute">${T('These worked before and do not answer now. Try a restart first; if that does not help, go back to the version before.')}</p>
+    <div style="display:grid;gap:8px">${bad.map(b=>`<div class="row" style="gap:8px"><b class="grow">${esc(b.name)}</b>
+      ${b.engine?`<button data-aur="${esc(b.engine)}">${T('Restart it')}</button>`:''}
+      ${b.pack&&b.pack.previous&&!b.pack.held?`<button class="primary" data-auh="${esc(b.pack.app)}">${T('Use the previous version')} (${esc(b.pack.previous)})</button>`:''}</div>`).join('')}</div>`:''}
+    ${held.length?`<p style="margin-bottom:6px">${T('Using an earlier version, as you asked (until the app has a newer version than the one that broke):')}</p>
+      <div style="display:grid;gap:8px">${held.map(h=>`<div class="row" style="gap:8px"><span class="grow"><b>${esc(h.app)}</b> ${esc(h.using)} <span class="mute">(${T('newest')}: ${esc(h.current)})</span></span><button data-auu="${esc(h.app)}">${T('Use the newest again')}</button></div>`).join('')}</div>`:''}
+    ${bad.length&&d.image?`<details style="margin-top:12px"><summary>${T('Go back to the whole version before')} (${esc(u.from)})</summary>
+      <p>${T('On Unraid: Docker tab, click GoatMediaStackarr, Edit. Change Repository to the line below and click Apply. Your settings and apps stay as they are.')}</p>
+      <div class="row" style="gap:8px"><code class="grow" style="word-break:break-all">${esc(d.image.before)}</code><button data-aucp="${esc(d.image.before)}">${T('Copy')}</button></div>
+      <p class="mute">${T('To get updates again later, change it back to')} <code>${esc(d.image.before.replace(/:[^:]+$/,':latest'))}</code>.</p></details>`:''}
+  </div>`;
+  el.querySelectorAll('[data-aur]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/api/goat/restart','POST',{engine:b.dataset.aur});toast(T('Restarting'),'ok')}catch(x){toast(x.message,'bad')}setTimeout(afterUpdatePanel,8000)});
+  const hold=(app,on)=>async e=>{e.target.disabled=true;try{await api('/api/goat/pack-hold','POST',{app,on});toast(on?T('Going back to the previous version'):T('Back to the newest version'),'ok')}catch(x){toast(x.message,'bad')}afterUpdatePanel()};
+  el.querySelectorAll('[data-auh]').forEach(b=>b.onclick=hold(b.dataset.auh,true));
+  el.querySelectorAll('[data-auu]').forEach(b=>b.onclick=hold(b.dataset.auu,false));
+  el.querySelectorAll('[data-aucp]').forEach(b=>b.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(b.dataset.aucp).then(()=>toast(T('Copied'),'ok'),()=>{})});
+}
 async function goatView(){
   clearTimeout(goatPoll);
   if(!goatQuiet)$('#m').innerHTML=skel(4);goatQuiet=false;
@@ -5018,7 +5117,7 @@ async function goatView(){
   const wSteps=Object.entries(steps).filter(([k])=>k!=='plex');
   const wiredAll=!wiring&&wSteps.length>0&&wSteps.every(([,x])=>x.ok);
   const wBad=wSteps.filter(([,x])=>!x.ok);
-  $('#m').innerHTML=`<div id="gsu"></div>
+  $('#m').innerHTML=`<div id="gsu"></div><div id="gau"></div>
   ${done?'':`<div class="panel" id="gw"><h2 style="margin-top:0">Finish setting up</h2>
     ${check(wiredAll,'Apps connected to each other',wiring?'Connecting them now. This page updates on its own.':wiredAll||!wBad.length?'Done automatically on first start.':'Not connected yet: '+wBad.map(([k,x])=>`<b>${esc(k)}</b> (${esc(x.error||'unknown problem')})`).join('; ')+'. Fix that, then press <i>Connect the apps again</i> below.')}
     ${check(vpn.state==='up'||vOn===false,'VPN for the download apps','Upload your VPN provider\'s file below, or leave the VPN off.')}
@@ -5059,7 +5158,7 @@ async function goatView(){
     ${(st.appUpdates||[]).length?`<h3 style="margin:16px 0 6px">Recent updates</h3>${st.appUpdates.map(u=>`<div style="margin:6px 0"><b>${esc(new Date(u.at).toLocaleDateString())}</b> <span class="mute">${u.changes.map(c=>`${esc(c.name)} ${esc(c.from)} → ${esc(c.to)}`).join(' · ')}</span></div>`).join('')}`:`<div class="mute" style="margin-top:8px;font-size:13px">The image is rebuilt every Monday with the newest version of each app. Update the container in Unraid's Docker tab to get it; what changed is listed here afterwards.</div>`}</div>
   <h2 class="sec">App updates</h2><div class="panel" id="gnews"><p class="mute" style="margin:0">Looking…</p></div>
   <h2 class="sec">From outside your home</h2>
-  <div class="panel"><p class="mute" style="margin-top:0">Sonarr, Radarr and the other apps open through this page's own address, so they work wherever this page works (a Cloudflare tunnel or Tailscale). Phone apps for them (nzb360, LunaSea and similar) use this address plus <code>/engines/sonarr</code> (or radarr, prowlarr…) and that app's API key. For qBittorrent apps, use this address plus <code>/engines/qbittorrent</code> with the qBittorrent login below (after a few wrong passwords, that phone waits 10 minutes).</p>
+  <div class="panel"><div class="row" style="gap:10px;margin-bottom:10px"><b class="grow">${T('Can my friends reach it?')}</b><button class="primary" id="greach">${T('Check now')}</button></div><div id="greachr" style="margin-bottom:12px"></div><p class="mute" style="margin-top:0">Sonarr, Radarr and the other apps open through this page's own address, so they work wherever this page works (a Cloudflare tunnel or Tailscale). Phone apps for them (nzb360, LunaSea and similar) use this address plus <code>/engines/sonarr</code> (or radarr, prowlarr…) and that app's API key. For qBittorrent apps, use this address plus <code>/engines/qbittorrent</code> with the qBittorrent login below (after a few wrong passwords, that phone waits 10 minutes).</p>
     <p class="mute">Jellyfin, Seerr and Plex use their own ports. With Tailscale those work as they are. With a Cloudflare tunnel, give each one its own hostname in the tunnel (for example jellyfin.example.com to http://<i>Unraid's address</i>:8096) and enter it here, so the Open buttons use it when you are away.</p>
     <form id="gof" class="row" style="gap:10px;align-items:flex-end">${[['jellyfin','Jellyfin','https://jellyfin.example.com'],['seerr','Seerr','https://requests.example.com'],['plex','Plex','https://app.plex.tv'],...st.engines.filter(e=>['rutorrent','deluge','emby','audiobookshelf','wizarr'].includes(e.key)).map(e=>[e.key,e.name,`https://${e.key}.example.com`])].map(([k,n,ph])=>`<label class="mute">${n}<input name="${k}" value="${esc(GOAT_OUT[k]||'')}" placeholder="${ph}" style="min-width:220px"></label>`).join('')}<button class="primary">Save</button></form><div class="err" id="goe"></div></div>
   <h2 class="sec">Logins made for you</h2>
@@ -5081,7 +5180,7 @@ async function goatView(){
     <div id="gip"></div><div class="err" id="gie"></div></div>`;
   appNews(false);
   // While connecting, look again every 8 seconds, but never while something on the page is being typed in.
-  startupPanel();
+  startupPanel();afterUpdatePanel();
   if(wiring){const again=()=>{if(tab!=='goat')return;const a=document.activeElement;if(a&&a.closest&&a.closest('#m')&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){goatPoll=setTimeout(again,8000);return}goatQuiet=true;goatView()};goatPoll=setTimeout(again,8000)}
   const busy=(b,t)=>{b.disabled=true;b.dataset.t=b.innerHTML;b.textContent=t};
   const idle=b=>{b.disabled=false;b.innerHTML=b.dataset.t};
@@ -5155,6 +5254,13 @@ async function goatView(){
     }catch(x){$('#gie').textContent=x.message}idle(b)};
   komPanel();
   $('#grw').onclick=async e=>{const b=e.currentTarget;busy(b,'Starting…');try{await api('/api/goat/rewire','POST',{});toast('Connecting the apps again. This page updates when it finishes.','ok');goatPoll=setTimeout(()=>{if(tab==='goat'){goatQuiet=true;goatView()}},3000)}catch(x){toast(x.message,'bad')}idle(b)};
+  if($('#greach'))$('#greach').onclick=async e=>{const b=e.target,o=$('#greachr');b.disabled=true;o.innerHTML=`<span class="mute">${T('Checking each address the way a friend\'s phone would…')}</span>`;
+    try{const d=await api('/api/goat/reach','POST',{});
+      o.innerHTML=(d.rows.length?d.rows.map(r=>`<div class="row" style="gap:8px;align-items:flex-start;margin:6px 0;flex-wrap:nowrap"><span class="pill ${r.skipped?'':r.ok?'ok':'bad'}">${r.skipped?'·':r.ok?'✓':'✗'}</span>
+        <div class="grow"><b>${esc(r.name)}</b> ${r.url?`<span class="mute">${esc(r.url)}</span>`:r.publicAddress?`<span class="mute">${esc(r.publicAddress)}:${esc(r.publicPort)}</span>`:''}
+        <div class="${r.ok?'mute':''}" style="font-size:13px">${esc(r.problem||r.note||(r.ms?T('Works')+' ('+r.ms+' ms)':T('Works')))}</div></div></div>`).join(''):`<span class="mute">${T('No outside addresses yet: enter them below (and this page\'s own address under Settings, Alerts).')}</span>`)
+        +`<div class="mute" style="font-size:12px;margin-top:6px">${d.viaVpn?T('Checked through the VPN, so from outside your home.'):T('Checked from your server. With a Cloudflare tunnel that is the same way friends come in; turn the VPN on for a check from truly outside.')}</div>`}
+    catch(x){o.innerHTML=`<span class="err">${esc(x.message)}</span>`}b.disabled=false};
   if($('#gof'))$('#gof').onsubmit=async e=>{e.preventDefault();$('#goe').textContent='';try{GOAT_OUT=await api('/api/goat/outside','POST',Object.fromEntries(new FormData(e.target)));toast('Saved','ok');goatView()}catch(x){$('#goe').textContent=x.message}};
   $('#m').onclick=async e=>{
     const cp=e.target.closest('[data-chpw]');if(cp){goatPassword(cp.dataset.chpw,cp.dataset.n);return}

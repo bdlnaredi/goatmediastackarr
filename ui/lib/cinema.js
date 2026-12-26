@@ -86,8 +86,13 @@ function create(o) {
   }
 
   /** tab: bollywood | hollywood | events | all */
-  async function news(tab) {
-    const all = await allNews(), week = Date.now() - 14 * DAY;
+  /** People named in a headline or its summary (the stars you follow): their names as given. */
+  const starsIn = (x, people) => (people || []).filter(n => names(x.title + ' . ' + (x.summary || ''), n));
+  // Trailers, release dates, first looks: the news about a star that is worth a message.
+  const BIG = /\b(trailer|teaser|first look|release date|releas(es|ing) on|announc|poster|song launch|motion poster|wraps? (up )?shoot|begins? shoot)/i;
+  async function news(tab, people) {
+    const all = (await allNews()).map(x => { const st = starsIn(x, people); return st.length ? { ...x, stars: st } : x; }), week = Date.now() - 14 * DAY;
+    if (tab === 'stars') return { items: all.filter(x => x.stars && (!x.at || x.at > week)).slice(0, 80), soon: [], sources: [...new Set(FEEDS.map(f => f.name))] };
     const pick = tab === 'events' ? all.filter(x => EVENT.test(x.title + ' ' + x.summary)) : tab === 'bollywood' || tab === 'hollywood' ? all.filter(x => x.kind === tab) : all;
     let soon = [];
     if (tab === 'events' && o.tmdb) soon = await upcoming().catch(() => []);
@@ -106,6 +111,34 @@ function create(o) {
     });
   }
 
+  // One film's details with its release dates (the digital one is when it comes to streaming) and where it streams.
+  const details = (id, ttl = 12 * 3600e3) => cached('m:' + id, ttl, () => o.tmdb('/movie/' + id, { append_to_response: 'release_dates,watch/providers' }));
+  const LOGO = p => p ? 'https://image.tmdb.org/t/p/w92' + p : '';
+  /** Where a film streams in a region (IN or US), and when it comes out at home ("digital" release), from TMDB. */
+  function ottOf(m, R) {
+    if (!m) return null;
+    const rd = ((m.release_dates || {}).results || []).find(x => x.iso_3166_1 === R);
+    const dig = ((rd && rd.release_dates) || []).filter(x => x.type === 4 && x.release_date).map(x => x.release_date.slice(0, 10)).sort()[0] || '';
+    const wp = (((m['watch/providers'] || {}).results || {})[R]) || {};
+    const pr = l => (l || []).slice(0, 6).map(x => ({ name: String(x.provider_name || '').slice(0, 60), logo: LOGO(x.logo_path) }));
+    const streaming = pr([...(wp.flatrate || []), ...(wp.free || []), ...(wp.ads || [])]).filter((x, i, a) => a.findIndex(y => y.name === x.name) === i);
+    return { digital: dig, streaming, rent: !!((wp.rent || []).length || (wp.buy || []).length), link: wp.link || '' };
+  }
+  /** Cinema films of the last four months that have just come to streaming in a region. */
+  async function streamingNow(region) {
+    const R = region === 'us' ? 'US' : 'IN';
+    return cached('ott:' + R, 6 * 3600e3, async () => {
+      if (!o.tmdb) return [];
+      const from = new Date(Date.now() - 120 * DAY).toISOString().slice(0, 10);
+      const d = await o.tmdb('/discover/movie', { region: R, watch_region: R, with_watch_monetization_types: 'flatrate|free|ads', with_release_type: '3', 'primary_release_date.gte': from, sort_by: 'popularity.desc', include_adult: 'false' });
+      const l = ((d && d.results) || []).slice(0, 16).map(v => ({ tmdb: v.id, title: v.title, date: v.release_date || '', lang: v.original_language || '', poster: v.poster_path ? 'https://image.tmdb.org/t/p/w342' + v.poster_path : '' }));
+      await Promise.all(l.map(async f => { try { f.ott = ottOf(await details(f.tmdb, 6 * 3600e3), R); } catch { f.ott = null; } }));
+      return l.filter(f => f.ott && f.ott.streaming.length);
+    });
+  }
+  /** Fresh streaming state of one film (the release tracker asks this). */
+  async function film(id, region) { const R = region === 'us' ? 'US' : 'IN'; const m = await details(id, 6 * 3600e3); return m ? { title: m.title, ott: ottOf(m, R) } : null; }
+
   /** region: in | us. Films released in the last ~7 weeks that are in cinemas there, newest first, with their takings. */
   async function boxOffice(region) {
     const R = region === 'us' ? 'US' : 'IN';
@@ -122,9 +155,11 @@ function create(o) {
       }
       out.sort((a, b) => b.popularity - a.popularity);
       // Takings and budget, for the most watched ones.
-      await Promise.all(out.slice(0, 24).map(async f => { try { const m = await cached('m:' + f.tmdb, 12 * 3600e3, () => o.tmdb('/movie/' + f.tmdb, {})); f.revenue = +m.revenue || 0; f.budget = +m.budget || 0; f.runtime = +m.runtime || 0; } catch {} }));
+      await Promise.all(out.slice(0, 24).map(async f => { try { const m = await details(f.tmdb); f.revenue = +m.revenue || 0; f.budget = +m.budget || 0; f.runtime = +m.runtime || 0; } catch {} }));
       return out.slice(0, 24);
     });
+    // Where each film streams (or when it will), read again every 6 hours: that changes faster than the takings.
+    await Promise.all(films.map(async f => { try { f.ott = ottOf(await details(f.tmdb, 6 * 3600e3), R); } catch { f.ott = null; } }));
     const news = await allNews(), boxNews = news.filter(x => x.box && (R === 'IN' ? x.kind === 'bollywood' : x.kind === 'hollywood'));
     const now = Date.now();
     const list = films.map(f => {
@@ -139,7 +174,7 @@ function create(o) {
     return { region: R, films: list, news: boxNews.slice(0, 30) };
   }
 
-  return { news, boxOffice, upcoming, FEEDS };
+  return { news, boxOffice, upcoming, streamingNow, film, ottOf, starsIn, BIG, allNews, FEEDS };
 }
 
 module.exports = { create, parse, amount, names, FEEDS };

@@ -152,6 +152,8 @@ case "$name" in
     # Seerr cannot run under a sub-address, so it has its own port (5055) for its request page. It has its own sign-in.
     cd /opt/seerr || exit 1
     export NODE_ENV=production CONFIG_DIRECTORY=/config/seerr HOST=0.0.0.0 PORT=5055
+    # With the VPN on, Seerr goes to TMDB through the VPN helper's relay (init.js, seerrProxy). TMDB_VPN=false: direct.
+    /usr/local/bin/node /opt/goat/bin/init.js seerr || true
     cmd=(/usr/local/bin/node dist/index.js) ;;
   tautulli)
     if in_list plex "${GOAT_ENGINES,,}"; then

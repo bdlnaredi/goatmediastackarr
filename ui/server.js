@@ -191,6 +191,45 @@ const cinema = require('./lib/cinema').create({
   tmdb: (path, params) => listKeys().tmdb ? lists.raw(path, params) : Promise.resolve(null),
   log: m => console.error(m),
 });
+// The release tracker: films people asked to hear about, checked every 6 hours; once one streams in their country,
+// they hear where (the bell, their phone, Telegram or Discord), and the films people asked for are requested then too.
+// Stars you follow: a trailer, a release date or a first look in the news is sent to you once (checked every 30 minutes).
+async function starTick() {
+  if (DEMO) return;
+  const fol = db.personFollows || []; if (!fol.length) return;
+  const all = await cinema.allNews().catch(() => []), fresh = all.filter(x => x.at && Date.now() - x.at < 2 * 864e5 && cinema.BIG.test(x.title));
+  if (!fresh.length) return;
+  db.starTold = db.starTold || {}; let changed = false;
+  for (const uid of new Set(fol.map(f => f.uid))) {
+    const u = userOf(uid); if (!u || u.kids) continue;
+    const people = fol.filter(f => f.uid === uid).map(f => f.name), told = new Set(db.starTold[uid] || []);
+    for (const x of fresh) {
+      const st = cinema.starsIn(x, people); if (!st.length || told.has(x.link)) continue;
+      told.add(x.link); changed = true;
+      notifyUser(u, st.join(', ') + ' in the news', x.title + ' (' + x.source + ')', 'stars', 'news').catch(() => {});
+    }
+    db.starTold[uid] = [...told].slice(-300);
+  }
+  if (changed) save();
+}
+setTimeout(() => { starTick().catch(() => {}); setInterval(() => starTick().catch(() => {}), 30 * 60e3).unref(); }, 90e3).unref();
+async function ottTick() {
+  if (DEMO || !listKeys().tmdb) return;
+  const open = (db.ottWatch || []).filter(w => !w.done); if (!open.length) return;
+  const seen = new Map();
+  for (const w of open) {
+    const k = w.tmdb + ':' + w.region;
+    if (!seen.has(k)) seen.set(k, await cinema.film(w.tmdb, w.region).catch(() => null));
+    const f = seen.get(k); if (!f || !f.ott || !f.ott.streaming.length) continue;
+    w.done = Date.now(); w.where = f.ott.streaming.map(x => x.name).slice(0, 3);
+    const u = userOf(w.uid);
+    if (u) notifyUser(u, `${w.title || f.title} is streaming now`, `On ${w.where.join(', ')} in ${w.region === 'us' ? 'the US' : 'India'}.`, 'ott', 'box').catch(() => {});
+  }
+  // Done ones are kept for two weeks, then forgotten.
+  db.ottWatch = (db.ottWatch || []).filter(w => !w.done || Date.now() - w.done < 14 * 864e5);
+  save();
+}
+setTimeout(() => { ottTick().catch(() => {}); setInterval(() => ottTick().catch(() => {}), 6 * 3600e3).unref(); }, 120e3).unref();
 const lists = listsLib.create({ keys: listKeys, file: path.join(DATA, 'lists-cache.json'),
   urls: new Proxy({}, { get: (_, k) => String(process.env[k.toUpperCase() + '_URL'] || (DEMO ? `http://127.0.0.1:${PORT}/__demo/${k}` : { trakt: 'https://api.trakt.tv', tmdb: 'https://api.themoviedb.org/3', tvdb: 'https://api4.thetvdb.com/v4' }[k])).replace(/\/+$/, '') }),
   seerrPoster: async (kind, id) => { const s = db.services.find(x => x.type === 'seerr'); if (!s) return ''; const r = await fetch(`${s.url.replace(/\/+$/, '')}/api/v1/${kind === 'tv' ? 'tv' : 'movie'}/${id}`, { signal: AbortSignal.timeout(8000), headers: { 'X-Api-Key': s.apiKey } }); return r.ok ? ((await r.json()).posterPath || '') : ''; } });
@@ -290,6 +329,17 @@ async function markHave(items, kind) {
     return available ? { ...x, available, ...(lib ? { lib: { sid: lib.sid, id: lib.id } } : {}) } : x;
   });
 }
+// The sound languages of a film's file (Radarr reads them from the file), or of a show its original language, as names.
+const LANG3 = { hin: 'Hindi', eng: 'English', tam: 'Tamil', tel: 'Telugu', mal: 'Malayalam', kan: 'Kannada', pan: 'Punjabi', ben: 'Bengali', mar: 'Marathi', guj: 'Gujarati', urd: 'Urdu', jpn: 'Japanese', kor: 'Korean', chi: 'Chinese', zho: 'Chinese', spa: 'Spanish', fre: 'French', fra: 'French', ger: 'German', deu: 'German', ita: 'Italian', rus: 'Russian', por: 'Portuguese', ara: 'Arabic', tur: 'Turkish', tha: 'Thai' };
+const audioOf = (x, tv) => {
+  const out = new Set(), f = x.movieFile || {}, mi = f.mediaInfo || {};
+  if (!tv) {
+    for (const p of String(mi.audioLanguages || '').split(/[\/,|]/).map(v => v.trim()).filter(Boolean)) out.add(LANG3[p.toLowerCase()] || (p.length > 3 ? p[0].toUpperCase() + p.slice(1) : p.toUpperCase()));
+    if (!out.size) for (const l of f.languages || []) if (l && l.name && l.name !== 'Unknown') out.add(l.name);
+  }
+  if (!out.size && x.originalLanguage && x.originalLanguage.name && x.originalLanguage.name !== 'Unknown') out.add(x.originalLanguage.name);
+  return [...out].slice(0, 6);
+};
 function libItem(s, x, prof) {
   const st = x.statistics || {}, img = (x.images || []).find(i => i.coverType === 'poster') || {}, tv = s.type === 'sonarr', rt = x.ratings || {};
   const rating = tv ? +rt.value || 0 : +((rt.imdb || {}).value || (rt.tmdb || {}).value || rt.value) || 0;
@@ -297,7 +347,7 @@ function libItem(s, x, prof) {
     size: tv ? st.sizeOnDisk || 0 : x.sizeOnDisk || 0, missing: tv ? Math.max(0, (st.episodeCount || 0) - (st.episodeFileCount || 0)) : (x.monitored && !x.hasFile ? 1 : 0),
     monitored: !!x.monitored, status: x.status || '', genres: (x.genres || []).slice(0, 6), maker: (tv ? x.network : x.studio) || '', profile: prof[x.qualityProfileId] || '', profileId: +x.qualityProfileId || 0,
     added: x.added || '', rating, rt: tv ? 0 : Math.round(+((rt.rottenTomatoes || {}).value) || 0), runtime: x.runtime || 0, cert: x.certification || '', slug: cut(String(x.titleSlug || ''), 200), folder: cut(String(x.path || ''), 400),
-    seasons: tv ? st.seasonCount || 0 : 0, have: tv ? st.episodeFileCount || 0 : (x.hasFile ? 1 : 0), total: tv ? st.episodeCount || 0 : 1, next: tv ? x.nextAiring || '' : '' };
+    seasons: tv ? st.seasonCount || 0 : 0, have: tv ? st.episodeFileCount || 0 : (x.hasFile ? 1 : 0), total: tv ? st.episodeCount || 0 : 1, next: tv ? x.nextAiring || '' : '', audio: audioOf(x, tv) };
 }
 const inlibAgain = {};
 const libIndex = () => {
@@ -708,6 +758,7 @@ function goatVersionCheck() {
   const changes = last ? Object.entries(now).filter(([k, v]) => last[k] && last[k] !== v).map(([k, v]) => ({ app: k, name: APP_NAME[k] || k, from: last[k], to: v })) : [];
   if (changes.length) {
     db.appUpdates = [{ at: Date.now(), changes }, ...(db.appUpdates || [])].slice(0, 20);
+    afterUpdateStart({ apps: changes.map(c => ({ app: c.app, name: c.name, from: c.from, to: c.to })) });
     const text = changes.map(c => `${c.name} ${c.from} → ${c.to}`).join(', ');
     feed('@admins', 'update', 'Apps updated', text, 'stack');
     notify('appUpdates', 'GoatMediaStackarr: apps updated', `Updated in this container: ${text}.`).catch(() => {});
@@ -716,6 +767,42 @@ function goatVersionCheck() {
   save();
 }
 setTimeout(goatVersionCheck, Number(process.env.GOAT_VERSION_CHECK_MS) || 20000).unref();
+
+// ---------- After an update: did every app come back? ----------
+// When the image (or an app in it) changed since the last start, every app that worked in the two days before is
+// checked again ten minutes after the start. One that does not answer is shown on the Stack page, with a way back:
+// restart it, use that app's previous version (app packs keep the one before the newest), or go back to the image
+// before the update. Also sent to the alert channels ("A new version is out").
+const IMAGE_REPO = process.env.GOAT_IMAGE || 'ghcr.io/bdlnaredi/goatmediastackarr';
+const AFTER_MS = +process.env.GOAT_AFTER_UPDATE_MS || 600e3;
+function updateSeen() {
+  db.settings = db.settings || {}; const prev = db.settings.imageVersion;
+  if (prev === VERSION) return;
+  db.settings.imageVersion = VERSION;
+  if (prev && VERSION !== 'dev') afterUpdateStart({ from: prev, to: VERSION });
+  save();
+}
+function afterUpdateStart(o) {
+  const was = db.services.filter(x => (uptime[x.id] || []).some(e => e.b < Date.now() - UPB && e.ok > 0)).map(x => x.id);
+  const cur = db.lastUpdate && Date.now() - db.lastUpdate.at < 30 * 60e3 ? db.lastUpdate : null;
+  db.lastUpdate = { at: cur ? cur.at : Date.now(), from: (cur && cur.from) || o.from || '', to: (cur && cur.to) || o.to || '', apps: o.apps || (cur && cur.apps) || [], was: cur ? cur.was : was, checked: 0, broken: [] };
+}
+function afterUpdateCheck() {
+  const u = db.lastUpdate; if (!u || u.checked || Date.now() - u.at < AFTER_MS) return;
+  u.checked = Date.now();
+  u.broken = db.services.filter(x => u.was.includes(x.id) && health[x.id] && !health[x.id].ok).map(x => x.id);
+  save();
+  if (!u.broken.length) return;
+  const names = u.broken.map(id => (db.services.find(x => x.id === id) || {}).name).filter(Boolean).join(', ');
+  const what = u.from && u.from !== u.to ? `the update to ${u.to}` : 'the app update';
+  feed('@admins', 'problem', `After ${what}: ${names} not working`, 'Open the Stack page to restart it or go back to the version before.', 'goat');
+  notify('update', `After ${what}, ${names} ${u.broken.length > 1 ? 'are' : 'is'} not working`, `${names} worked before ${what} and does not answer now. On the Stack page you can restart it, use its previous version, or go back to ${u.from && u.from !== u.to ? u.from : 'the image before'}.`).catch(() => {});
+}
+setTimeout(updateSeen, 15000).unref();
+// Screenshots and tests: an update that broke one app (GOAT_DEMO_AFTER=<app type>).
+if (DEMO && process.env.GOAT_DEMO_AFTER) setTimeout(() => { const x = db.services.find(y => y.type === process.env.GOAT_DEMO_AFTER); if (!x) return;
+  db.lastUpdate = { at: Date.now() - 20 * 60e3, from: '1.0.45.9', to: VERSION === 'dev' ? '1.0.46' : VERSION, apps: [], was: [x.id], checked: Date.now() - 5 * 60e3, broken: [x.id] }; health[x.id] = { ok: false, t: Date.now() }; }, 1000);
+
 
 // ---------- App updates: for each app in the image, the newest release on GitHub and what it changed. The image is
 // rebuilt every Monday with the newest of each, so updating the container brings them. Checked twice a day.
@@ -1289,6 +1376,30 @@ if (DEMO) db.statusLinks.push({ id: 'demo-link', name: 'Living room tablet', has
 const sitesLib = require('./lib/sites');
 const siteTokens = new Map(); // token -> { site, uid, exp, last }
 const SITEFETCH = process.env.SITEFETCH_URL || 'http://127.0.0.1:8899';
+// TMDB through the VPN: some Indian internet providers (Jio, for one) cut connections to TMDB, which Discover, Box
+// office, title pages and the release tracker all read. With the VPN on, GoatMediaStackarr's own requests to TMDB go
+// through the VPN helper (sitefetch.js) instead; if the helper cannot be reached they go directly, as before.
+// TMDB_VPN=false keeps them direct.
+const directFetch = globalThis.fetch;
+const viaVpnHost = h => /(^|\.)(themoviedb\.org|tmdb\.org)$/i.test(h);
+let vpnSeen = { at: 0, on: false };
+const vpnUp = () => { if (Date.now() - vpnSeen.at > 10000) { const v = goatRead(path.join(GOAT_RUN, 'vpn.json')); vpnSeen = { at: Date.now(), on: !!(v && v.enabled) }; } return vpnSeen.on; };
+const tmdbVpnOn = () => !!GOAT_MANAGED && !/^(0|false|no|off)$/i.test(process.env.TMDB_VPN || '') && vpnUp();
+globalThis.fetch = async function fetchMaybeVpn(input, init) {
+  init = init || {};
+  let u; try { u = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url); } catch { return directFetch(input, init); }
+  if (!viaVpnHost(u.hostname) || !tmdbVpnOn() || (init.method && !/^(GET|HEAD)$/i.test(init.method))) return directFetch(input, init);
+  const h = {}; new Headers(init.headers || {}).forEach((v, k) => { h[k] = v; });
+  let r;
+  try { r = await directFetch(SITEFETCH + '/fetch', { method: 'POST', signal: init.signal,
+    headers: { 'X-Goat-Url': u.href, 'X-Goat-Method': init.method || 'GET', 'X-Goat-Headers': Buffer.from(JSON.stringify(h)).toString('base64') } }); }
+  catch (e) { if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) throw e; return directFetch(input, init); }
+  if (r.status !== 200) return directFetch(input, init);
+  let rh = {}; try { rh = JSON.parse(Buffer.from(r.headers.get('x-goat-headers') || '', 'base64').toString()); } catch {}
+  delete rh['set-cookie'];
+  const st = +r.headers.get('x-goat-status') || 502;
+  return new Response([204, 205, 304].includes(st) ? null : r.body, { status: st, headers: rh });
+};
 const siteCache = sitesLib.memCache({ maxBytes: (+process.env.SITE_CACHE_MB || 250) * 1e6, ttl: 24 * 3600e3 });
 const pubSite = x => ({ id: x.id, name: x.name, url: x.url, vpn: !!x.vpn, category: x.category || '', signedIn: Object.values(x.jar || {}).some(c => Object.keys(c).length > 0) });
 const qbFirst = () => db.services.find(x => x.type === 'qbittorrent' && x.managed) || db.services.find(x => x.type === 'qbittorrent');
@@ -1855,7 +1966,7 @@ const ruleDef = x => ({ enabled: !!x.enabled, mustContain: cut(x.mustContain, 50
 // What an alert channel can be told about. Each channel has its own list (like Tautulli's notification agents).
 const ALERT_EVENTS = AL.KEYS, ALERT_QUIET = ['finished', 'grabbed', 'available', 'playStart', 'playStop', 'playPause', 'playResume', 'watched', 'transcode', 'newDevice', 'recentlyAdded'];
 // A channel saved before channels had their own list gets what the old shared switches said.
-const chanEvents = c => Array.isArray(c.events) ? c.events : (a => ALERT_EVENTS.filter(k => k === 'reports' || k === 'streamLimit' ? a[k] !== false : k === 'weekly' || k === 'update' || k === 'appUpdates' || k === 'backup' || k === 'healed' ? true : !!a[k]))(db.alerts || {});
+const chanEvents = c => Array.isArray(c.events) ? c.events : (a => ALERT_EVENTS.filter(k => k === 'reports' || k === 'streamLimit' ? a[k] !== false : k === 'weekly' || k === 'kidsWeek' || k === 'update' || k === 'appUpdates' || k === 'backup' || k === 'healed' ? true : !!a[k]))(db.alerts || {});
 // Sends one trigger to every channel that has it ticked and whose conditions hold, each in its own words.
 // params fill the {parameters} of the channel's text (see lib/alerts.js); title and body are {subject} and {message}.
 const alertParams = (kind, title, body, params = {}) => { const d = new Date();
@@ -3089,6 +3200,7 @@ async function streamTick() {
         e.b += bytes; if (x.where === 'wan') e.w += bytes; changed = true;
       }
       // Screen time: counted while it plays; at the day's limit it stops, like bedtime.
+      if (u && playing && last) { watchAdd(u.id, Math.min(now - last, MON_MS * 3)); changed = true; }
       if (u && playing && last && u.screen && u.role !== 'admin') { screenAdd(u.id, Math.min(now - last, MON_MS * 3)); screenWarn(u); changed = true;
         if (screenOver(u) && !(streamStopped[k] && now - streamStopped[k] < 60000)) { streamStopped[k] = now;
           try { await stopStream(s, x, screenMsg(u), 'Screen time'); audit('GoatMediaStackarr', 'Stopped a stream', `${u.name}: screen time used up (${s.name})`); } catch {}
@@ -3986,6 +4098,32 @@ function screenAdd(uidv, ms) {
   const k = ST.dayKey(), d = screenUse()[k] || (screenUse()[k] = {}); d[uidv] = (d[uidv] || 0) + ms;
   for (const old of Object.keys(screenUse())) if (old < ST.dayKey(new Date(Date.now() - 14 * DAY))) delete screenUse()[old];
 }
+// Watch time: minutes a day for every profile (with a limit or not), kept 60 days, for Settings, Limits and the weekly
+// summary of the kids' screen time.
+const watchUse = () => db.watchUse || (db.watchUse = {});
+function watchAdd(uidv, ms) {
+  if (!uidv || !(ms > 0)) return;
+  const k = ST.dayKey(), d = watchUse()[k] || (watchUse()[k] = {}); d[uidv] = (d[uidv] || 0) + ms;
+  const cut0 = ST.dayKey(new Date(Date.now() - 60 * DAY)); for (const old of Object.keys(watchUse())) if (old < cut0) delete watchUse()[old];
+}
+const watchDays = n => Array.from({ length: n }, (_, i) => ST.dayKey(new Date(Date.now() - (n - 1 - i) * DAY)));
+const wHm = ms => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+function kidsWeekText() {
+  const days = watchDays(7), kids = db.users.filter(u => u.kids);
+  if (!kids.length) return '';
+  const lines = kids.map(u => {
+    const per = days.map(k => ((watchUse()[k] || {})[u.id]) || 0), tot = per.reduce((a, b) => a + b, 0);
+    const top = per.indexOf(Math.max(...per)), dn = new Date(days[top] + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+    return `${u.name}: ${wHm(tot)} this week (${wHm(tot / 7)} a day on average${tot ? `, most on ${dn} with ${wHm(per[top])}` : ''}).`;
+  });
+  return lines.join('\n');
+}
+async function kidsWeekSend(force) {
+  const c = (db.settings || {}).kidsWeek || {}; if (!force && c.off) return null;
+  const text = kidsWeekText(); if (!text) return null;
+  await notify('kidsWeek', "The kids' screen time this week", text, null, { summary: text }).catch(() => {});
+  return text;
+}
 const screenOf = u => ST.today(u && u.screen, ((screenUse()[ST.dayKey()] || {})[u && u.id]) || 0);
 const screenOver = u => !!(u && u.role !== 'admin' && u.screen && screenOf(u).left === 0);
 const screenMsg = u => `Screen time is up for today (${ST.human(screenOf(u).limit)}). See you tomorrow!`;
@@ -4558,6 +4696,7 @@ async function monitor() {
       if (ok) { if (!st.ok) { feed('@admins', 'problem', 'App back online', s.name + ' is reachable again', 'health'); await notify('offline', 'App back online', s.name + ' is reachable again').catch(() => {}); } st.ok = true; st.n = 0; }
       else if (++st.n >= 2 && st.ok) { st.ok = false; feed('@admins', 'problem', 'App offline', s.name + ' is not responding', 'health'); await notify('offline', 'App offline', s.name + ' is not responding').catch(() => {}); }
     }));
+    afterUpdateCheck();
     if (Date.now() - (mon.healT || 0) >= HEAL_MS) { mon.healT = Date.now(); await safe(heal); }
     if (pubStopCfg().on) await safe(pubStop);
     if (stuckCfg().on || stuckSeen.size) await safe(stuckCheck);
@@ -4587,6 +4726,13 @@ async function monitor() {
           delete held[s.id]; db.settings.throttle.held = { ...held }; save(); audit('GoatMediaStackarr', 'Restored download speed', 'No one is streaming');
         }
       }
+    });
+    // Sunday evening (7 pm): the kids' screen time of the week, to the alert channels that take it.
+    if (db.users.some(u => u.kids)) await safe(async () => {
+      const d = new Date(); d.setHours(19, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); if (d.getTime() > Date.now()) d.setDate(d.getDate() - 7);
+      db.settings.kidsWeek = db.settings.kidsWeek || {};
+      if (!db.settings.kidsWeek.last) { db.settings.kidsWeek.last = Date.now(); save(); }
+      else if (db.settings.kidsWeek.last < d.getTime()) { db.settings.kidsWeek.last = Date.now(); save(); await kidsWeekSend(); }
     });
     const wk = db.settings.weekly;
     if (wk && (wk.on || wk.everyone)) await safe(async () => {
@@ -5152,6 +5298,7 @@ const goatServer = http.createServer(async (req, res) => {
       if (!t || t.exp < Date.now() || plm[2].includes('..')) return send(res, 404, { error: 'This play link has run out. Start it again in the app.' });
       const was = t.last; t.last = Date.now();   // playing now (the server does not go to sleep)
       // Screen time: the app's player counts too (gaps of more than two minutes are pauses).
+      { const pu0 = userOf(t.uid); if (pu0 && was && t.last - was < 120000) watchAdd(pu0.id, t.last - was); }
       { const pu = userOf(t.uid); if (pu && pu.screen && pu.role !== 'admin') { if (was && t.last - was < 120000) { screenAdd(pu.id, t.last - was); screenWarn(pu); }
         if (screenOver(pu)) return send(res, 403, { error: screenMsg(pu), screen: true }); } }
       const sv = db.services.find(x => x.id === t.sid); if (!sv) return send(res, 404, { error: 'Not found' });
@@ -5472,6 +5619,49 @@ const goatServer = http.createServer(async (req, res) => {
     const adminOnly = () => me.role === 'admin' ? false : (send(res, 403, { error: 'Admins only' }), true);
     // The Stack page while the container starts: each step of the start order, and what each app is doing
     // (waiting for the apps before it, starting, or ready).
+    if (p === '/api/goat/after-update' && m === 'GET') { if (adminOnly()) return;
+        const u = db.lastUpdate, packs = GOAT_MANAGED ? ((await goatControl({ cmd: 'pack-state' }).catch(() => null)) || {}).packs || [] : [];
+        const held = packs.filter(x => x.held);
+        if (!u || (Date.now() - u.at > 3 * 86400e3 && !held.length)) return send(res, 200, { update: null, held });
+        const pk = k => packs.find(x => x.app === k);
+        const broken = (u.broken || []).map(id => db.services.find(x => x.id === id)).filter(Boolean).map(x => ({ id: x.id, name: x.name, engine: x.managed || '', ok: !!(health[x.id] || {}).ok, pack: x.managed && pk(x.managed) || null }));
+        return send(res, 200, { update: { at: u.at, from: u.from, to: u.to, apps: u.apps || [], checked: u.checked || 0, due: u.checked ? 0 : Math.max(0, u.at + AFTER_MS - Date.now()) }, broken, held,
+          image: u.from && u.from !== u.to ? { now: `${IMAGE_REPO}:${u.to}`, before: `${IMAGE_REPO}:${u.from}` } : null });
+      }
+    // "Can my friends reach it?": the outside addresses, opened the way a friend's phone would (through the VPN when
+    // it is on, so the check really comes from outside), and Plex's own Remote Access.
+    if (p === '/api/goat/reach' && m === 'POST') { if (adminOnly()) return;
+      if (DEMO) return send(res, 200, { viaVpn: true, rows: [
+        { name: 'GoatMediaStackarr (this page)', kind: 'goat', url: 'https://media.example.com', ok: true, ms: 182, problem: '' },
+        { name: 'Seerr', kind: 'seerr', url: 'https://requests.example.com', ok: true, ms: 240, problem: '' },
+        { name: 'Jellyfin', kind: 'jellyfin', url: 'https://jellyfin.example.com', ok: false, status: 502, problem: require('./lib/reach').explain({ status: 502 }) },
+        { name: 'Plex Remote Access', kind: 'plex-remote', ok: true, publicAddress: '49.36.x.x', publicPort: '32400', problem: '' }] });
+      const reach = require('./lib/reach'), o = (db.settings || {}).outside || {}, vpn = !!GOAT_MANAGED && vpnUp();
+      const viaVpn = async (url, init) => {
+        const r = await directFetch(SITEFETCH + '/fetch', { method: 'POST', signal: init.signal, headers: { 'X-Goat-Url': url, 'X-Goat-Method': 'GET', 'X-Goat-Headers': Buffer.from(JSON.stringify(init.headers || {})).toString('base64') } });
+        if (r.status !== 200) throw Object.assign(new Error('vpn'), { cause: { code: (await r.text()).slice(0, 60) } });
+        let h = {}; try { h = JSON.parse(Buffer.from(r.headers.get('x-goat-headers') || '', 'base64').toString()); } catch {}
+        delete h['set-cookie']; const st = +r.headers.get('x-goat-status') || 502;
+        return new Response([204, 304].includes(st) ? null : r.body, { status: st, headers: h });
+      };
+      const list = [baseUrl() && ['goat', 'GoatMediaStackarr (this page)', baseUrl()], ...Object.entries(o).filter(([, v]) => v).map(([k, v]) => [k, (db.services.find(x => x.type === k || x.managed === k) || {}).name || k, v])].filter(Boolean);
+      const rows = await Promise.all(list.map(async ([k, name, url]) => ({ name, ...(await reach.check(url, k, vpn ? { fetch: viaVpn, viaVpn: true } : {})) })));
+      const px = db.services.find(x => x.type === 'plex' && x.url && x.apiKey);
+      if (px) rows.push({ name: 'Plex Remote Access', ...(await reach.plexRemote(path2 => plexGet(px, path2))) });
+      return send(res, 200, { rows, viaVpn: !!vpn, publicUrl: baseUrl() });
+    }
+    // Watch time per profile: the last 14 days, from what played on Plex, Jellyfin, Emby and the app's own player.
+    if (p === '/api/watchtime' && m === 'GET') { if (adminOnly()) return;
+      const days = watchDays(14), people = db.users.map(u => ({ id: u.id, name: u.name, kids: !!u.kids, limit: u.screen ? ST.today(u.screen, 0).limit || 0 : 0,
+        days: days.map(k => Math.round((((watchUse()[k] || {})[u.id]) || 0) / 60000)) })).filter(x => x.days.some(Boolean) || x.kids);
+      if (DEMO && !people.some(x => x.days.some(Boolean))) people.forEach((x, i) => { x.days = days.map((_, j) => Math.max(0, Math.round(60 + 50 * Math.sin(i * 2 + j) + (j % 7 > 4 ? 60 : 0)))); });
+      return send(res, 200, { days, people, weekly: !((db.settings || {}).kidsWeek || {}).off });
+    }
+    if (p === '/api/watchtime/weekly' && m === 'POST') { if (adminOnly()) return;
+      const b = await readBody(req); db.settings.kidsWeek = { ...(db.settings.kidsWeek || {}), off: b.on === false }; save();
+      if (b.test) { const t = await kidsWeekSend(true); return send(res, 200, { sent: !!t, text: t || '' }); }
+      return send(res, 200, { on: b.on !== false });
+    }
     if (p === '/api/goat/startup' && m === 'GET') { if (adminOnly()) return; return send(res, 200, await goatStartup()); }
     if (p === '/api/goat/status' && m === 'GET') { if (adminOnly()) return; return send(res, 200, { ...goatStatus(), counts: await goatCounts() }); }
     if (p === '/api/goat/import' && m === 'GET') { if (adminOnly()) return; return send(res, 200, goatImport || { state: 'idle' }); }
@@ -5578,6 +5768,11 @@ const goatServer = http.createServer(async (req, res) => {
       if (p === '/api/goat/stop' || p === '/api/goat/start') {
         const b = await readBody(req), what = p.endsWith('stop') ? 'stop' : 'start', r = await goatControl({ cmd: what, engine: String(b.engine || '') });
         audit(me.name, what === 'stop' ? 'Stopped an app' : 'Started an app', String(b.engine || '')); return send(res, r.ok ? 200 : 500, r.ok ? {} : { error: r.error });
+      }
+      if (p === '/api/goat/pack-hold' && m === 'POST') {
+        const b = await readBody(req), app = String(b.app || ''), r = await goatControl({ cmd: 'pack-hold', app, on: !!b.on });
+        if (r.ok) audit(me.name, b.on ? 'Went back to an app\'s previous version' : 'Back to an app\'s newest version', app + (r.state ? ' ' + r.state.using : ''));
+        return send(res, r.ok ? 200 : 500, r.ok ? { state: r.state } : { error: r.error });
       }
       if (p === '/api/goat/restart') {
         const b = await readBody(req), r = await goatControl({ cmd: 'restart', engine: String(b.engine || '') });
@@ -6284,15 +6479,40 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/cinema/box' && m === 'GET') {
       if (me.kids) return send(res, 403, { error: 'Not on a kids profile.' });
       const region = new URL(req.url, 'http://x').searchParams.get('region') === 'us' ? 'us' : 'in';
-      if (DEMO) return send(res, 200, require('./lib/demo').cinemaBox(region));
-      try { return send(res, 200, { ...(await cinema.boxOffice(region)), tmdb: !!listKeys().tmdb }); } catch (e) { return send(res, 502, { error: e.message }); }
+      const sk = db.services.find(x => x.type === 'seerr' && allowed(x)), mine = (db.ottWatch || []).filter(w => w.uid === me.id && !w.done).map(w => w.tmdb);
+      const extra = { seerr: sk && can('request') ? sk.id : '', watching: mine };
+      if (DEMO) { const d = require('./lib/demo').cinemaBox(region); return send(res, 200, { ...d, films: await markHave(d.films, 'movie'), streamingNow: await markHave(d.streamingNow || [], 'movie'), ...extra }); }
+      try { const [d, sn] = await Promise.all([cinema.boxOffice(region), cinema.streamingNow(region).catch(() => [])]);
+        return send(res, 200, { ...d, films: await markHave(d.films, 'movie'), streamingNow: await markHave(sn, 'movie'), tmdb: !!listKeys().tmdb, ...extra }); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+    // The release tracker: "Tell me when it's streaming" for a film in cinemas (ottTick checks every 6 hours).
+    if (p === '/api/cinema/watch' && m === 'POST') {
+      if (me.kids) return send(res, 403, { error: 'Not on a kids profile.' });
+      const b = await readBody(req), id = Math.round(+b.tmdb) || 0; if (id <= 0) return send(res, 400, { error: 'Which film?' });
+      db.ottWatch = (db.ottWatch || []).filter(w => !(w.uid === me.id && w.tmdb === id));
+      if (b.on) {
+        if (db.ottWatch.filter(w => w.uid === me.id && !w.done).length >= 50) return send(res, 400, { error: 'You follow 50 films already' });
+        db.ottWatch.push({ uid: me.id, tmdb: id, title: String(b.title || '').slice(0, 200), poster: /^https:\/\//.test(b.poster || '') ? String(b.poster).slice(0, 300) : '', region: b.region === 'us' ? 'us' : 'in', at: Date.now() });
+      }
+      save(); return send(res, 200, { on: !!b.on });
     }
     // Cinema: Bollywood and Hollywood news, and events and awards (with the films coming to cinemas soon).
     if (p === '/api/cinema/news' && m === 'GET') {
       if (me.kids) return send(res, 403, { error: 'Not on a kids profile.' });
-      const t = new URL(req.url, 'http://x').searchParams.get('tab'), tab = ['bollywood', 'hollywood', 'events'].includes(t) ? t : 'all';
-      if (DEMO) return send(res, 200, require('./lib/demo').cinemaNews(tab));
-      try { return send(res, 200, await cinema.news(tab)); } catch (e) { return send(res, 502, { error: e.message }); }
+      const t = new URL(req.url, 'http://x').searchParams.get('tab'), tab = ['bollywood', 'hollywood', 'events', 'stars'].includes(t) ? t : 'all';
+      const stars = (db.personFollows || []).filter(f => f.uid === me.id).map(f => ({ id: f.id, name: f.name, photo: f.photo }));
+      if (DEMO) { const d = require('./lib/demo').cinemaNews(tab, stars.map(x => x.name)); return send(res, 200, { ...d, stars }); }
+      try { return send(res, 200, { ...(await cinema.news(tab, stars.map(x => x.name))), stars }); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+    // Finding an actor or director to follow from Film news.
+    if (p === '/api/cinema/people' && m === 'GET') {
+      if (me.kids) return send(res, 403, { error: 'Not on a kids profile.' });
+      const q = String(new URL(req.url, 'http://x').searchParams.get('q') || '').trim().slice(0, 80); if (q.length < 2) return send(res, 200, []);
+      if (DEMO) return send(res, 200, [{ id: 7001, name: 'Aarav Kapoor', photo: '', known: 'Monsoon Express' }, { id: 7002, name: 'Meera Sethi', photo: '', known: 'Kesariya Nights' }].filter(x => x.name.toLowerCase().includes(q.toLowerCase())));
+      if (!listKeys().tmdb) return send(res, 400, { error: 'Add a TMDB key in Settings → Lists first' });
+      try { const d = await lists.raw('/search/person', { query: q, include_adult: 'false' });
+        return send(res, 200, ((d && d.results) || []).slice(0, 8).map(x => ({ id: x.id, name: x.name, photo: x.profile_path ? 'https://image.tmdb.org/t/p/w185' + x.profile_path : '', known: (x.known_for || []).map(k => k.title || k.name).filter(Boolean).slice(0, 2).join(', ') }))); }
+      catch (e) { return send(res, 502, { error: e.message }); }
     }
     if (p === '/api/discover' && m === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams;
@@ -7786,6 +8006,25 @@ const goatServer = http.createServer(async (req, res) => {
     // Spoiler-free mode, for this profile.
     if (p === '/api/me/spoilers' && m === 'PUT') { me.spoilerFree = !!(await readBody(req)).on || undefined; save(); return send(res, 200, { spoilerFree: !!me.spoilerFree }); }
     // The festival row on Home: the festival of these days, its movies here and some to ask for.
+    // Indian films and shows on Home: new and popular, in Hindi, Tamil, Telugu and the other languages, from TMDB.
+    if (p === '/api/home/indian' && m === 'GET') {
+      const q = new URL(req.url, 'http://x').searchParams, LANGS = ['hi', 'ta', 'te', 'ml', 'kn', 'pa', 'bn', 'mr'];
+      const lang = LANGS.includes(q.get('lang')) ? q.get('lang') : 'hi', kind = q.get('kind') === 'tv' ? 'tv' : 'movie';
+      if (!listKeys().tmdb && !DEMO) return send(res, 200, { tmdb: false, lang, kind, fresh: [], popular: [] });
+      const get = (which) => swr(`in:${lang}:${kind}:${which}`, 12 * 3600e3, 7 * DAY, async () => {
+        if (DEMO) { const t = ['Monsoon Express', 'Kesariya Nights', 'Saffron Skies', 'Second Innings', 'Desert Song', 'Winter Raag', 'The Last Ferry', 'Glass Meridian'];
+          return t.map((t0, i) => which === 'popular' ? t[(i + 3) % t.length] : t0).map((title, i) => ({ id: 9500 + i + (which === 'popular' ? 20 : 0), title, name: title, poster_path: require('./lib/demo').svg(title, (i * 47 + (lang.charCodeAt(0) * 7)) % 360), vote_average: 6.5 + (i % 4) * 0.5, release_date: new Date(Date.now() - (i + 1) * 9 * 864e5).toISOString().slice(0, 10), first_air_date: new Date(Date.now() - (i + 1) * 9 * 864e5).toISOString().slice(0, 10), original_language: lang })); }
+        const today = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - 120 * DAY).toISOString().slice(0, 10), dk = kind === 'tv' ? 'first_air_date' : 'primary_release_date';
+        const d = await lists.raw(`/discover/${kind}`, which === 'fresh'
+          ? { with_original_language: lang, sort_by: 'popularity.desc', [dk + '.gte']: from, [dk + '.lte']: today, include_adult: 'false', ...(kind === 'movie' ? { with_release_type: '3|4|5' } : {}) }
+          : { with_original_language: lang, sort_by: 'popularity.desc', 'vote_count.gte': kind === 'tv' ? '20' : '50', include_adult: 'false' });
+        return ((d && d.results) || []).slice(0, 30);
+      }).catch(() => []);
+      const [fr, po] = await Promise.all([get('fresh'), get('popular')]), idx = await libIndex().catch(() => null);
+      const cards = l => l.map(x => mediaCard(x, idx, kind)).filter(x => x && kidCard(idx, x)).map(({ votes, date, ...x }) => x).slice(0, 20);
+      const fresh = cards(fr), seen = new Set(fresh.map(x => x.id));
+      return send(res, 200, { tmdb: true, lang, kind, fresh, popular: cards(po).filter(x => !seen.has(x.id)) });
+    }
     if (p === '/api/festival' && m === 'GET') {
       const f = wsCfg().festivals ? FEST.current(process.env.FEST_DATE ? new Date(process.env.FEST_DATE + 'T12:00:00') : new Date()) : null;
       if (!f) return send(res, 200, { on: false });

@@ -307,6 +307,31 @@ function seerrNetwork(file, done) {
   return 'set';
 }
 
+// Seerr reads TMDB for nearly everything, and some internet providers (Jio, for one) cut connections to it. With the
+// VPN on, Seerr is pointed at the VPN helper's HTTPS relay (127.0.0.1:8899) as its proxy, with the home network,
+// this container and the apps here left direct. Off again when the VPN is off. A proxy you set in Seerr yourself is
+// left alone. TMDB_VPN=false keeps Seerr direct.
+const RELAY = { hostname: '127.0.0.1', port: 8899 };
+function seerrProxy(file, env = process.env) {
+  const t = readText(file); if (!t) return 'no settings yet';
+  let j; try { j = JSON.parse(t); } catch { return 'unreadable'; }
+  const n = j.network = j.network || {}, p = n.proxy || {};
+  const ours = p.hostname === RELAY.hostname && +p.port === RELAY.port;
+  if (p.enabled && !ours) return 'your own proxy';
+  const want = /^true$/i.test(env.VPN_ENABLED || '') && !/^(0|false|no|off)$/i.test(env.TMDB_VPN || '');
+  // The apps Seerr talks to stay direct, also when they are set by a name ("tower") rather than an address.
+  const names = [j.plex && j.plex.ip, j.jellyfin && j.jellyfin.ip, j.tautulli && j.tautulli.hostname, ...[].concat(j.radarr || [], j.sonarr || []).map(x => x && x.hostname)]
+    .map(h => String(h || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[:/].*$/, '')).filter(h => /^[a-z0-9.-]+$/.test(h) && !/^\d+\.\d+\.\d+\.\d+$/.test(h));
+  const bypass = ['localhost', '*.local', '*.lan', '*.home', '*.internal', '*.plex.direct', ...new Set(names)].join(',');
+  if (want === !!(p.enabled && ours) && (!want || p.bypassFilter === bypass)) return want ? 'on' : 'off';
+  n.proxy = want ? { enabled: true, hostname: RELAY.hostname, port: RELAY.port, useSsl: false, user: '', password: '', bypassFilter: bypass, bypassLocalAddresses: true }
+    : { ...p, enabled: false };
+  let st = null; try { st = fs.statSync(file); } catch {}
+  writeText(file, JSON.stringify(j, null, 1));
+  if (st) try { fs.chownSync(file, st.uid, st.gid); } catch {}
+  return want ? 'turned on' : 'turned off';
+}
+
 function run(env = process.env) {
   const C = E.CONFIG;
   const puid = Number(env.PUID || 99), pgid = Number(env.PGID || 100);
@@ -449,7 +474,11 @@ async function tautulliStart(env = process.env) {
   return plex;
 }
 
-if (require.main === module && process.argv[2] === 'tautulli') {
+if (require.main === module && process.argv[2] === 'seerr') {
+  const r = seerrProxy(`${E.CONFIG}/seerr/settings.json`, require('./settings').effectiveEnv());
+  if (r === 'turned on') console.log('[goat-init] Seerr goes to TMDB through the VPN (the apps here and your home network directly).');
+  if (r === 'turned off') console.log('[goat-init] Seerr goes to TMDB directly again.');
+} else if (require.main === module && process.argv[2] === 'tautulli') {
   tautulliStart(require('./settings').effectiveEnv()).catch(e => console.error('[goat-init] Tautulli setup failed:', e.message));
 } else if (require.main === module) {
   try {
@@ -461,4 +490,4 @@ if (require.main === module && process.argv[2] === 'tautulli') {
   }
 }
 
-module.exports = { run, seerrNetwork, rtorrentConfig, delugeCore, delugeWeb, delugeRead, transmissionConfig, nzbgetConfig, confSet, embySystem, plexPrefs, iniSet, xmlSet, xmlGet, qbitHash, arrConfig, qbitConfig, sabConfig, bazarrConfig, tautulliConfig, tautulliStart, iniGet, torrentPort, loadSecrets };
+module.exports = { run, seerrNetwork, seerrProxy, rtorrentConfig, delugeCore, delugeWeb, delugeRead, transmissionConfig, nzbgetConfig, confSet, embySystem, plexPrefs, iniSet, xmlSet, xmlGet, qbitHash, arrConfig, qbitConfig, sabConfig, bazarrConfig, tautulliConfig, tautulliStart, iniGet, torrentPort, loadSecrets };

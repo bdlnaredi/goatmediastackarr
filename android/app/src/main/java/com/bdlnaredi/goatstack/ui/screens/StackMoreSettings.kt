@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Notifications
@@ -288,6 +290,10 @@ internal fun moreGroups(): List<Pair<String, List<Dest>>> {
             if (ctx.user.kids == null) Dest(Icons.Rounded.LiveTv, "Live TV", "Channels from your lists") { ctx.go("livetv") } else null,
             if (has("lidarr")) Dest(Icons.Rounded.LibraryMusic, "Music", "Your artists, from Lidarr") { ctx.go("music") } else null,
             if (has("tautulli")) Dest(Icons.Rounded.Insights, "Stats", "What gets watched") { ctx.go("stats") } else null,
+        ),
+        "Cinema" to if (ctx.user.kids != null) emptyList() else listOf(
+            Dest(Icons.Rounded.Movie, "Box office", "New films, their takings, and when they stream") { ctx.go("boxoffice") },
+            Dest(Icons.Rounded.Newspaper, "Film news", "Your stars, Bollywood, Hollywood, events") { ctx.go("filmnews") },
         ),
         "Requests" to listOfNotNull(
             Dest(Icons.Rounded.Inbox, "Requests", if (admin) "Approve what people asked for" else "What you asked for") { ctx.go("requests") },

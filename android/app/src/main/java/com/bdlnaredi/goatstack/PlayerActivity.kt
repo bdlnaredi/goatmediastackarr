@@ -91,6 +91,12 @@ class PlayerActivity : ComponentActivity() {
     private val autoSkipped = mutableSetOf<Double>()
     private var skipJob: kotlinx.coroutines.Job? = null
     private var sid = ""; private var key = ""; private var file: String? = null
+    /** The sound track and subtitles picked in this player (a smaller stream is made again with them), and their languages. */
+    private var tracks = com.bdlnaredi.goatstack.data.PlayTracks()
+    private var wantAudio: Long? = null; private var wantSubs: Long? = null
+    private var resumeAsked = false
+    private var progressJob: kotlinx.coroutines.Job? = null
+    private lateinit var tracksBtn: TextView
     /** A live TV channel: no resume, no quality, no saving, no episodes either side. */
     private var live: String? = null
     /** Not from the media server: the quality and save buttons are not shown. */
@@ -147,7 +153,13 @@ class PlayerActivity : ComponentActivity() {
             contentDescription = "Sleep timer"; isFocusable = true
             setOnClickListener { askSleep() }
         }
+        tracksBtn = TextView(this).apply {
+            text = "🔊 Sound & subtitles"; setTextColor(Color.WHITE); textSize = 14f; setPadding(36, 24, 36, 24); setBackgroundColor(0x66000000)
+            contentDescription = "Sound and subtitles"; isFocusable = true; visibility = View.GONE
+            setOnClickListener { askTracks() }
+        }
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> qualityBtn.visibility = if (!notServer) v else View.GONE; saveBtn.visibility = if (!notServer) v else View.GONE; titleView.visibility = v
+            tracksBtn.visibility = if (!notServer && (tracks.audio.size > 1 || tracks.subs.size > 1)) v else View.GONE
             sleepBtn.visibility = if (sleepAt > 0 || sleepEnd) View.VISIBLE else v })
         root = FrameLayout(this)
         setContentView(root.apply {
@@ -156,6 +168,7 @@ class PlayerActivity : ComponentActivity() {
             addView(qualityBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
             addView(saveBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 150 })
             addView(sleepBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 300 })
+            addView(tracksBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply { topMargin = 450 })
             addView(skipBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply { bottomMargin = 300; marginEnd = 48 })
         })
         watchMarkers()
@@ -168,6 +181,7 @@ class PlayerActivity : ComponentActivity() {
         closePreroll()
         file = i.getStringExtra("file"); live = i.getStringExtra("live"); sid = i.getStringExtra("sid").orEmpty(); key = i.getStringExtra("key").orEmpty()
         title = i.getStringExtra("title").orEmpty(); sub = i.getStringExtra("sub").orEmpty(); doneSent = false
+        tracks = com.bdlnaredi.goatstack.data.PlayTracks(); wantAudio = null; wantSubs = null; resumeAsked = false
         titleView.text = listOf(title, sub).filter { it.isNotBlank() }.joinToString(" · ")
         prevEp = null; nextEp = null
         markers = emptyList(); autoSkipped.clear(); skipBtn.visibility = View.GONE
@@ -261,12 +275,25 @@ class PlayerActivity : ComponentActivity() {
             try {
                 val api = withContext(Dispatchers.IO) { Widgets.api(this@PlayerActivity) } ?: throw IllegalStateException("Sign in to the app first")
                 val server = withContext(Dispatchers.IO) { Store(this@PlayerActivity).load().server }.trimEnd('/')
-                val r = api.post<PlayLink>("/api/play", buildJsonObject { put("sid", sid); put("key", key); put("title", title); put("sub", sub); put("q", quality); put("from", from); put("at", at) })
+                val r = api.post<PlayLink>("/api/play", buildJsonObject {
+                    put("sid", sid); put("key", key); put("title", title); put("sub", sub); put("q", quality); put("from", from); put("at", at)
+                    wantAudio?.let { put("audio", it) }; wantSubs?.let { put("subs", it) }
+                    // The next episode keeps the languages picked for the last one.
+                    prefs.getString("aLang", null)?.let { put("audioLang", it) }; prefs.getString("sLang", null)?.let { put("subLang", it) }
+                })
+                // Where you stopped on another device (Plex, Jellyfin or the web page): carried on from there.
+                if (!resumeAsked && from == 0L && at == 0.0 && r.resume > 30) {
+                    resumeAsked = true
+                    Toast.makeText(this@PlayerActivity, "Carrying on from " + hms(r.resume), Toast.LENGTH_SHORT).show()
+                    if (r.hls) { open(r.resume); return@launch }
+                }
+                resumeAsked = true
+                tracks = r.tracks
                 duration = r.duration; markers = r.markers
                 base = if (r.hls) r.from else 0L
                 val item = MediaItem.Builder().setUri(server + r.url).setMediaMetadata(meta())
                     .apply { if (r.hls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
-                start(item, if (r.hls) 0L else r.from * 1000)
+                start(item, if (r.hls) 0L else (if (r.resume > 30 && from == 0L && at == 0.0) r.resume else r.from) * 1000)
             } catch (e: Exception) { Toast.makeText(this@PlayerActivity, e.message ?: "Could not play that", Toast.LENGTH_LONG).show(); finish() }
         }
     }
@@ -282,7 +309,7 @@ class PlayerActivity : ComponentActivity() {
                 override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) finished() }
                 override fun onPlayerError(error: PlaybackException) { Toast.makeText(this@PlayerActivity, "Could not play: ${error.errorCodeName}", Toast.LENGTH_LONG).show() }
                 override fun onVideoSizeChanged(size: VideoSize) { pipParams()?.let { runCatching { setPictureInPictureParams(it) } } }
-                override fun onIsPlayingChanged(playing: Boolean) { if (!playing) savePosition() }
+                override fun onIsPlayingChanged(playing: Boolean) { if (!playing) savePosition(); progress(if (playing) "playing" else "paused"); progressLoop(playing) }
             })
         }
         p.setMediaItem(item, at.coerceAtLeast(0)); p.prepare(); p.playWhenReady = true
@@ -518,5 +545,36 @@ class PlayerActivity : ComponentActivity() {
         if (!isChangingConfigurations) { player?.release(); player = null; view.player = null; finish() }
     }
 
-    override fun onDestroy() { closePreroll(); player?.release(); player = null; super.onDestroy() }
+    override fun onDestroy() { progress("stopped"); progressJob?.cancel(); closePreroll(); player?.release(); player = null; super.onDestroy() }
+
+    private fun hms(s: Long): String = if (s >= 3600) String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60)
+
+    /** Tells the server where you are, so Continue watching on the TV, the web page and here carry on from it. */
+    private fun progress(state: String) {
+        if (live != null || file != null || sid.isBlank() || key.isBlank()) return
+        val pos = position(); val len = length(); val s = sid; val k = key
+        if (pos < 5) return
+        val app = applicationContext
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            runCatching { Widgets.api(app)?.send("POST", "/api/play/progress", buildJsonObject { put("sid", s); put("key", k); put("pos", pos); put("dur", len); put("state", state) }) }
+        }
+    }
+    private fun progressLoop(on: Boolean) {
+        progressJob?.cancel(); progressJob = null
+        if (on) progressJob = lifecycleScope.launch { while (true) { kotlinx.coroutines.delay(30_000); progress("playing") } }
+    }
+
+    /** Sound and subtitles: the tracks the video has. A smaller stream is made again with the one picked. */
+    private fun askTracks() {
+        val a = tracks.audio; val sb = tracks.subs
+        val labels = (a.map { "🔊 " + it.label } + sb.map { "💬 " + it.label }).toTypedArray()
+        val checked = (a.map { it.on } + sb.map { it.on }).toBooleanArray()
+        AlertDialog.Builder(this).setTitle("Sound and subtitles")
+            .setItems(labels.mapIndexed { i, l -> if (checked[i]) "✓ $l" else l }.toTypedArray()) { d, which ->
+                d.dismiss()
+                if (which < a.size) { val t = a[which]; if (t.on) return@setItems; wantAudio = t.id; if (t.lang.isNotBlank()) prefs.edit().putString("aLang", t.lang).apply() }
+                else { val t = sb[which - a.size]; if (t.on) return@setItems; wantSubs = t.id; prefs.edit().putString("sLang", if (t.id < 0) "off" else t.lang.ifBlank { "off" }).apply() }
+                open(position())
+            }.show()
+    }
 }

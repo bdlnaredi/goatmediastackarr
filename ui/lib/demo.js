@@ -579,10 +579,15 @@ function cinemaBox(region) {
     : [f(9201, 'Harbor Lights: The Movie', 9, 210, 241000000, 120000000, '$41 million', "Box Office: 'Harbor Lights' tops second weekend with $41 million", 'Deadline'),
       f(9202, 'Iron Orchard', 2, 15, 0, 150000000, '$58 million', "'Iron Orchard' opens to $58 million domestic", 'Deadline'),
       f(9203, 'Paper Moons', 16, 300, 88000000, 35000000, '', '', '')];
+  const day = n => new Date(now + n * 864e5).toISOString().slice(0, 10), P = (name, hue) => ({ name, logo: svg(name.split(' ')[0], hue, 1) });
+  for (const x of films) x.ott = { digital: '', streaming: [], rent: false };
+  films[0].ott.digital = day(20); films[2].ott = { digital: d(1), streaming: [P(IN ? 'Prime Video' : 'Netflix', 200)], rent: true };
+  const streamingNow = (IN ? [['Saffron Skies', 60, 'JioHotstar'], ['Second Innings', 120, 'Netflix'], ['Desert Song', 30, 'ZEE5']] : [['Cold Harbour', 220, 'Max'], ['Lucky Lane', 330, 'Prime Video']])
+    .map(([title, hue, where], i) => ({ tmdb: 9400 + i + (IN ? 0 : 10), title, date: d(60 + i * 12), poster: svg(title, hue), lang: IN ? 'hi' : 'en', ott: { digital: d(5 + i * 4), streaming: [P(where, hue)], rent: false } }));
   const news = films.filter(x => x.latest).map(x => ({ title: x.latest.title, link: x.latest.link, img: '', at: x.latest.at, summary: 'The weekend\u2019s numbers, city by city.', source: x.latest.source, kind: IN ? 'bollywood' : 'hollywood', box: true }));
-  return { region: IN ? 'IN' : 'US', films, news, tmdb: true };
+  return { region: IN ? 'IN' : 'US', films, news, streamingNow, tmdb: true };
 }
-function cinemaNews(tab) {
+function cinemaNews(tab, people = []) {
   const now = Date.now(), n = (h, title, source, kind, summary, hue) => ({ title, link: 'https://example.org/news', img: svg(title.split(' ').slice(0, 2).join(' '), hue, 1), at: now - h * 3600e3, summary, source, kind, box: false });
   const all = [
     n(1, 'Monsoon Express team celebrates success with a special screening in Mumbai', 'Bollywood Hungama', 'bollywood', 'The cast and crew came together at a packed screening on Friday night.', 25),
@@ -592,7 +597,9 @@ function cinemaNews(tab) {
     n(6, 'Golden Globes: the full list of nominees', 'Variety', 'hollywood', 'Harbor Lights and Paper Moons lead the film categories.', 210),
     n(9, 'Paper Moons director on making a film in one take', 'The Hollywood Reporter', 'hollywood', 'An interview about the year\u2019s most talked-about indie.', 300)];
   const EV = /award|screening|trailer launch|globes|nominat/i;
-  const items = tab === 'events' ? all.filter(x => EV.test(x.title)) : tab === 'bollywood' || tab === 'hollywood' ? all.filter(x => x.kind === tab) : all;
+  all.push(n(4, 'Aarav Kapoor\u2019s next: first look and release date revealed', 'Bollywood Hungama', 'bollywood', 'The poster shows Aarav Kapoor in a new avatar.', 160));
+  for (const x of all) { const st = people.filter(p => x.title.includes(p) || x.summary.includes(p)); if (st.length) x.stars = st; }
+  const items = tab === 'stars' ? all.filter(x => x.stars) : tab === 'events' ? all.filter(x => EV.test(x.title)) : tab === 'bollywood' || tab === 'hollywood' ? all.filter(x => x.kind === tab) : all;
   const soon = tab === 'events' ? [{ tmdb: 9301, title: 'Winter Raag', date: new Date(now + 4 * 864e5).toISOString().slice(0, 10), poster: svg('Winter Raag', 190), region: 'IN', lang: 'hi' }, { tmdb: 9302, title: 'North Signal', date: new Date(now + 9 * 864e5).toISOString().slice(0, 10), poster: svg('North Signal', 230), region: 'US', lang: 'en' }] : [];
   return { items, soon, sources: [...new Set(items.map(x => x.source))] };
 }

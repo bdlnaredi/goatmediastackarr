@@ -51,7 +51,7 @@ test('a layer that does not match is refused; without the new version the old on
   blobs[t2.digest] = t2.body;
   await new Promise(ok => require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'tautulli' }) }, () => ok()));
   assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v2');
-  assert.equal(fs.readdirSync(path.join(root, 'config', '.packs', 'tautulli')).length, 1, 'the old version is removed');
+  assert.equal(fs.readdirSync(path.join(root, 'config', '.packs', 'tautulli')).filter(n => !n.startsWith('.')).length, 2, 'the version before is kept, for going back');
   assert.ok(!fs.existsSync(path.join(root, 'config', '.packs', 'rutorrent')), 'ruTorrent switched off: its download removed');
   assert.ok(!fs.existsSync(path.join(root, 'opt', 'rtorrent')) && !fs.existsSync(path.join(root, 'opt', 'rutorrent')), 'and its links');
 });
@@ -71,4 +71,25 @@ test('a release with the same version, made the same way, downloads nothing (eve
   write({ tautulli: { version: '2.3', recipe: 'def456', layers: [{ digest: t5.digest, size: t5.size }] }, rutorrent: keep });
   await go(); assert.ok(served > n, 'made another way: downloaded');
   assert.equal(fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8'), 'v3-fixed');
+});
+
+test('going back to the version before an update, for one app, and forward again', async () => {
+  const go = () => new Promise(ok => require('child_process').execFile(process.execPath, [path.join(__dirname, '..', 'goat', 'packs.js'), 'ensure'], { env: env({ GOAT_ENGINES: 'tautulli' }) }, (e, o) => ok(o)));
+  const t6 = mk('tautulli6', { 'tautulli/Tautulli.py': 'v6' }); blobs[t6.digest] = t6.body;
+  write({ tautulli: { version: '2.6', recipe: 'r6', layers: [{ digest: t6.digest, size: t6.size }] } });
+  await go();
+  const opt = () => fs.readFileSync(path.join(root, 'opt', 'tautulli', 'Tautulli.py'), 'utf8');
+  assert.equal(opt(), 'v6');
+  process.env.GOAT_PACKS_DIR = path.join(root, 'config', '.packs');
+  delete require.cache[require.resolve('../goat/packs')]; const P = require('../goat/packs');
+  assert.deepEqual(P.state('tautulli'), { app: 'tautulli', current: '2.6', previous: '2.3', held: false, using: '2.6' });
+  assert.ok(P.hold('tautulli', true).ok);
+  const out = await go(); assert.match(out, /earlier version 2\.3/); assert.equal(opt(), 'v3-fixed');
+  assert.equal(P.state('tautulli').using, '2.3');
+  const t7 = mk('tautulli7', { 'tautulli/Tautulli.py': 'v7' }); blobs[t7.digest] = t7.body;
+  write({ tautulli: { version: '2.7', recipe: 'r7', layers: [{ digest: t7.digest, size: t7.size }] } });
+  await go(); assert.equal(opt(), 'v7', 'a newer version than the one that broke ends the hold');
+  assert.equal(P.state('tautulli').held, false);
+  assert.ok(P.hold('tautulli', false).ok);
+  assert.equal(P.hold('nothing-here', true).ok, false);
 });

@@ -84,10 +84,34 @@ function unlinkInto(dir) {
 }
 const complete = d => fs.existsSync(path.join(d, '.done'));
 
+// The version before the newest is kept, so an update that broke an app can be undone for that app alone (the Stack
+// page: "Use the previous version"). .hold names the version to use instead of the newest; .current and .previous
+// say which is which.
+const note = (home, n) => { try { return fs.readFileSync(path.join(home, n), 'utf8').trim(); } catch { return ''; } };
+const info = d => { try { return JSON.parse(fs.readFileSync(path.join(d, '.done'), 'utf8')); } catch { return null; } };
+function state(app) {
+  const home = path.join(HOME, app), cur = note(home, '.current'), prev = note(home, '.previous'), hold = note(home, '.hold').split(' ')[0];
+  const v = id => id && complete(path.join(home, id)) ? (info(path.join(home, id)) || {}).version || '?' : '';
+  return { app, current: v(cur), previous: v(prev), held: !!(hold && v(hold)), using: v(hold) || v(cur) };
+}
+function hold(app, on) {
+  const home = path.join(HOME, app), prev = note(home, '.previous');
+  if (!on) { fs.rmSync(path.join(home, '.hold'), { force: true }); return { ok: true }; }
+  if (!prev || !complete(path.join(home, prev))) return { ok: false, error: 'There is no earlier version of this app here.' };
+  // Until the app has a newer version than the one that broke: "<the one to use> <the one that broke>".
+  fs.writeFileSync(path.join(home, '.hold'), prev + ' ' + note(home, '.current') + '\n'); return { ok: true };
+}
+
 async function ensure(app, list) {
   const p = (list.apps || {})[app]; if (!p) return { app, skipped: 'not a pack' };
   const id = idOf(p), home = path.join(HOME, app), dir = path.join(home, id);
   fs.mkdirSync(home, { recursive: true });
+  const [held, broke] = note(home, '.hold').split(' ');
+  if (held && broke === id && complete(path.join(home, held))) {
+    log(`${app}: using the earlier version ${(info(path.join(home, held)) || {}).version || ''}, as asked (the Stack page undoes this).`);
+    linkAll(app, path.join(home, held)); return { app, id: held, held: true };
+  }
+  if (held) fs.rmSync(path.join(home, '.hold'), { force: true });
   // The same version, made the same way, already here (under another name): used as it is.
   if (!complete(dir) && p.recipe) {
     const same = fs.readdirSync(home).find(n => { if (n.startsWith('.') || !complete(path.join(home, n))) return false;
@@ -126,8 +150,11 @@ async function ensure(app, list) {
     spawnSync('chown', ['-R', `${u}:${g}`, dir]);
   }
   linkAll(app, dir);
-  // Older versions of this pack are no longer needed.
-  for (const n of fs.readdirSync(home)) if (n !== id) fs.rmSync(path.join(home, n), { recursive: true, force: true });
+  const was = note(home, '.current');
+  if (was !== id) { if (was && complete(path.join(home, was))) fs.writeFileSync(path.join(home, '.previous'), was + '\n'); fs.writeFileSync(path.join(home, '.current'), id + '\n'); }
+  // Older versions are no longer needed: only this one and the one before it are kept.
+  const keep = new Set([id, note(home, '.previous'), '.current', '.previous', '.hold']);
+  for (const n of fs.readdirSync(home)) if (!keep.has(n)) fs.rmSync(path.join(home, n), { recursive: true, force: true });
   return { app, id };
 }
 
@@ -142,7 +169,7 @@ async function ensureAll(apps) {
   return out;
 }
 
-module.exports = { wanted, ensure, ensureAll, idOf };
+module.exports = { wanted, ensure, ensureAll, idOf, state, hold, HOME };
 
 if (require.main === module) {
   const [cmd, ...apps] = process.argv.slice(2);

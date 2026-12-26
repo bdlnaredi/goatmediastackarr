@@ -133,7 +133,11 @@ data class Device(val id: String = "", val user: String = "", val device: String
 @Serializable data class OfflineNext(val title: String = "", val items: List<OfflineEp> = emptyList())
 /** Offline: the short-lived link a saved video is fetched with. */
 /** A link for the app's player: the original file, or a smaller stream (HLS) starting [from] seconds in; [duration] in seconds (0 when not known). */
-@Serializable data class PlayLink(val url: String = "", val hls: Boolean = false, val duration: Long = 0, val from: Long = 0, val markers: List<Marker> = emptyList())
+@Serializable data class PlayLink(val url: String = "", val hls: Boolean = false, val duration: Long = 0, val from: Long = 0, val markers: List<Marker> = emptyList(),
+    val tracks: PlayTracks = PlayTracks(), val resume: Long = 0)
+/** The sound tracks and subtitles a video has (a smaller stream carries the one picked; "Off" has id -1). */
+@Serializable data class PlayTracks(val audio: List<PlayTrack> = emptyList(), val subs: List<PlayTrack> = emptyList())
+@Serializable data class PlayTrack(val id: Long = 0, val label: String = "", val lang: String = "", val on: Boolean = false)
 /** Where the intro ("intro") or the end credits ("credits") are, in seconds into the title. */
 @Serializable data class Marker(val type: String = "", val start: Double = 0.0, val end: Double = 0.0)
 @Serializable data class OfflineLink(val url: String = "", val name: String = "", val ext: String = "")

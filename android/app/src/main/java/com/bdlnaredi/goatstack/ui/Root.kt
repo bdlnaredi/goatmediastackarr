@@ -98,6 +98,8 @@ class Ctx(val app: AppState, val me: Me, val user: User, val nav: NavHostControl
             l == "watchlist" -> go("watchlist")
             l in listOf("requests", "downloads", "health", "stack", "users", "unraid", "notifications", "upcoming", "search", "discover", "recyclebin", "upgrades", "parties", "offline", "follows") -> go(l)
             l == "suggestions" || l == "logs" -> go(l)
+            l == "box" -> go("boxoffice")
+            l == "news" -> go("filmnews")
             else -> go("notifications")
         }
     }
@@ -329,6 +331,8 @@ private fun MainShell(state: AppState, me: Me, user: User) {
                     com.bdlnaredi.goatstack.ui.screens.CollectionScreen(e.arguments?.getLong("id") ?: 0)
                 }
                 composable("whatsnew") { com.bdlnaredi.goatstack.ui.screens.WhatsNewScreen() }
+                composable("boxoffice") { com.bdlnaredi.goatstack.ui.screens.BoxOfficeScreen() }
+                composable("filmnews") { com.bdlnaredi.goatstack.ui.screens.FilmNewsScreen() }
                 composable("faq") { com.bdlnaredi.goatstack.ui.screens.FaqScreen() }
                 composable("dlrules") { com.bdlnaredi.goatstack.ui.screens.DownloadRulesScreen() }
                 composable("suggestions") { com.bdlnaredi.goatstack.ui.screens.SuggestionsScreen() }

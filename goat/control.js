@@ -109,6 +109,21 @@ async function handle(msg, exec = { run, restart, svc, markStopped, fetch: (...a
     if (r.ok && exec.markStopped) exec.markStopped(msg.engine, cmd === 'stop');
     return r.ok ? { ok: true } : { ok: false, error: r.err || 'Could not ' + cmd + ' it' };
   }
+  // App packs (the lean image): which version each app uses, and going back to the one before an update for one app.
+  if (cmd === 'pack-state') {
+    const P = exec.packs || require('./packs'), list = (() => { try { return JSON.parse(fs.readFileSync(process.env.GOAT_PACKS_FILE || '/opt/goat/packs.json', 'utf8')); } catch { return {}; } })();
+    return { ok: true, packs: Object.keys(list.apps || {}).map(a => P.state(a)).filter(x => x.current) };
+  }
+  if (cmd === 'pack-hold') {
+    const P = exec.packs || require('./packs'), app = String(msg.app || '');
+    const list = (() => { try { return JSON.parse(fs.readFileSync(process.env.GOAT_PACKS_FILE || '/opt/goat/packs.json', 'utf8')); } catch { return {}; } })();
+    if (!/^[a-z-]+$/.test(app) || !(list.apps || {})[app]) return { ok: false, error: 'Unknown app' };
+    const h = P.hold(app, !!msg.on); if (!h.ok) return h;
+    const e = await P.ensure(app, list); if (e.error) return { ok: false, error: e.error };
+    const engine = ENGINES.includes(app) ? app : null;
+    if (engine) for (const n of parts(engine)) await exec.restart(n);
+    return { ok: true, state: P.state(app) };
+  }
   if (cmd === 'rewire') {
     // Settings first (keys, paths, VPN binding), then the wiring runs again from the start.
     const i = await exec.run('/usr/local/bin/node', [`${BIN}/init.js`]);
@@ -123,7 +138,7 @@ async function handle(msg, exec = { run, restart, svc, markStopped, fetch: (...a
     if (!i.ok) return { ok: false, error: 'Writing the app settings failed: ' + i.err };
     const k = await exec.run('/bin/bash', [`${BIN}/vpn-init.sh`]);
     if (!k.ok) return { ok: false, error: 'Setting up the kill switch failed: ' + k.err };
-    const steps = ['goat-vpn', 'qbittorrent', 'rutorrent', 'deluge', 'transmission', 'sabnzbd', 'nzbget', 'prowlarr', 'flaresolverr', 'byparr', 'sitefetch'];
+    const steps = ['goat-vpn', 'qbittorrent', 'rutorrent', 'deluge', 'transmission', 'sabnzbd', 'nzbget', 'prowlarr', 'flaresolverr', 'byparr', 'sitefetch', 'seerr'];
     const failed = [];
     for (const s of steps.flatMap(parts)) { const r = await exec.restart(s); if (!r.ok) failed.push(s); }
     return failed.length ? { ok: false, error: 'Could not restart ' + failed.join(', '), output: k.out } : { ok: true, output: k.out };
