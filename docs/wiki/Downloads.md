@@ -9,6 +9,7 @@ Every movie, show, season and episode Sonarr and Radarr are busy with, and where
 qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd and NZBGet together: pause, resume, force start, remove, categories and tags, files, trackers, peers, and adding links or `.torrent` files. Sort by speed, time left, progress, seeders, ratio, size or name; filter by category or tracker. Ticked downloads show their actions in a bar at the bottom (Shift-click ticks a range).
 
 - **Removing** asks once: keep or delete the files, also remove it from Sonarr or Radarr, blocklist the release, search for another. Deleted files can wait in the **Recycle bin**.
+- **Couldn't import**: when Sonarr or Radarr cannot import a finished download, you get an alert with their reason (Settings → Alerts → *Download failed to import*). Open the download and press **Import to library** to say what it is.
 - **Speed limits per category**, for all of a category's torrents together, for some hours and days if you like (2 MB/s for `movies` from 09:00 to 23:00 on weekdays, say).
 - **RSS**: qBittorrent's feeds and rules; tap an article for its description and pictures, tick several to download at once.
 - **Usenet**: queue, history and news servers for SABnzbd and NZBGet.

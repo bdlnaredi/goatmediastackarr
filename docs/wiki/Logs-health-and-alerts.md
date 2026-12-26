@@ -14,7 +14,7 @@ What every app writes, one at a time or **all together in time order**. Show onl
 ## Alerts (Settings → Alerts)
 
 - **Channels**: email, WhatsApp, ntfy, Discord, Telegram, Pushover, Gotify or any webhook. Each channel picks what it hears about, and can have its own message wording.
-- **What can be sent**: a download finished or added, a request made or ready, a problem report, an app offline or back, the VPN dropped, the disk nearly full, a disk hot or failing, a parity check done, someone at their streaming limit, a new version out, apps updated, an app that broke after an update, a backup failed, something fixed by itself, an app writing errors, the weekly newsletter and the **weekly screen time of the kids**.
+- **What can be sent**: a download finished or added, a download Sonarr or Radarr **could not import** (with their reason), a request made or ready, a problem report, an app offline or back, the VPN dropped, the disk nearly full, a disk hot or failing, a parity check done, someone at their streaming limit, a new version out, apps updated, an app that broke after an update, a backup failed, something fixed by itself, an app writing errors, the weekly newsletter and the **weekly screen time of the kids**.
 - **Quiet hours**: nothing but the urgent ones at night.
 - **Phone messages for you** (Settings → Account): each person's own messages (their requests, new seasons, their stars, *Tell me when it streams*) to their phone, Telegram or Discord.
 - **Weekly newsletter**: what came in, what's new and what's coming, to everyone or to the alert channels.

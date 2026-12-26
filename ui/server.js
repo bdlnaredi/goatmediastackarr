@@ -1979,7 +1979,7 @@ const ruleDef = x => ({ enabled: !!x.enabled, mustContain: cut(x.mustContain, 50
 // What an alert channel can be told about. Each channel has its own list (like Tautulli's notification agents).
 const ALERT_EVENTS = AL.KEYS, ALERT_QUIET = ['finished', 'grabbed', 'available', 'playStart', 'playStop', 'playPause', 'playResume', 'watched', 'transcode', 'newDevice', 'recentlyAdded'];
 // A channel saved before channels had their own list gets what the old shared switches said.
-const chanEvents = c => Array.isArray(c.events) ? c.events : (a => ALERT_EVENTS.filter(k => k === 'reports' || k === 'streamLimit' ? a[k] !== false : k === 'weekly' || k === 'kidsWeek' || k === 'update' || k === 'appUpdates' || k === 'backup' || k === 'healed' ? true : !!a[k]))(db.alerts || {});
+const chanEvents = c => Array.isArray(c.events) ? c.events : (a => ALERT_EVENTS.filter(k => k === 'reports' || k === 'streamLimit' ? a[k] !== false : k === 'weekly' || k === 'kidsWeek' || k === 'update' || k === 'appUpdates' || k === 'backup' || k === 'healed' || k === 'importFailed' ? true : !!a[k]))(db.alerts || {});
 // Sends one trigger to every channel that has it ticked and whose conditions hold, each in its own words.
 // params fill the {parameters} of the channel's text (see lib/alerts.js); title and body are {subject} and {message}.
 const alertParams = (kind, title, body, params = {}) => { const d = new Date();
@@ -2854,51 +2854,43 @@ async function importRun(sv, files, mode = 'copy') {
   return ext(sv, '/api/v3/command', { method: 'POST', body: JSON.stringify(body) });
 }
 const arrHint = cat => /tv|show|series|sonarr|anime/i.test(cat || '') ? 'sonarr' : /movie|film|radarr/i.test(cat || '') ? 'radarr' : '';
-// Finished torrents that Sonarr and Radarr are not looking after: imported by themselves when every video file is a
-// clear match, otherwise noted so an admin can import them by hand (Downloads → the torrent → Import to library).
-async function autoImport() {
-  const cfg = db.settings.autoImport || (db.settings.autoImport = { on: true, since: Date.now() }); if (!cfg.on) return;
-  const arrs = db.services.filter(x => ['sonarr', 'radarr'].includes(x.type)); if (!arrs.length) return;
-  const done = db.importDone || (db.importDone = {}), tracked = new Set();
-  for (const a of arrs) { try { for (const r of ((await ext(a, '/api/v3/queue?page=1&pageSize=500&includeUnknownSeriesItems=true')) || {}).records || []) if (r.downloadId) tracked.add(String(r.downloadId).toUpperCase()); } catch { return; } }
-  for (const s of db.services.filter(x => x.type === 'qbittorrent')) {
-    let list; try { list = await qb(s, '/api/v2/torrents/info?filter=completed'); } catch { continue; }
-    for (const t of Array.isArray(list) ? list : []) {
-      const h = String(t.hash || '').toUpperCase();
-      if (!h || done[h] || tracked.has(h) || !(t.completion_on > 0) || t.completion_on * 1000 < (cfg.since || 0)) continue;
-      const hint = arrHint(t.category), order = arrs.slice().sort((a, b) => (b.type === hint) - (a.type === hint));
-      let best = null;
-      for (const a of order) { try { const f = await importLook(a, { folder: t.content_path || t.save_path }); if (f.length && (!best || f.filter(importReady).length > best.f.filter(importReady).length)) best = { a, f }; } catch {} }
-      if (best && best.f.length && best.f.every(importReady)) {
-        try {
-          await importRun(best.a, best.f.map(f => ({ ...f, id: f.match.id, episodeIds: f.episodes.map(e => e.id) })), 'copy');
-          done[h] = { at: Date.now(), state: 'imported', app: best.a.name, name: cut(t.name, 200) };
-          audit('GoatMediaStackarr', 'Imported a finished download', `${cut(t.name, 120)} → ${best.a.name}: ${best.f[0].match.title}`);
-          feed('@admins', 'info', 'Download imported', `${t.name} is now in ${best.a.name} as ${best.f[0].match.title}`, 'downloads');
-        } catch (e) { done[h] = { at: Date.now(), state: 'failed', name: cut(t.name, 200), error: cut(e.message, 200) }; }
-      } else {
-        done[h] = { at: Date.now(), state: 'needs', name: cut(t.name, 200), why: best ? cut((best.f.find(f => !importReady(f)) || {}).why?.join('; ') || 'not sure what it is', 200) : 'no video files Sonarr or Radarr know' };
-        if (best) feed('@admins', 'problem', 'A download needs importing', `${t.name}: ${done[h].why}. Open it under Downloads and press Import to library.`, 'downloads');
+// Downloads Sonarr or Radarr could not import: an alert once for each, with their reason (Settings → Alerts →
+// "Download failed to import"), and a line on the bell. Downloads → the download → Import to library fixes it by hand.
+const importBlocked = r => r.trackedDownloadState === 'importBlocked' || r.trackedDownloadState === 'importFailed'
+  || (/^import/i.test(r.trackedDownloadState || '') && r.trackedDownloadStatus === 'warning') || (r.status === 'completed' && r.trackedDownloadStatus === 'warning');
+async function importFailCheck() {
+  const seen = db.importFails || (db.importFails = {}), now = Date.now();
+  if (db.importDone) delete db.importDone; if (db.settings.autoImport) delete db.settings.autoImport;
+  // Alert channels set up before this alert existed get it ticked once.
+  if (!db.settings.importFailAdded) { for (const c of ((db.alerts || {}).channels || [])) if (Array.isArray(c.events) && !c.events.includes('importFailed')) c.events.push('importFailed'); db.settings.importFailAdded = now; save(); }
+  // Only the download categories ticked under Settings → Download rules (none ticked: every category).
+  const cats = (db.settings.importAlertCats || []).map(c => String(c).toLowerCase());
+  let catOf = null;
+  const category = async id => {
+    if (!catOf) { catOf = {}; for (const q of db.services.filter(x => x.type === 'qbittorrent')) { try { for (const t of (await qb(q, '/api/v2/torrents/info')) || []) catOf[String(t.hash || '').toUpperCase()] = String(t.category || ''); } catch {} } }
+    return catOf[String(id || '').toUpperCase()];
+  };
+  for (const a of db.services.filter(x => ['sonarr', 'radarr'].includes(x.type))) {
+    let recs; try { recs = ((await ext(a, '/api/v3/queue?page=1&pageSize=500&includeUnknownSeriesItems=true&includeUnknownMovieItems=true&includeSeries=true&includeMovie=true')) || {}).records || []; } catch { continue; }
+    for (const r of recs) {
+      if (!importBlocked(r)) continue;
+      const k = a.id + ':' + String(r.downloadId || r.id);
+      if (seen[k]) { seen[k].last = now; continue; }
+      if (cats.length) {
+        // Usenet downloads (and torrents not in qBittorrent) have no category here: "(no category)" covers them.
+        const c = (await category(r.downloadId)) || '';
+        if (!cats.includes(c.toLowerCase() || '(no category)')) { seen[k] = { at: now, last: now, quiet: true }; continue; }
       }
-      save();
+      const why = cut([...new Set((r.statusMessages || []).flatMap(x => (x.messages && x.messages.length ? x.messages : [x.title])).filter(Boolean))].slice(0, 3).join('; ') || r.errorMessage || 'no reason given', 300);
+      const name = (r.movie && r.movie.title) || (r.series && r.series.title) || cut(r.title, 120);
+      seen[k] = { at: now, last: now, title: cut(r.title, 200), app: a.name, why };
+      feed('@admins', 'problem', `${a.name} could not import ${name}`, `${cut(r.title, 160)}: ${why}. Open Downloads to import it by hand or remove it.`, 'downloads');
+      notify('importFailed', `Couldn't import ${name}`, `${a.name} could not import ${cut(r.title, 160)}: ${why}. Open Downloads to import it by hand, or remove it.`, null, { title: cut(r.title, 200), reason: why, app: a.name }).catch(() => {});
     }
   }
-  for (const k of Object.keys(done)) if (Date.now() - done[k].at > 60 * DAY) delete done[k];
-  importPrune(await qbHashes());
-}
-// Every torrent qBittorrent has right now (upper-case hashes), or null when one of them did not answer.
-async function qbHashes() {
-  const all = new Set();
-  for (const s of db.services.filter(x => x.type === 'qbittorrent')) {
-    try { const l = await qb(s, '/api/v2/torrents/info'); for (const t of Array.isArray(l) ? l : []) all.add(String(t.hash || '').toUpperCase()); } catch { return null; }
-  }
-  return all;
-}
-// A download that waits to be imported (or failed) but is no longer in qBittorrent has nothing left to import: it goes.
-function importPrune(have) {
-  const done = db.importDone || {}; if (!have) return 0; let n = 0;
-  for (const [k, v] of Object.entries(done)) if ((v.state === 'needs' || v.state === 'failed') && !have.has(k)) { delete done[k]; n++; }
-  if (n) save(); return n;
+  // Forgotten a week after it left the queue (imported by hand, removed, or fixed).
+  for (const k of Object.keys(seen)) if (now - seen[k].last > 7 * DAY) delete seen[k];
+  save();
 }
 
 // ---------- Suggestions: anyone can suggest something for GoatMediaStackarr and vote; an admin sends them on to the
@@ -4772,7 +4764,7 @@ async function monitor() {
     if (mon.n % 4 === 3) await safe(unraidHealthTick);
     if (mon.n % 4 === 0) await safe(recentWatch);
     if (mon.n % (+process.env.SYNC_EVERY || 30) === 5) safe(() => syncAll());
-    if (mon.n % 4 === 2) await safe(autoImport);
+    if (mon.n % 4 === 2) await safe(importFailCheck);
     if (mon.n % 2 === 1) await safe(() => catLimitTick());
     { const e = +process.env.CAM_EVERY || 120; if (mon.n % e === 90 % e) await safe(camTick); }
     { const e = +process.env.PACK_EVERY || 240; if (mon.n % e === 150 % e && !maintCfg().on) await safe(packTick); }
@@ -8208,6 +8200,13 @@ const goatServer = http.createServer(async (req, res) => {
     const ARRV = { sonarr: 'v3', radarr: 'v3', lidarr: 'v1', readarr: 'v1', prowlarr: 'v1' };
     const warnFix = (type, t) => !ARRV[type] ? '' : /indexer/i.test(t) && /unavailable|fail|error/i.test(t) ? 'indexers' : /download client/i.test(t) ? 'clients' : 'recheck';
     // Import a finished download by hand: what Sonarr and Radarr see in it, then import with the choices made.
+    // Which download categories send "couldn't import" alerts (none ticked: all of them).
+    if (p === '/api/import/alerts' && m === 'GET') { if (adminOnly()) return; return send(res, 200, { cats: db.settings.importAlertCats || [] }); }
+    if (p === '/api/import/alerts' && m === 'PUT') { if (adminOnly()) return;
+      const b = await readBody(req), cats = [...new Set((Array.isArray(b.cats) ? b.cats : []).map(c => cut(String(c), 80)).filter(Boolean))].slice(0, 50);
+      db.settings.importAlertCats = cats; save(); audit(me.name, 'Changed import alerts', cats.length ? cats.join(', ') : 'every category');
+      return send(res, 200, { cats });
+    }
     if (p === '/api/import/look' && m === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams, arrs = db.services.filter(x => ['sonarr', 'radarr'].includes(x.type));
       if (!arrs.length) return send(res, 400, { error: 'Add Sonarr or Radarr first' });
@@ -8241,27 +8240,9 @@ const goatServer = http.createServer(async (req, res) => {
         }
       } else files.forEach(f => out.push({ ...f, id: +f.id }));
       await importRun(sv, out, b.mode === 'move' ? 'move' : 'copy');
-      if (b.hash && /^[a-f0-9]{40}$/i.test(b.hash)) { (db.importDone = db.importDone || {})[b.hash.toUpperCase()] = { at: Date.now(), state: 'imported', app: sv.name, name: cut(b.name, 200) }; save(); }
       audit(me.name, 'Imported a download by hand', `${out.length} file${out.length === 1 ? '' : 's'} → ${sv.name}`);
       return send(res, 200, { imported: out.length });
     }
-    if (p === '/api/import/settings' && m === 'GET') {
-      if (adminOnly()) return;
-      const c = db.settings.autoImport || { on: true }; importPrune(await qbHashes());
-      // Skipped ones (the admin did not want them) stay noted, so they are not offered again, but are not shown.
-      return send(res, 200, { on: c.on !== false, recent: Object.entries(db.importDone || {}).filter(([, v]) => v.state !== 'skipped').map(([h, v]) => ({ hash: h, ...v })).sort((a, b) => b.at - a.at).slice(0, 15) });
-    }
-    // Take downloads off the list: one (by its hash), or every one that waits ("needs") or failed. They are not imported or offered again.
-    if (p === '/api/import/skip' && m === 'POST') {
-      if (adminOnly()) return;
-      const b = await readBody(req), done = db.importDone || (db.importDone = {}), now = Date.now();
-      const keys = b.all ? Object.keys(done).filter(k => ['needs', 'failed'].includes(done[k].state)) : [String(b.hash || '').toUpperCase()].filter(k => done[k] && done[k].state !== 'imported');
-      if (!keys.length) return send(res, b.all ? 200 : 404, b.all ? { skipped: 0 } : { error: 'Not on the list' });
-      for (const k of keys) done[k] = { ...done[k], state: 'skipped', at: now };
-      save(); audit(me.name, 'Skipped importing', keys.length === 1 ? done[keys[0]].name || keys[0] : keys.length + ' downloads');
-      return send(res, 200, { skipped: keys.length });
-    }
-    if (p === '/api/import/settings' && m === 'PUT') { const b = await readBody(req), c = db.settings.autoImport || {}; db.settings.autoImport = { ...c, on: !!b.on, since: b.on && !c.on ? Date.now() : c.since || Date.now() }; save(); audit(me.name, 'Changed importing by itself', b.on ? 'on' : 'off'); return send(res, 200, {}); }
     // File Browser's share links: what is shared, until when, how often it was downloaded; and removing one.
     if (p === '/api/fbshares' && m === 'GET') {
       if (adminOnly()) return;

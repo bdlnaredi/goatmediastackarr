@@ -19,6 +19,7 @@ const EVENTS = {
   finished: { name: 'Download finished', group: 'Downloads', params: [] },
   grabbed: { name: 'Download grabbed', group: 'Downloads', params: [] },
   healed: { name: 'Download fixed by itself', group: 'Downloads', params: [] },
+  importFailed: { name: 'Download failed to import', group: 'Downloads', params: ['title', 'reason', 'app'] },
   requests: { name: 'New request', group: 'Requests', params: [] },
   available: { name: 'Request available', group: 'Requests', params: [] },
   reports: { name: 'Problem reported', group: 'Requests', params: [] },

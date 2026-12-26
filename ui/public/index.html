@@ -1762,7 +1762,7 @@ function foldify(root,key,hint){
 }
 async function stRules(){
   foldify($('#m'),'rules','Find a setting: audio, seeding, speed…');
-  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importPanel();camPanel();packPanel();return}
+  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importAlertPanel([]);camPanel();packPanel();return}
   $('#m').innerHTML=skel(3);
   let sch,rules,meta;
   try{[sch,rules,meta]=await Promise.all([api(`/api/qb/${s.id}/schedule`),api('/api/seedrules'),api(`/api/qb/${s.id}/meta`)])}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
@@ -1791,7 +1791,7 @@ async function stRules(){
   $('#rl3').onclick=e=>{const d=e.target.closest('[data-d]');if(d)d.closest('[data-rr]').remove()};
   $('#sr3').onclick=async()=>{const list=[...document.querySelectorAll('[data-rr]')].map(r=>({sid:s.id,category:r.querySelector('[data-c]').value,ratio:r.querySelector('[data-r]').value,minutes:r.querySelector('[data-m]').value}));
     try{await api('/api/seedrules','PUT',{rules:list});toast('Rules saved. They apply within a minute.','ok')}catch(x){toast(x.message,'bad')}};
-  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
+  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importAlertPanel(meta.categories.map(c=>c.name));camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.
 // Preferred audio language: the original language always; dual or multi audio when you add languages.
@@ -1800,9 +1800,8 @@ async function langPrefPanel(){
   if(tab!=='set'||stSub!=='rules')return;
   const old=$('#lpp');if(old)old.remove();
   let sel=[...d.extra],on=d.on,wait=d.wait;
-  $('#m').insertAdjacentHTML('afterbegin',`<form class="panel" id="lpp" style="margin-bottom:16px"><h3 style="margin-top:0">${T('Preferred audio language')}</h3>
-    <label class="chk"><input type="checkbox" id="lpon" ${on?'checked':''}><b>${T('Download everything in its original language')}</b></label>
-    <p class="mute" style="margin:2px 0 12px 28px">${T('A Korean film in Korean, a Hindi film in Hindi, an English show in English. A copy with only a dubbed sound track is never downloaded.')}</p>
+  $('#m').insertAdjacentHTML('afterbegin',`<form class="panel" id="lpp" style="margin-bottom:16px"><div class="row"><h3 style="margin:0" class="grow">${T('Preferred audio language')}</h3><label class="tgl"><input type="checkbox" id="lpon" ${on?'checked':''} aria-label="${T('Prefer audio languages')}"><span></span></label></div>
+    <p class="mute" style="margin:6px 0 12px">${T('On: everything is downloaded in its original language (a Korean film in Korean, a Hindi film in Hindi), and a copy with only a dubbed sound track is never downloaded. Off: Radarr and Sonarr choose by their own settings.')}</p>
     <div id="lpb"></div>
     <div class="row" style="margin-top:12px"><button class="primary">${T('Save and set up Radarr and Sonarr')}</button>${d.applied?`<span class="mute">${T('Set up')} ${esc(fdt(d.applied.at))}</span>`:''}</div>
     <div id="lpr" class="mute" style="font-size:13px;margin-top:6px"></div></form>`);
@@ -1821,7 +1820,9 @@ async function langPrefPanel(){
     const a=f.querySelector('#lpa');if(a)a.onchange=e=>{const v=e.target.value;if(v&&!sel.includes(v)&&sel.length<4)sel.push(v);draw()};
     f.querySelectorAll('[name=lpw]').forEach(r=>r.onchange=()=>{wait=r.value==='1'})};
   draw();$('#lpr').innerHTML=res(d.results);
-  f.querySelector('#lpon').onchange=e=>{on=e.target.checked;draw()};
+  // The switch saves straight away; the languages below are saved with the button.
+  f.querySelector('#lpon').onchange=async e=>{on=e.target.checked;draw();$('#lpr').textContent=T('Setting up…');
+    try{const r=await api('/api/langpref','PUT',{on,extra:sel,wait});$('#lpr').innerHTML=res(r.results);toast(on?T('Preferring audio languages'):T('Not preferring audio languages'),'ok')}catch(x){$('#lpr').textContent=x.message}};
   f.querySelector('#lpb').onclick=e=>{const r=e.target.closest('[data-rm]');if(r){sel.splice(+r.dataset.rm,1);draw()}};
   f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button.primary');b.disabled=true;$('#lpr').textContent=T('Setting up…');
     try{const r=await api('/api/langpref','PUT',{on,extra:sel,wait});$('#lpr').innerHTML=res(r.results)||T('Saved. Add Radarr or Sonarr to set them up.');toast(T('Saved'),'ok')}
@@ -1898,20 +1899,19 @@ async function packPanel(){
   const save=async()=>{try{await api('/api/packs','PUT',{on:$('#pkon').checked,min:$('#pkmin').value});toast('Saved','ok');packPanel()}catch(x){toast(x.message,'bad')}};
   el.querySelectorAll('input').forEach(i=>i.onchange=save);
 }
-async function importPanel(){
-  let d;try{d=await api('/api/import/settings')}catch{return}
+// "Couldn't import" alerts: only for the download categories ticked (none ticked: every category).
+async function importAlertPanel(cats){
+  let d;try{d=await api('/api/import/alerts')}catch{return}
   if(tab!=='set'||stSub!=='rules')return;
-  const old=$('#imp');if(old)old.remove();
-  const qbs=first('qbittorrent'),st={imported:['Imported','ok'],needs:['Needs you','warn'],failed:['Failed','bad']};
-  const lp=$('#lpp');(lp||$('#m')).insertAdjacentHTML(lp?'afterend':'afterbegin',`<div class="panel" id="imp" style="margin-bottom:16px"><div class="row"><h3 style="margin:0" class="grow">Import finished downloads</h3><label class="tgl"><input type="checkbox" id="imon" ${d.on?'checked':''} aria-label="Import by themselves"><span></span></label></div>
-    <p class="mute" style="margin:6px 0 0">A torrent Sonarr and Radarr did not grab themselves (from Trackers, RSS or added by hand) is imported into the library when it finishes and every video file in it is a clear match. The others wait here for you: press Import and say what they are, or Don't import to take one off the list. One you remove from Downloads leaves the list by itself. Torrents are copied, so they keep seeding.</p>
-    ${d.recent.length?d.recent.map(x=>`<div class="box row" style="gap:8px;margin-top:8px"><span class="pill ${(st[x.state]||['',''])[1]}">${(st[x.state]||[x.state])[0]}</span><div class="grow" style="min-width:0"><b style="word-break:break-all">${esc(x.name||x.hash)}</b><div class="mute" style="font-size:13px">${esc(x.state==='imported'?'into '+(x.app||''):x.why||x.error||'')} · ${esc(fdt(x.at))}</div></div>${x.state!=='imported'&&qbs?`<button data-ih="${esc(x.hash)}" data-in="${esc(x.name||'')}">Import</button>`:''}${x.state!=='imported'?`<button class="ghost" data-iskip="${esc(x.hash)}" title="Don't import this one: take it off the list" aria-label="Don't import ${esc(x.name||'')}">${ic('x')}Don't import</button>`:''}</div>`).join(''):''}
-    ${d.recent.filter(x=>x.state!=='imported').length>1?`<div class="row" style="margin-top:8px"><button class="ghost" id="iskipall">${ic('x')}Don't import any of the ${d.recent.filter(x=>x.state!=='imported').length} waiting</button></div>`:''}</div>`);
-  $('#imon').onchange=async e=>{try{await api('/api/import/settings','PUT',{on:e.target.checked});toast('Saved','ok')}catch(x){toast(x.message,'bad')}};
-  $('#imp').onclick=async e=>{const b=e.target.closest('[data-ih]');if(b)return importDialog({qb:qbs.id,hash:b.dataset.ih.toLowerCase(),name:b.dataset.in,after:importPanel});
-    const k=e.target.closest('[data-iskip]'),all=e.target.closest('#iskipall');if(!k&&!all)return;
-    if(all&&!confirm("Take every download that waits to be imported off the list? They stay in Downloads; they just won't be imported."))return;
-    (k||all).disabled=true;try{const r=await api('/api/import/skip','POST',k?{hash:k.dataset.iskip}:{all:true});toast(r.skipped===1?'Taken off the list':r.skipped+' taken off the list','ok');importPanel()}catch(x){toast(x.message,'bad');(k||all).disabled=false}};
+  const old=$('#iap');if(old)old.remove();
+  const all=[...new Set([...cats,...d.cats.filter(c=>c!=='(no category)')])].sort((a,b)=>a.localeCompare(b)),on=new Set(d.cats);
+  const html=`<div class="panel" id="iap" style="margin-bottom:16px"><h3 style="margin-top:0">${T('Import failure alerts')}</h3>
+    <p class="mute" style="margin-top:0">${T('When Sonarr or Radarr cannot import a finished download, you get an alert with their reason (Settings → Alerts → "Download failed to import"). Tick the download categories that should send one; downloads in the other categories never do. With none ticked, every category sends one.')}</p>
+    <div class="row" style="flex-wrap:wrap;gap:6px 18px">${[...all,'(no category)'].map(c=>`<label class="chk" style="margin:0"><input type="checkbox" value="${esc(c)}" ${on.has(c)?'checked':''}>${c==='(no category)'?T('No category, and Usenet'):esc(c)}</label>`).join('')}</div>
+    <div class="mute" id="iaps" style="font-size:13px;margin-top:8px"></div></div>`;
+  const lp=$('#lpp');lp?lp.insertAdjacentHTML('afterend',html):$('#m').insertAdjacentHTML('afterbegin',html);
+  const el=$('#iap'),say=()=>{const n=el.querySelectorAll('input:checked').length;$('#iaps').textContent=n?T('Alerts only for the ticked categories.'):T('Every category sends alerts.')};say();
+  el.querySelectorAll('input').forEach(i=>i.onchange=async()=>{say();try{await api('/api/import/alerts','PUT',{cats:[...el.querySelectorAll('input:checked')].map(x=>x.value)});toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}});
 }
 // Settings → Download rules → Space saver: big video files re-encoded to H.265 at night (on/off, when, which files).
 async function saverPanel(){
