@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Ratio keeper in KB, MB, GB or TB.** *Show uploads and downloads in* picks the unit for every tracker's totals (or *Best fit*), and the profile page's uploaded and downloaded numbers can be typed in KB, MB, GB or TB, each with its own unit.
 - **Stop or remove public torrents when done.** The rule can now **remove** a finished public torrent (the files stay) instead of stopping it. It waits until Sonarr or Radarr has imported it, so they don't lose track of the download. Private torrents still keep seeding.
 - **Seeding rules, made again.** Each rule is a category (or *Every torrent*), a ratio and/or a number of days (*or*: whichever comes first; *and*: both), and what then happens: **stop seeding**, **remove the torrent** (files kept) or **delete the torrent and its files** (into the recycle bin when it is on). A line under each rule says it in words, and *Done by these rules* lists what they did. Days instead of minutes; the action is chosen per rule, no longer under Speed schedule. Torrents tagged `keep-seeding` are left alone, and one you start again by hand is not stopped again. Older rules are carried over (their minutes become days) and the share limits they set in qBittorrent are put back to qBittorrent's own.
 - **Preferred audio language has an on/off switch** at the top, saved as soon as you flip it.

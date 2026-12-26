@@ -2155,7 +2155,12 @@ async function ratioPanel(){
   const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
   let d;const load=async()=>{try{d=await api('/api/ratiokeeper');return true}catch(x){box.innerHTML=`<div class="err">${esc(x.message)}</div>`;return false}};
   if(!await load())return;
-  const gb=b=>{const g=b/1073741824;return (g>=100?g.toFixed(0):g.toFixed(1))+' GB'};
+  // Sizes in KB, MB, GB or TB (1 GB = 1024 MB, as trackers count), or the best fit ("Auto"). Kept in this browser.
+  const UN=['KB','MB','GB','TB'],UB=u=>1024**(UN.indexOf(u)+1);
+  const fitU=b=>b>=UB('TB')?'TB':b>=UB('GB')?'GB':b>=UB('MB')?'MB':'KB';
+  const gb=b=>{const u=UI.rkUnit&&UN.includes(UI.rkUnit)?UI.rkUnit:fitU(Math.abs(b)),v=b/UB(u);return (Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2))+' '+u};
+  const unitSel=(n,u)=>`<select name="${n}" aria-label="Unit">${UN.map(x=>`<option ${x===u?'selected':''}>${x}</option>`).join('')}</select>`;
+  const inU=(bytes,u)=>bytes?+(bytes/UB(u)).toFixed(u==='TB'?3:u==='GB'?2:1):'';
   const pill={good:'<span class="pill ok">Healthy</span>',watch:'<span class="pill warn">Watch</span>',danger:'<span class="pill bad">Danger</span>'};
   const draw=()=>{const L=d.trackers.filter(t=>t.down>0||t.baseDown>0||t.baseUp>0);
     box.innerHTML=`<h3 style="margin-top:0">Ratio keeper</h3>
@@ -2163,22 +2168,25 @@ async function ratioPanel(){
     <label class="chk" style="display:flex;gap:10px;align-items:center;margin:0 0 10px"><input type="checkbox" id="rkOn" ${d.on?'checked':''}><b style="font-weight:600">Keep my ratios healthy</b></label>
     ${d.on?`<label class="chk" style="margin:0 0 8px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rkPr" ${d.prowlarr?'checked':''} ${d.prowlarrHere?'':'disabled'} style="margin-top:3px"><span>Set Prowlarr by it: a tracker in danger searches freeleech only, and the healthier a tracker, the more Sonarr and Radarr pick it (its priority). Put back as it was when turned off.${d.prowlarrHere?'':' <i>(needs Prowlarr)</i>'}</span></label>
       <label class="chk" style="margin:0 0 12px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rkKeep" ${d.keep?'checked':''} style="margin-top:3px"><span>Keep seeding a tracker's torrents while it needs upload (the seeding goals wait)</span></label>
+      <div class="row" style="gap:8px;align-items:center;margin:0 0 10px"><span class="mute">${T('Show uploads and downloads in')}</span><select id="rkU">${['Auto',...UN].map(x=>`<option value="${x}" ${(UI.rkUnit||'Auto')===x?'selected':''}>${x==='Auto'?T('Best fit'):x}</option>`).join('')}</select></div>
       ${L.length?`<div class="rkt">${L.map(t=>`<div class="box rkr" data-site="${esc(t.site)}">
         <div class="row" style="gap:8px;flex-wrap:wrap"><b class="grow">${esc(t.name)}</b>${pill[t.status]}<span class="mute">${t.ratio!=null?'ratio <b>'+t.ratio.toFixed(2)+'</b>':'no download yet'} · minimum ${t.min}</span></div>
         <div class="stb"><i class="${t.status==='danger'?'bad':t.status==='watch'?'warn':''}" style="width:${t.ratio!=null?Math.min(100,t.ratio/(t.min*2)*100).toFixed(1):100}%"></i></div>
         <div class="mute" style="font-size:13px">${esc(t.advice)} · <b>${gb(t.buffer)}</b> can still be downloaded before the minimum · ${gb(t.up)} up, ${gb(t.down)} down${t.site?'':''}${t.baseAt?'':' (counted here; enter the profile page numbers for the site’s own ratio)'}${t.managed?' · Prowlarr set by it':''}${t.indexerId?'':' · <i>not matched to a Prowlarr tracker</i>'}</div>
         <details style="margin-top:6px"><summary class="mute" style="cursor:pointer;font-size:13px">Minimum and the profile page's numbers</summary>
           <form class="row rkf" style="gap:8px;flex-wrap:wrap;margin-top:8px"><label class="mute">Minimum ratio <input name="min" type="number" step="0.1" min="0.1" max="10" value="${t.min}" style="width:80px"></label>
-          <label class="mute">Uploaded (GB) <input name="up" type="number" min="0" step="any" value="${t.baseAt?(t.baseUp/1073741824).toFixed(1):''}" placeholder="from the site" style="width:110px"></label>
-          <label class="mute">Downloaded (GB) <input name="down" type="number" min="0" step="any" value="${t.baseAt?(t.baseDown/1073741824).toFixed(1):''}" placeholder="from the site" style="width:110px"></label><button class="primary">Save</button></form>
+          ${(()=>{const uu=t.baseAt?fitU(t.baseUp):'GB',ud=t.baseAt?fitU(t.baseDown):'GB';return `<label class="mute">Uploaded <input name="up" type="number" min="0" step="any" value="${t.baseAt?inU(t.baseUp,uu):''}" placeholder="from the site" style="width:110px"> ${unitSel('upu',uu)}</label>
+          <label class="mute">Downloaded <input name="down" type="number" min="0" step="any" value="${t.baseAt?inU(t.baseDown,ud):''}" placeholder="from the site" style="width:110px"> ${unitSel('downu',ud)}</label>`})()}<button class="primary">Save</button></form>
           <p class="mute" style="font-size:12.5px;margin:4px 0 0">Copy the uploaded and downloaded totals from your profile page on ${esc(t.name)}: from then on, what this server moves is added to them.</p></details></div>`).join('')}</div>`
       :'<p class="mute">Counting starts now: the trackers show here after the next look at the torrent apps (a few minutes).</p>'}`:''}`;
   };
   draw();
-  box.onchange=async e=>{const t=e.target;if(!t.matches('#rkOn,#rkPr,#rkKeep'))return;
+  box.onchange=async e=>{const t=e.target;if(t.matches('#rkU')){UI.rkUnit=t.value==='Auto'||!UN.includes(t.value)?'':t.value;saveUI();draw();return}if(!t.matches('#rkOn,#rkPr,#rkKeep'))return;
     try{await api('/api/ratiokeeper','PUT',{on:box.querySelector('#rkOn').checked,...(box.querySelector('#rkPr')?{prowlarr:box.querySelector('#rkPr').checked,keep:box.querySelector('#rkKeep').checked}:{})});toast('Saved','ok');await load();draw()}catch(x){toast(x.message,'bad')}};
   box.onsubmit=async e=>{e.preventDefault();const f=e.target,site=f.closest('[data-site]').dataset.site;
-    const tr={site,min:+f.min.value};if(f.up.value!==''||f.down.value!=='')Object.assign(tr,{baseUp:+f.up.value||0,baseDown:+f.down.value||0});
+    // Sent as gigabytes (what the server takes), from the unit picked beside each number.
+    const toGB=(v,u)=>(+v||0)*UB(u)/UB('GB');
+    const tr={site,min:+f.min.value};if(f.up.value!==''||f.down.value!=='')Object.assign(tr,{baseUp:toGB(f.up.value,f.upu.value),baseDown:toGB(f.down.value,f.downu.value)});
     try{await api('/api/ratiokeeper','PUT',{tracker:tr});toast('Saved','ok');await load();draw()}catch(x){toast(x.message,'bad')}};
 }
 // Settings → Download rules: stuck downloads, the disk guard and Recyclarr, each with its own on/off switch.

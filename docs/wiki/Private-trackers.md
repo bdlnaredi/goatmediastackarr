@@ -31,7 +31,7 @@ Trackers pay bonus their own way, and each tracker's rule says which:
 
 Places go first to torrents still short of their goal, then to the newest downloads. When all are filled, the oldest downloads that met their goal are removed first. **Also keep it while fewer than** so many others seed protects torrents few people have.
 
-## Ratio keeper
+## Ratio keeper Totals show in KB, MB, GB or TB (or the best fit), and the profile page's numbers can be typed in any of them.
 
 Each private tracker's upload and download are counted from the torrent apps (enter the numbers from the tracker's profile page to match the site). Each tracker is **Healthy**, **Watch** or **Danger**, with how much can still be downloaded before its minimum. Tracker search results say **Good for your ratio**, **Fine** or **Avoid**. Optionally Prowlarr is set for you: freeleech only for a tracker in danger, a higher priority for healthy ones, all put back when turned off. While a tracker needs upload, its torrents keep seeding past their goals. Public trackers are not listed: they keep no ratio.
 
