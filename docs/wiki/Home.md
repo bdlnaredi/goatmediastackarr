@@ -16,12 +16,12 @@ A media server usually means a dozen containers, a dozen web pages, a dozen pass
 |---|---|
 | **New here?** | [Try the demo](Installation#try-it-first-demo), then [[Installation]] |
 | **Which apps are inside, and how to turn them on** | [[Apps]] |
-| **What the web page can do** | [[Using the web page]] |
+| **Using the web page** | [[Looks and motion]] · [[Home page]] · [[Finding something]] · [[Cinema]] · [[Requests]] · [[Downloads]] |
+| **Running the server** | [[Stack page]] · [[Settings]] · [[Download rules]] · [[Space and housekeeping]] · [[Logs, health and alerts|Logs health and alerts]] |
 | **Private trackers, seeding and ratio** | [[Private trackers]] |
 | **Family and friends** | [[Your people]] |
 | **Phone and TV** | [[Android app]] |
-| **The VPN** | [[VPN]] |
-| **Reaching it from outside your home** | [[Remote access]] |
+| **The VPN, and reaching it from outside** | [[VPN]] · [[Remote access]] |
 | **Already run Sonarr, Radarr…?** | [[Moving from your current setup]] |
 | **Folders, settings, backups and updates** | [[Folders and settings]] · [[Updates and backups]] |
 | **Something wrong?** | [[Troubleshooting]] · [FAQ](https://github.com/bdlnaredi/goatmediastackarr/blob/main/docs/FAQ.md) |
@@ -29,12 +29,13 @@ A media server usually means a dozen containers, a dozen web pages, a dozen pass
 ## What it does
 
 - **Watch**: Home with festival rows, *Surprise me* and *Because you watched*; every title with IMDb, Rotten Tomatoes and Metacritic scores, where it streams, and *Catch me up* for shows; spoiler-free mode and voice search.
+- **Cinema**: box office for India and the US, where each film streams and when it comes home, Bollywood and Hollywood news, and news about the stars you follow.
 - **Ask**: requests that show where they really are, family voting, limits per person, and new-season alerts.
 - **Follow**: *On the way to your library* shows every movie, show and episode as searching, downloading, importing, stuck, missing or just arrived.
 - **Download**: every torrent and Usenet app in one list, speed limits per category and hour, a VPN with kill switch.
 - **Private trackers**: seeding goals per tracker with each tracker's bonus rules, a ratio keeper, a freeleech hunter and log-in reminders.
 - **Look after it**: every app's logs together, a health page that fixes what it can, disk guard, space saver, leaving soon, recycle bin, backups to the cloud, wake and sleep, electricity and a monthly report.
-- **Family**: invite links and guest passes, kids profiles with Indian (CBFC) and US ratings, bedtime, daily screen time and *Who's watching?* on shared screens.
+- **Family**: invite links and guest passes, kids profiles with Indian (CBFC) and US ratings, bedtime, daily screen time, watch time per person and *Who's watching?* on shared screens.
 - **Everywhere**: an installable web page and a native Android and Android TV app with its own player, offline saving, Live TV, widgets and notifications.
 - **Twelve looks** (Aurora, Cinema, Rangoli, Clay, Pop, Retro, Dashboard, Glass, Arr, Neon, Paper, Compact), light and dark, with motion you can turn down or off.
 

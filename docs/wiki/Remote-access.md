@@ -8,6 +8,9 @@ With the Unraid Tailscale plugin, use `http://<unraid's tailscale name>:2806` in
 ## Cloudflare Tunnel
 Point a hostname such as `goat.example.com` at port 2806, and give Jellyfin, Seerr (and Emby, Wizarr, ruTorrent or Deluge if you use them) their own hostnames. Enter those on the Stack page under **From outside your home**, so every Open button and invite link uses them. Cloudflare's terms don't allow streaming lots of video through a free tunnel.
 
+## Can my friends reach it?
+On the Stack page, under **From outside your home**, **Check now** opens every outside address the way a friend's phone would and says, in plain words, which work and what is wrong with the others: the name doesn't exist, it points at an address inside your home, the Cloudflare tunnel isn't running, the tunnel sends it to the wrong port, Cloudflare Access asks for a sign-in, the certificate is wrong. With the VPN on the check goes out through the VPN, so it really comes from outside. It also asks Plex whether **Remote Access** works, and if not, why. This page's own outside address is the one under Settings → Alerts (*The address in the email link*).
+
 ## Phone apps for the *arr apps
 nzb360, LunaSea, Ruddarr and similar: use `https://goat.example.com/engines/sonarr` (or `/engines/radarr`…) with that app's API key from its Settings → General. For qBittorrent apps, `https://goat.example.com/engines/qbittorrent` with the qBittorrent login from the Stack page.
 

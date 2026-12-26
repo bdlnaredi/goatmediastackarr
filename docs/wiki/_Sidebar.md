@@ -6,12 +6,22 @@
 - [[Moving from your current setup]]
 
 **Using it**
-- [[Using the web page]]
+- [[Looks and motion]]
+- [[Home page]]
+- [[Finding something]]
+- [[Cinema]]
+- [[Requests]]
+- [[Downloads]]
 - [[Private trackers]]
 - [[Your people]]
 - [[Android app]]
 
 **Running it**
+- [[Stack page]]
+- [[Settings]]
+- [[Download rules]]
+- [[Space and housekeeping]]
+- [[Logs, health and alerts|Logs health and alerts]]
 - [[VPN]]
 - [[Remote access]]
 - [[Folders and settings]]

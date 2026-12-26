@@ -40,6 +40,8 @@
 | `GOAT_START_WAIT` | `180` | Seconds an app waits for the apps that start before it ([[Apps]]: the order they start in); `0` starts them all at once |
 | `GOAT_LOW_MEMORY` | `true` | The apps hold on to less memory |
 | `GOAT_DNS` | *(automatic)* | DNS servers for the apps, like `1.1.1.1,8.8.8.8`; `off` leaves DNS alone |
+| `TMDB_VPN` | `true` | With the VPN on, GoatMediaStackarr and Seerr reach TMDB through it ([[VPN]]) |
+| `KOMETA_VPN` | `true` | With the VPN on, Kometa reaches the internet through it |
 | `TORRENT_PORT` | `50413` | qBittorrent's incoming port |
 | `TRANSMISSION_PORT` | `50416` | Transmission's incoming port |
 | `PLEX_CLAIM` | | Links the built-in Plex to your account (start within 4 minutes) |
