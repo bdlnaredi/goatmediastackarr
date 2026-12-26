@@ -8,7 +8,7 @@
 | **Import failure alerts** | When Sonarr or Radarr can't import a finished download you get an alert with their reason. Tick the download categories that should send one (`movies`, `tv`…, and *No category, and Usenet*); the others never do. None ticked: every category |
 | **Speed schedule** | qBittorrent's alternative (slower) speed limits at set hours; the limits themselves are set on Downloads |
 | **Slow downloads while someone streams** | qBittorrent's alternative (slower) speed while someone watches on Plex or Jellyfin, the normal speed again when they stop |
-| **Seeding rules** | For public trackers: stop or remove a torrent as soon as it finishes, or after a ratio or some days |
+| **Seeding rules** | For a qBittorrent category (or *Every torrent*): when a finished torrent has reached a **ratio**, seeded so many **days**, or both (*or* / *and*), it is **stopped**, **removed** (files kept) or **deleted with its files** (into the recycle bin when it is on). A category's own rule comes before *Every torrent*; torrents tagged `keep-seeding` are left alone, and one you start again by hand is not stopped again. *Done by these rules* lists what each did |
 | **Seeding goals per tracker** | Each private tracker's own ratio or hours, with its bonus rules; see [[Private trackers]] |
 | **Stop public torrents when done** | Public torrents stop seeding once imported |
 | **Stuck downloads** | Downloads that haven't moved for a while (or that the tracker removed) are removed, blocked and searched again |

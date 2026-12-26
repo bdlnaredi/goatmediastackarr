@@ -1767,18 +1767,31 @@ async function stRules(){
   let sch,rules,meta;
   try{[sch,rules,meta]=await Promise.all([api(`/api/qb/${s.id}/schedule`),api('/api/seedrules'),api(`/api/qb/${s.id}/meta`)])}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
   if(tab!=='set'||stSub!=='rules')return;
-  rules=rules.filter(r=>r.sid===s.id);
-  const catOpts=sel=>`<option value="*" ${sel==='*'?'selected':''}>All torrents</option><option value="" ${sel===''?'selected':''}>No category</option>${meta.categories.map(c=>`<option ${c.name===sel?'selected':''}>${esc(c.name)}</option>`).join('')}`;
-  const ruleRow=r=>`<div class="box row" data-rr><select data-c aria-label="Category">${catOpts(r.category)}</select><label class="mute">Stop at ratio <input data-r type="number" min="0" step="0.1" value="${r.ratio||''}" placeholder="none" style="width:90px"></label>
-    <label class="mute">or after <input data-m type="number" min="0" value="${r.minutes||''}" placeholder="none" style="width:90px"> minutes</label><button class="icon danger" data-d aria-label="Remove rule" title="Remove rule">${ic('trash')}</button></div>`;
+  const seedLog=rules.log||[];rules=(rules.rules||[]).filter(r=>r.sid===s.id);
+  const catOpts=sel=>`<option value="*" ${sel==='*'?'selected':''}>Every torrent</option><option value="" ${sel===''?'selected':''}>No category</option>${meta.categories.map(c=>`<option ${c.name===sel?'selected':''}>${esc(c.name)}</option>`).join('')}`;
+  // One seeding rule: a category; a ratio and/or days; stop, remove or delete.
+  const ACTS=[['stop',T('Stop seeding')],['remove',T('Remove the torrent (keep the files)')],['delete',T('Delete the torrent and its files')]];
+  const ruleSay=r=>{const c=r.category==='*'?T('Every torrent'):r.category===''?T('Torrents with no category'):`<b>${esc(r.category)}</b>`,a={stop:T('stops seeding'),remove:T('is removed (files kept)'),delete:T('is deleted with its files')}[r.action||'stop'];
+    const w=[+r.ratio>0&&`${T('its ratio reaches')} <b>${+r.ratio}</b>`,+r.days>0&&`${T('it has seeded')} <b>${+r.days}</b> ${+r.days===1?T('day'):T('days')}`].filter(Boolean);
+    return w.length?`${c} ${a} ${T('once')} ${w.join(r.mode==='all'?' '+T('and')+' ':' '+T('or')+' ')}.`:`<span class="warn-t">${T('Set a ratio, days, or both.')}</span>`};
+  const ruleRow=r=>`<div class="box" data-rr data-id="${esc(r.id||'')}" style="display:grid;gap:8px;margin-top:8px">
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="mute">${T('Category')} <select data-c>${catOpts(r.category)}</select></label><span class="grow"></span><button type="button" class="icon danger" data-d aria-label="${T('Remove rule')}" title="${T('Remove rule')}">${ic('trash')}</button></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="mute">${T('When')}</span>
+      <label class="mute">${T('ratio')} <input data-r type="number" min="0" step="0.1" value="${+r.ratio||''}" placeholder="${T('none')}" style="width:80px"></label>
+      <select data-mo aria-label="${T('Ratio and days')}"><option value="any" ${r.mode!=='all'?'selected':''}>${T('or')}</option><option value="all" ${r.mode==='all'?'selected':''}>${T('and')}</option></select>
+      <label class="mute"><input data-dy type="number" min="0" step="1" value="${+r.days||''}" placeholder="${T('none')}" style="width:80px"> ${T('days seeded')}</label></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="mute">${T('Then')}</span><select data-a>${ACTS.map(([v,n])=>`<option value="${v}" ${(r.action||'stop')===v?'selected':''}>${n}</option>`).join('')}</select></div>
+    <div class="mute" data-say style="font-size:13px">${ruleSay(r)}</div></div>`;
+  const ruleOf=el=>({id:el.dataset.id,sid:s.id,category:el.querySelector('[data-c]').value,ratio:el.querySelector('[data-r]').value,days:el.querySelector('[data-dy]').value,mode:el.querySelector('[data-mo]').value,action:el.querySelector('[data-a]').value});
   $('#m').innerHTML=`<div class="panel" style="max-width:760px"><h3 style="margin-top:0">Speed schedule</h3><p class="mute">Use the alternative speed limits automatically at set hours. Set the limits themselves in Downloads, under Speed limit settings.</p>
     <form id="sf" style="margin:0"><label class="chk"><input type="checkbox" name="on" ${sch.on?'checked':''}>Turn the alternative limits on by schedule</label>
     <div class="row"><label class="mute">From <input type="time" name="from" value="${sch.from}"></label><label class="mute">To <input type="time" name="to" value="${sch.to}"></label>
     <label class="mute">On <select name="days"><option value="0">Every day</option><option value="1">Weekdays</option><option value="2">Weekends</option></select></label></div>
     <label class="mute">When a seeding limit is reached <select name="action"><option value="0">Pause the torrent</option><option value="1">Remove the torrent</option></select></label>
     <div class="row"><button class="primary">Save schedule</button></div></form></div>
-    <div class="panel" style="max-width:760px;margin-top:16px"><h3 style="margin-top:0">Seeding rules</h3><p class="mute">Limit how long finished torrents seed, per category. The first matching rule wins, and specific categories are checked before "All torrents". What happens at the limit is set above.</p>
-    <div id="rl3">${rules.map(ruleRow).join('')}</div><div class="row" style="margin-top:12px"><button id="ar3">${ic('rq')}Add a rule</button><button class="primary" id="sr3">Save rules</button></div></div>`;
+    <div class="panel" style="max-width:760px;margin-top:16px"><h3 style="margin-top:0">${T('Seeding rules')}</h3><p class="mute" style="margin-top:0">${T('For a category, say when a finished torrent has seeded enough (a ratio, a number of days, or both) and what then happens to it. A category\'s own rule comes before "Every torrent". Torrents tagged keep-seeding are left alone, and one you start again by hand is not stopped again. Deleted files go to the recycle bin when it is on.')}</p>
+    <div id="rl3">${rules.map(ruleRow).join('')||`<p class="mute" id="rl0">${T('No rules: torrents seed as qBittorrent is set.')}</p>`}</div><div class="row" style="margin-top:12px"><button id="ar3">${ic('rq')}${T('Add a rule')}</button><button class="primary" id="sr3">${T('Save rules')}</button></div>
+    ${seedLog.length?`<details class="tbv" style="margin-top:12px"><summary>${T('Done by these rules')} (${seedLog.length})</summary>${seedLog.map(x=>`<div class="box" style="padding:8px 10px"><b style="word-break:break-all">${esc(x.name)}</b> <span class="mute">${esc(fdt(x.at))} · ${x.action==='stop'?T('stopped'):x.action==='remove'?T('removed'):T('deleted with its files')} · ${esc(x.why)}</span></div>`).join('')}</details>`:''}</div>`;
   let thr={on:false,active:false};try{thr=await api('/api/throttle')}catch{}
   $('#m').insertAdjacentHTML('beforeend',`<div class="panel" style="max-width:760px;margin-top:16px"><h3 style="margin-top:0">Slow downloads while someone streams</h3>
     <p class="mute">When someone is watching on Plex, GoatMediaStackarr turns on qBittorrent's alternative speed limits (set them in Downloads) so playback stays smooth, then puts the normal speed back when the stream ends. If you already switched to the slow limits yourself, GoatMediaStackarr leaves them alone.</p>
@@ -1787,10 +1800,15 @@ async function stRules(){
   $('#th2').onchange=async e=>{try{await api('/api/throttle','PUT',{on:e.target.checked});toast(e.target.checked?'On':'Off','ok')}catch(x){toast(x.message,'bad');e.target.checked=!e.target.checked}};
   const sf=$('#sf').elements;sf.days.value=String(Math.min(2,sch.days||0));sf.action.value=String(sch.action||0);
   $('#sf').onsubmit=async e=>{e.preventDefault();try{await api(`/api/qb/${s.id}/schedule`,'POST',{on:sf.on.checked,from:sf.from.value,to:sf.to.value,days:+sf.days.value,action:+sf.action.value});toast('Schedule saved','ok')}catch(x){toast(x.message,'bad')}};
-  $('#ar3').onclick=()=>$('#rl3').insertAdjacentHTML('beforeend',ruleRow({category:'*',ratio:'',minutes:''}));
+  $('#ar3').onclick=()=>{const z=$('#rl0');if(z)z.remove();$('#rl3').insertAdjacentHTML('beforeend',ruleRow({category:meta.categories[0]?meta.categories[0].name:'*',ratio:'',days:'',mode:'any',action:'stop'}))};
   $('#rl3').onclick=e=>{const d=e.target.closest('[data-d]');if(d)d.closest('[data-rr]').remove()};
-  $('#sr3').onclick=async()=>{const list=[...document.querySelectorAll('[data-rr]')].map(r=>({sid:s.id,category:r.querySelector('[data-c]').value,ratio:r.querySelector('[data-r]').value,minutes:r.querySelector('[data-m]').value}));
-    try{await api('/api/seedrules','PUT',{rules:list});toast('Rules saved. They apply within a minute.','ok')}catch(x){toast(x.message,'bad')}};
+  const resay=e=>{const el=e.target.closest('[data-rr]');if(el)el.querySelector('[data-say]').innerHTML=ruleSay(ruleOf(el))};
+  $('#rl3').oninput=resay;$('#rl3').onchange=resay;
+  $('#sr3').onclick=async()=>{const list=[...document.querySelectorAll('[data-rr]')].map(ruleOf);
+    if(list.some(r=>!(+r.ratio>0)&&!(+r.days>0))){toast(T('Each rule needs a ratio, days, or both'),'bad');return}
+    if(list.some(r=>r.action==='delete')&&!confirm(T('A rule deletes torrents and their files when it is met. Save it?')))return;
+    const cats=list.map(r=>r.category);if(new Set(cats).size<cats.length){toast(T('Two rules for the same category: keep one'),'bad');return}
+    try{await api('/api/seedrules','PUT',{rules:list});toast(T('Rules saved. They apply within a minute.'),'ok')}catch(x){toast(x.message,'bad')}};
   pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importAlertPanel(meta.categories.map(c=>c.name));camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.

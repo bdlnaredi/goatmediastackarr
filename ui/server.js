@@ -3599,6 +3599,72 @@ async function arrQueueHashes() {
 }
 const ruleLog = (key, x) => { db[key] = [x, ...(db[key] || [])].slice(0, 100); };
 
+// ---------- Seeding rules (Settings → Download rules): for a qBittorrent category (or every torrent), a finished
+// torrent is stopped, removed (files kept) or deleted with its files (into the recycle bin when it is on) once its
+// ratio is reached and/or it has seeded for so many days. A torrent tagged keep-seeding is left alone; one stopped by
+// a rule and started again by hand is not stopped again.
+const SEED_ACTIONS = ['stop', 'remove', 'delete'];
+function seedRuleClean(x) {
+  return { id: /^[a-z0-9]{6,20}$/.test(x.id || '') ? x.id : crypto.randomBytes(5).toString('hex'), sid: String(x.sid || ''), category: cut(x.category === '' ? '' : x.category || '*', 100),
+    ratio: Math.min(1000, Math.max(0, Math.round((+x.ratio || 0) * 100) / 100)), days: Math.min(3650, Math.max(0, Math.round((+x.days || 0) * 10) / 10)),
+    mode: x.mode === 'all' ? 'all' : 'any', action: SEED_ACTIONS.includes(x.action) ? x.action : 'stop' };
+}
+// The rule a torrent falls under: its own category's rule first, then "All torrents".
+const seedRuleFor = (rules, cat) => rules.find(r => r.category === cat) || rules.find(r => r.category === '*');
+const seedMet = (r, x) => {
+  const hr = r.ratio > 0 && (+x.ratio || 0) >= r.ratio, hd = r.days > 0 && (+x.seeding_time || 0) >= r.days * 86400;
+  if (!(r.ratio > 0) && !(r.days > 0)) return false;
+  return r.mode === 'all' ? (!(r.ratio > 0) || hr) && (!(r.days > 0) || hd) : hr || hd;
+};
+async function seedRulesMigrate() {
+  if (db.settings.seedRulesV2) return;
+  // The older rules set qBittorrent's own share limits on each torrent: those are put back to qBittorrent's defaults.
+  for (const sv of db.services.filter(x => x.type === 'qbittorrent')) {
+    const old = (db.seedRules || []).filter(r => r.sid === sv.id && !r.action); if (!old.length) continue;
+    try { const l = await qb(sv, '/api/v2/torrents/info'); const hs = (l || []).filter(x => old.some(r => r.category === '*' || r.category === (x.category || ''))).map(x => x.hash);
+      for (let i = 0; i < hs.length; i += 200) await qb(sv, '/api/v2/torrents/setShareLimits', { hashes: hs.slice(i, i + 200).join('|'), ratioLimit: -2, seedingTimeLimit: -2, inactiveSeedingTimeLimit: -2 }); } catch { return; }
+  }
+  db.seedRules = (db.seedRules || []).map(r => r.action ? r : seedRuleClean({ ...r, days: r.minutes ? r.minutes / 1440 : 0 }));
+  db.settings.seedRulesV2 = Date.now(); save();
+}
+async function seedRulesRun() {
+  await seedRulesMigrate();
+  const rules = db.seedRules || [], done = db.seedDone || (db.seedDone = {}), acted = [], have = new Set();
+  for (const sv of db.services.filter(x => x.type === 'qbittorrent')) {
+    const mine = rules.filter(r => r.sid === sv.id); if (!mine.length) continue;
+    let list; try { list = await qb(sv, '/api/v2/torrents/info'); } catch { continue; }
+    const by = { stop: [], remove: [], delete: [] };
+    for (const x of list || []) {
+      have.add(x.hash);
+      if (!(x.progress >= 1) || done[x.hash]) continue;
+      if (String(x.tags || '').split(',').map(t => t.trim().toLowerCase()).includes('keep-seeding')) continue;
+      const r = seedRuleFor(mine, String(x.category || '')); if (!r || !seedMet(r, x)) continue;
+      by[r.action].push({ x, r });
+    }
+    for (const act of SEED_ACTIONS) {
+      const l = by[act]; if (!l.length) continue;
+      const hs = l.map(y => y.x.hash);
+      try {
+        if (act === 'stop') await torrentsDo(sv, 'pause', hs);
+        else if (act === 'remove') await torrentsDo(sv, 'delete', hs, { files: false });
+        else await qbBinDelete(sv, hs, 'Seeding rules');
+      } catch (e) { console.log('[downloads] seeding rules could not', act, 'in', sv.name + ':', e.message); continue; }
+      for (const { x, r } of l) {
+        const why = [r.ratio > 0 && `ratio ${(+x.ratio || 0).toFixed(2)} of ${r.ratio}`, r.days > 0 && `${Math.floor((+x.seeding_time || 0) / 86400)} of ${r.days} days`].filter(Boolean).join(r.mode === 'all' ? ' and ' : ', ');
+        done[x.hash] = Date.now(); acted.push({ at: Date.now(), name: cut(x.name, 200), action: act, category: x.category || '', why });
+        audit('system', act === 'stop' ? 'Stopped a torrent (seeding rule)' : act === 'remove' ? 'Removed a torrent (seeding rule)' : 'Deleted a torrent and its files (seeding rule)', `${cut(x.name, 120)}: ${why}`);
+      }
+    }
+  }
+  // A torrent no longer in qBittorrent is forgotten.
+  if (have.size) for (const h of Object.keys(done)) if (!have.has(h)) delete done[h];
+  if (acted.length) {
+    db.seedLog = [...acted, ...(db.seedLog || [])].slice(0, 100);
+    feed('@admins', 'info', 'Seeding rules', acted.length === 1 ? `${acted[0].name}: ${acted[0].action === 'stop' ? 'stopped' : acted[0].action === 'remove' ? 'removed' : 'deleted with its files'} (${acted[0].why})` : `${acted.length} torrents reached their seeding rule`, 'downloads');
+  }
+  save(); return acted;
+}
+
 async function pubStop() {
   const cfg = pubStopCfg(); if (!cfg.on) return [];
   const cats = (cfg.cats || []).map(c => String(c).toLowerCase()), done = new Set(db.pubStopped || []), stopped = [], by = new Map();
@@ -4681,15 +4747,6 @@ async function monitor() {
         }
       }
       if (added) { db.history.sort((p, q) => p.at - q.at); if (db.history.length > 1000) db.history.splice(0, db.history.length - 1000); save(); }
-      const rules = db.seedRules.filter(r => r.sid === s.id).sort((p, q) => (p.category === '*') - (q.category === '*')), groups = new Map();
-      for (const x of list) {
-        const r = rules.find(r => r.category === '*' || r.category === (x.category || '')); if (!r || mon.share[x.hash] === sigOf(r)) continue;
-        if (!groups.has(r)) groups.set(r, []); groups.get(r).push(x.hash);
-      }
-      for (const [r, hl] of groups) {
-        await qb(s, '/api/v2/torrents/setShareLimits', { hashes: hl.join('|'), ratioLimit: r.ratio > 0 ? r.ratio : -2, seedingTimeLimit: r.minutes > 0 ? r.minutes : -2, inactiveSeedingTimeLimit: -2 });
-        hl.forEach(h => { mon.share[h] = sigOf(r); });
-      }
     });
     await Promise.all(db.services.map(async s => {
       let ok = false; try { ok = await test(s); } catch {}
@@ -4704,6 +4761,7 @@ async function monitor() {
     afterUpdateCheck();
     if (Date.now() - (mon.healT || 0) >= HEAL_MS) { mon.healT = Date.now(); await safe(heal); }
     if (pubStopCfg().on) await safe(pubStop);
+    if (mon.n % 2 === 0 && (db.seedRules || []).length) await safe(seedRulesRun);
     if (stuckCfg().on || stuckSeen.size) await safe(stuckCheck);
     if (diskCfg().on || db.diskPaused) await safe(diskGuard);
     if (saverCfg().on || saverJob) await safe(saverTick);
@@ -9094,11 +9152,13 @@ const goatServer = http.createServer(async (req, res) => {
       const r2 = await seedRun(b.all ? 'due' : new Set(items)); audit(me.name, 'Removed seeded torrents by hand', String(r2.removed.length));
       return send(res, 200, { removed: r2.removed.map(x => ({ name: x.name, why: x.why, stopped: !!x.stopped })), errors: r2.errors });
     }
-    if (p === '/api/seedrules' && m === 'GET') return send(res, 200, db.seedRules);
+    if (p === '/api/seedrules' && m === 'GET') { await seedRulesMigrate().catch(() => {}); return send(res, 200, { rules: db.seedRules, log: (db.seedLog || []).slice(0, 20) }); }
     if (p === '/api/seedrules' && m === 'PUT') {
       const b = await readBody(req), ok = x => db.services.some(s => s.id === x.sid && s.type === 'qbittorrent');
-      db.seedRules = (Array.isArray(b.rules) ? b.rules : []).filter(ok).slice(0, 50).map(x => ({ sid: x.sid, category: cut(x.category === '' ? '' : x.category || '*', 100), ratio: Math.max(0, +x.ratio || 0), minutes: Math.max(0, Math.round(+x.minutes || 0)) }));
-      mon.share = {}; save(); audit(me.name, 'Changed seeding rules', db.seedRules.length + ' rules'); return send(res, 200, {});
+      await seedRulesMigrate();
+      db.seedRules = (Array.isArray(b.rules) ? b.rules : []).filter(ok).slice(0, 50).map(seedRuleClean).filter(r => r.ratio > 0 || r.days > 0);
+      save(); audit(me.name, 'Changed seeding rules', db.seedRules.length + ' rules'); seedRulesRun().catch(() => {});
+      return send(res, 200, { rules: db.seedRules });
     }
     if ((r = p.match(/^\/api\/qb\/(\w+)\/schedule$/)) && m === 'POST') {
       const b = await readBody(req), s = svcOf(r[1], 'qbittorrent'); if (!s) return send(res, 404, { error: 'Not found' });
