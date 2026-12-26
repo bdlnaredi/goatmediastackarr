@@ -4,7 +4,7 @@
 
 | Rule | What it does |
 |---|---|
-| **Preferred audio language** | The sound languages you want, in order (Hindi, then English, say). Set up in Radarr and Sonarr as custom formats, and marked in *Choose a release* |
+| **Preferred audio language** | On by default: everything is downloaded in its **original language** (a Korean film in Korean, a Hindi film in Hindi), and a copy with only a dubbed track is never taken. **Also want these languages** (Hindi, say): a copy with the original *and* them is wanted, **dual audio** for one, **multi audio** for two or more (an English film → English + Hindi). Choose whether to take the original-language copy now and swap it when a dual-audio one turns up, or to **wait** until one exists. Set up in every Radarr and Sonarr as custom formats named *Sound: …*, and *Choose a release* marks each copy: ★ every language, *only* the original alone, *Dubbed only* |
 | **Import finished downloads** | Downloads Sonarr and Radarr didn't grab themselves are matched and imported; unclear ones wait for you to say what they are |
 | **Speed schedule** | qBittorrent's alternative (slower) speed limits at set hours; the limits themselves are set on Downloads |
 | **Slow downloads while someone streams** | qBittorrent's alternative (slower) speed while someone watches on Plex or Jellyfin, the normal speed again when they stop |

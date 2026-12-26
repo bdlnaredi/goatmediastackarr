@@ -230,6 +230,19 @@ async function ottTick() {
   save();
 }
 setTimeout(() => { ottTick().catch(() => {}); setInterval(() => ottTick().catch(() => {}), 6 * 3600e3).unref(); }, 120e3).unref();
+// The sound language in every Radarr and Sonarr (lib/langpref.js): set up a few minutes after the start (also the
+// first time, so the original language is the rule from the start), again every day for quality profiles added since,
+// and whenever it is changed.
+async function audioPrefApply() {
+  const c = LP.clean({}, db.settings.audioPref || {}), results = [];
+  for (const sv of db.services.filter(x => ['sonarr', 'radarr'].includes(x.type))) {
+    try { const r = await LP.apply(sv.type, (pth, opt = {}) => ext(sv, pth, opt), c); results.push({ app: sv.name, ok: true, changes: r.done.length }); }
+    catch (e) { results.push({ app: sv.name, ok: false, error: cut(e.message, 200) }); }
+  }
+  db.settings.audioPref = { ...c, applied: results.some(x => x.ok) ? { at: Date.now() } : c.applied, results }; save();
+  return results;
+}
+if (!DEMO) setTimeout(() => { const t = () => audioPrefApply().catch(() => {}); t(); setInterval(t, 24 * 3600e3).unref(); }, +process.env.AUDIO_PREF_MS || 240e3).unref();
 const lists = listsLib.create({ keys: listKeys, file: path.join(DATA, 'lists-cache.json'),
   urls: new Proxy({}, { get: (_, k) => String(process.env[k.toUpperCase() + '_URL'] || (DEMO ? `http://127.0.0.1:${PORT}/__demo/${k}` : { trakt: 'https://api.trakt.tv', tmdb: 'https://api.themoviedb.org/3', tvdb: 'https://api4.thetvdb.com/v4' }[k])).replace(/\/+$/, '') }),
   seerrPoster: async (kind, id) => { const s = db.services.find(x => x.type === 'seerr'); if (!s) return ''; const r = await fetch(`${s.url.replace(/\/+$/, '')}/api/v1/${kind === 'tv' ? 'tv' : 'movie'}/${id}`, { signal: AbortSignal.timeout(8000), headers: { 'X-Api-Key': s.apiKey } }); return r.ok ? ((await r.json()).posterPath || '') : ''; } });
@@ -7723,15 +7736,24 @@ const goatServer = http.createServer(async (req, res) => {
       // A whole season (season packs) when a season number is given with the series; otherwise one episode or movie.
       const season = q.get('season') != null && q.get('season') !== '' && Number.isInteger(+q.get('season')) && +q.get('season') >= 0 ? +q.get('season') : null;
       const what = s.type === 'sonarr' ? (season != null ? `seriesId=${+q.get('id')}&seasonNumber=${season}` : `episodeId=${+q.get('id')}`) : `movieId=${+q.get('id')}`;
+      // The title's original language, for the sound-language marks (Settings → Download rules).
+      const origP = (async () => { try {
+        if (s.type === 'radarr') return ((await call(s, `/api/v3/movie/${+q.get('id')}`)).originalLanguage || {}).name || '';
+        const sid0 = season != null ? +q.get('id') : (await call(s, `/api/v3/episode/${+q.get('id')}`)).seriesId;
+        return ((await call(s, `/api/v3/series/${sid0}`)).originalLanguage || {}).name || '';
+      } catch { return ''; } })();
       const rel = await call(s, `/api/v3/release?${what}`, { signal: AbortSignal.timeout(90000) });
+      const orig = await origP, ap = LP.clean({}, db.settings.audioPref || {}), origOk = orig && orig !== 'Unknown' ? orig : '';
       // A page about the release, if the indexer gives one. Links that carry a key or passkey are left out, so no secret ever reaches the browser.
       const page = x => { for (const v of [x.infoUrl, x.guid]) { try { const u = new URL(String(v || '')); if (/^https?:$/.test(u.protocol) && !/(api_?key|passkey|token|secret|pass|auth|rsskey|key)=/i.test(u.search) && !u.username && !u.password) return u.href.slice(0, 600); } catch {} } return ''; };
       return send(res, 200, rel.map(x => ({ guid: x.guid, indexerId: x.indexerId, title: x.title, size: x.size, seeders: x.seeders || 0, leechers: x.leechers || 0,
         indexer: x.indexer, quality: ((x.quality || {}).quality || {}).name, age: x.age, rejected: !!x.rejected, why: (x.rejections || []).slice(0, 2).join('; '),
         langs: (x.languages || []).map(l => cut(l && l.name, 30)).filter(Boolean).slice(0, 6), link: page(x), protocol: x.protocol === 'usenet' ? 'usenet' : x.protocol === 'torrent' ? 'torrent' : '', group: cut(x.releaseGroup, 40) }))
-        // Releases in a preferred audio language (Settings → Download rules) come first, the most preferred first.
-        .map(x => { const pr = LP.rank(x, LP.clean({}, db.settings.langPref || {})); return pr ? { ...x, pref: pr, prefLang: (db.settings.langPref || {}).langs[pr - 1] } : x; })
-        .sort((a, b) => a.rejected - b.rejected || (a.pref || 99) - (b.pref || 99) || b.seeders - a.seeders).slice(0, 40));
+        // The sound language (Settings → Download rules): copies with the original and every added language first,
+        // then original-only, dubbed-only ones last.
+        .map(x => { if (!ap.on) return x; const j = LP.judge(x, ap, origOk); return { ...x, sound: j.dub ? 'dub' : j.full ? 'full' : 'orig', missing: j.missing }; })
+        .map(x => ({ ...x, rank: { full: 1, orig: 2, dub: 3 }[x.sound] || 2 }))
+        .sort((a, b) => a.rejected - b.rejected || a.rank - b.rank || b.seeders - a.seeders).slice(0, 40).map(({ rank, ...x }) => ({ ...x, orig: origOk, want: ap.on && origOk ? LP.want(origOk, ap) : '' })));
     }
     if (p === '/api/grab' && m === 'POST') {
       if (deny('add', 'grab releases')) return;
@@ -8739,18 +8761,15 @@ const goatServer = http.createServer(async (req, res) => {
       db.settings.bots = c; save(); bots.sync(); audit(me.name, 'Changed the chat bots', Object.keys(c).join(', ') || 'none');
       return send(res, 200, {});
     }
-    if (p === '/api/langpref' && m === 'GET') return send(res, 200, { ...LP.clean({}, db.settings.langPref || {}), all: LP.LANGS, apps: db.services.filter(x => ['sonarr', 'radarr'].includes(x.type)).map(x => x.name) });
-    if ((p === '/api/langpref' && m === 'PUT') || (p === '/api/langpref/apply' && m === 'POST')) {
-      const b = p.endsWith('/apply') ? {} : await readBody(req), o = db.settings.langPref || {}, c = LP.clean(b, o);
-      db.settings.langPref = c; save();
-      if (!p.endsWith('/apply') && b.apply === false) return send(res, 200, c);
-      const results = [];
-      for (const sv of db.services.filter(x => ['sonarr', 'radarr'].includes(x.type))) {
-        try { const r2 = await LP.apply(sv.type, (pth, opt = {}) => ext(sv, pth, opt), c); results.push({ app: sv.name, ok: true, done: r2.done }); c.applied = { at: Date.now(), only: c.only, low: r2.low }; }
-        catch (e) { results.push({ app: sv.name, ok: false, error: cut(e.message, 200) }); }
-      }
-      db.settings.langPref = c; save(); audit(me.name, 'Set preferred audio languages', c.langs.join(', ') || 'none');
-      return send(res, 200, { ...c, results });
+    // Preferred audio language (lib/langpref.js): the original language always, and dual or multi audio for the
+    // languages you add. Set up in every Radarr and Sonarr.
+    if (p === '/api/langpref' && m === 'GET') return send(res, 200, { ...LP.clean({}, db.settings.audioPref || {}), all: LP.LANGS, apps: db.services.filter(x => ['sonarr', 'radarr'].includes(x.type)).map(x => x.name), results: (db.settings.audioPref || {}).results || [] });
+    if (p === '/api/langpref' && m === 'PUT') {
+      const c = LP.clean(await readBody(req), db.settings.audioPref || {});
+      db.settings.audioPref = c; save();
+      const results = await audioPrefApply();
+      audit(me.name, 'Set the sound language', !c.on ? 'off' : 'original' + (c.extra.length ? ' + ' + c.extra.join(' + ') : '') + (c.wait ? ', waits for every language' : ''));
+      return send(res, 200, { ...LP.clean({}, db.settings.audioPref), results });
     }
     if (p === '/api/heal' && m === 'GET') return send(res, 200, { cfg: healCfg(), log: db.healLog || [] });
     if (p === '/api/heal' && m === 'PUT') {

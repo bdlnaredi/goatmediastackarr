@@ -86,7 +86,7 @@ function create(opts = {}) {
     if (p === '/api/v3/system/status') return json(res, { version: '4.0.0.demo', appName: type });
     if (p === '/api/v3/health') return json(res, tv ? [{ type: 'warning', source: 'IndexerStatusCheck', message: 'Indexers unavailable due to failures: Broken Tracker' }] : []);
     if (p === '/api/v3/diskspace') return json(res, [{ path: '/tv', label: 'Media', freeSpace: 420e9, totalSpace: 4e12 }, { path: '/movies', label: 'Movies', freeSpace: 60e9, totalSpace: 2e12 }, { path: '/', freeSpace: 42e9, totalSpace: 53e9 }, { path: '/downloads', freeSpace: 900e9, totalSpace: 2e12 }]);
-    if (p === '/api/v3/language') return json(res, [{ id: 1, name: 'English' }, { id: 26, name: 'Hindi' }, { id: 2, name: 'French' }]);
+    if (p === '/api/v3/language') return json(res, [{ id: -2, name: 'Original' }, { id: 1, name: 'English' }, { id: 26, name: 'Hindi' }, { id: 2, name: 'French' }]);
     { const cfs = st.cfs = st.cfs || { sonarr: [], radarr: [] }, l = cfs[type], cm = p.match(/^\/api\/v3\/customformat(?:\/(\d+))?$/);
       if (cm) { if (m === 'GET') return json(res, l);
         if (m === 'POST') { const x = { ...data, id: 100 + l.length + (st.cfN = (st.cfN || 0) + 1) }; l.push(x); return json(res, x); }
@@ -169,7 +169,7 @@ function create(opts = {}) {
       if (p === '/api/v3/episode/monitor') { monitorEps(data.episodeIds || [], !!data.monitored); return json(res, {}); }
     } else {
       if (p === '/api/v3/movie/lookup') return json(res, ['Glass Meridian', 'Hidden Harbor', 'Blue Hour'].filter(t => t.toLowerCase().includes(String(q.get('term') || '').toLowerCase())).map((t, i) => ({ title: t, year: 2020 + i, overview: 'Demo result.', remotePoster: svg(t, i * 90), tmdbId: 6e3 + i, id: st.movies.find(s => s.title === t) ? 1 : undefined })));
-      { const mm = p.match(/^\/api\/v3\/movie\/(\d+)$/); if (mm && m === 'GET') { const x = a.find(y => y.id === +mm[1]); return x ? json(res, { ...radarrOut(x), isAvailable: true, ...(x.hasFile ? { movieFile: { id: 700 + x.id, path: '/movies/' + x.title + '/' + x.title.replace(/ /g, '.') + '.2024.1080p.WEB-DL.x265.mkv', relativePath: x.title.replace(/ /g, '.') + '.2024.1080p.WEB-DL.x265.mkv', size: x.sizeOnDisk, quality: { quality: { name: 'WEBDL-1080p' } }, languages: [{ name: 'English' }], mediaInfo: { videoCodec: 'x265' }, dateAdded: '2026-09-02T10:00:00Z' } } : {}) }) : json(res, {}, 404); } }
+      { const mm = p.match(/^\/api\/v3\/movie\/(\d+)$/); if (mm && m === 'GET') { const x = a.find(y => y.id === +mm[1]); return x ? json(res, { ...radarrOut(x), originalLanguage: { id: 1, name: 'English' }, isAvailable: true, ...(x.hasFile ? { movieFile: { id: 700 + x.id, path: '/movies/' + x.title + '/' + x.title.replace(/ /g, '.') + '.2024.1080p.WEB-DL.x265.mkv', relativePath: x.title.replace(/ /g, '.') + '.2024.1080p.WEB-DL.x265.mkv', size: x.sizeOnDisk, quality: { quality: { name: 'WEBDL-1080p' } }, languages: [{ name: 'English' }], mediaInfo: { videoCodec: 'x265' }, dateAdded: '2026-09-02T10:00:00Z' } } : {}) }) : json(res, {}, 404); } }
       { const df = p.match(/^\/api\/v3\/moviefile\/(\d+)$/); if (df && m === 'DELETE') { const x = a.find(y => 700 + y.id === +df[1]); if (x) { x.hasFile = false; } (st.deleted = st.deleted || []).push('moviefile ' + df[1]); return json(res, {}); } }
       if (p === '/api/v3/movie' && m === 'GET') { const t = q.get('tmdbId'); return json(res, a.filter(x => !t || 5000 + x.id === +t).map(radarrOut)); }
       if (p === '/api/v3/movie' && m === 'POST') return json(res, { id: 99, tmdbId: +data.tmdbId || 0 });

@@ -1794,29 +1794,37 @@ async function stRules(){
   pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importPanel();camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.
-// Preferred audio languages: the order to prefer them in, set up in Radarr and Sonarr, and marked in interactive search.
+// Preferred audio language: the original language always; dual or multi audio when you add languages.
 async function langPrefPanel(){
   let d;try{d=await api('/api/langpref')}catch{return}
   if(tab!=='set'||stSub!=='rules')return;
   const old=$('#lpp');if(old)old.remove();
-  let sel=[...d.langs];
-  $('#m').insertAdjacentHTML('afterbegin',`<form class="panel" id="lpp" style="margin-bottom:16px"><h3 style="margin-top:0">Preferred audio language</h3>
-    <p class="mute" style="margin-top:0">Pick the languages you want, most wanted first (like <i>Hindi, then English</i>). Radarr and Sonarr then choose releases in them${d.apps.length?` (${esc(d.apps.join(', '))})`:''}, and interactive search lists them first with a ★.</p>
-    <div class="chips" id="lpo"></div>
-    <div class="row" style="gap:6px;margin-top:8px"><select id="lpa" aria-label="Add a language"><option value="">Add a language…</option>${d.all.map(l=>`<option>${esc(l)}</option>`).join('')}</select></div>
-    <label class="chk"><input type="checkbox" name="dual" ${d.dual?'checked':''}>Count "Dual audio" and "Multi" releases as the first language that is not English</label>
-    <label class="chk"><input type="checkbox" name="upgrade" ${d.upgrade?'checked':''}>Replace a file when a release in a more wanted language turns up</label>
-    <label class="chk"><input type="checkbox" name="only" ${d.only?'checked':''}>Only download releases in these languages <span class="mute">(nothing else, even when that is all there is)</span></label>
-    <div class="row"><button class="primary">Save and set up Radarr and Sonarr</button>${d.applied?`<span class="mute">Set up ${esc(fdt(d.applied.at))}</span>`:''}</div><div id="lpr" class="mute" style="font-size:13px"></div></form>`);
-  const f=$('#lpp'),draw=()=>{f.querySelector('#lpo').innerHTML=sel.length?sel.map((l,i)=>`<span class="pill acc lpc"><b>${i+1}</b> ${esc(l)}${i?`<button type="button" class="icon" data-up="${i}" aria-label="Prefer ${esc(l)} more">↑</button>`:''}<button type="button" class="icon" data-rm="${i}" aria-label="Remove ${esc(l)}">${ic('x')}</button></span>`).join(''):'<span class="mute">No preference: Radarr and Sonarr choose as they always did.</span>';
-    f.querySelector('#lpa').querySelectorAll('option').forEach(o=>{if(o.value)o.disabled=sel.includes(o.value)||sel.length>=4})};
-  draw();
-  f.querySelector('#lpa').onchange=e=>{const v=e.target.value;if(v&&!sel.includes(v)&&sel.length<4)sel.push(v);e.target.value='';draw()};
-  f.querySelector('#lpo').onclick=e=>{const u=e.target.closest('[data-up]'),r=e.target.closest('[data-rm]');
-    if(u){const i=+u.dataset.up;[sel[i-1],sel[i]]=[sel[i],sel[i-1]];draw()}if(r){sel.splice(+r.dataset.rm,1);draw()}};
-  f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button.primary'),g=f.elements;b.disabled=true;$('#lpr').textContent='Setting up…';
-    try{const r=await api('/api/langpref','PUT',{langs:sel,dual:g.dual.checked,upgrade:g.upgrade.checked,only:g.only.checked});
-      $('#lpr').innerHTML=(r.results||[]).map(x=>`<div>${x.ok?'✓':'✗'} <b>${esc(x.app)}</b>: ${x.ok?esc(x.done.length+' changes'):esc(x.error)}</div>`).join('')||'Saved. Add Radarr or Sonarr to set them up.';toast('Saved','ok')}
+  let sel=[...d.extra],on=d.on,wait=d.wait;
+  $('#m').insertAdjacentHTML('afterbegin',`<form class="panel" id="lpp" style="margin-bottom:16px"><h3 style="margin-top:0">${T('Preferred audio language')}</h3>
+    <label class="chk"><input type="checkbox" id="lpon" ${on?'checked':''}><b>${T('Download everything in its original language')}</b></label>
+    <p class="mute" style="margin:2px 0 12px 28px">${T('A Korean film in Korean, a Hindi film in Hindi, an English show in English. A copy with only a dubbed sound track is never downloaded.')}</p>
+    <div id="lpb"></div>
+    <div class="row" style="margin-top:12px"><button class="primary">${T('Save and set up Radarr and Sonarr')}</button>${d.applied?`<span class="mute">${T('Set up')} ${esc(fdt(d.applied.at))}</span>`:''}</div>
+    <div id="lpr" class="mute" style="font-size:13px;margin-top:6px"></div></form>`);
+  const f=$('#lpp'),ex=(o,l)=>{const a=[o,...l.filter(x=>x!==o)];return a.length<2?`<b>${esc(a[0])}</b>`:`<b>${a.map(esc).join(' + ')}</b> <span class="mute">(${a.length===2?T('dual audio'):T('multi audio')})</span>`};
+  const res=r=>(r||[]).map(x=>`<div>${x.ok?'✓':'✗'} <b>${esc(x.app)}</b>: ${x.ok?T('set up'):esc(x.error)}</div>`).join('');
+  const draw=()=>{f.querySelector('#lpb').innerHTML=!on?`<p class="mute" style="margin:0">${T('Off: Radarr and Sonarr choose the sound language by their own settings.')}</p>`:`
+    <div style="font-weight:600;margin-bottom:6px">${T('Also want these languages')}</div>
+    <div class="chips" id="lpo">${sel.map((l,i)=>`<span class="pill acc">${esc(l)}<button type="button" class="icon" data-rm="${i}" style="width:22px;height:22px;min-height:0;padding:0;margin-left:4px" aria-label="${T('Remove')} ${esc(l)}">${ic('x')}</button></span>`).join('')}
+      <select id="lpa" aria-label="${T('Add a language')}" ${sel.length>=4?'disabled':''}><option value="">${T('Add a language…')}</option>${d.all.filter(l=>!sel.includes(l)).map(l=>`<option>${esc(l)}</option>`).join('')}</select></div>
+    <div class="box" style="margin-top:10px;font-size:14px"><div class="mute" style="margin-bottom:4px">${T('What gets downloaded')}</div>
+      ${[['Hindi',T('A Hindi film')],['English',T('An English film')],['Korean',T('A Korean show')]].map(([o,n])=>`<div>${n} → ${ex(o,sel)}</div>`).join('')}</div>
+    ${sel.length?`<div style="font-weight:600;margin:12px 0 6px">${T('When no copy has every language yet')}</div>
+      <label class="chk"><input type="radio" name="lpw" value="0" ${wait?'':'checked'}>${T('Download the original-language copy now, and swap it for one with every language when it turns up')}</label>
+      <label class="chk"><input type="radio" name="lpw" value="1" ${wait?'checked':''}>${T('Wait: download nothing until a copy with every language exists')}</label>`:''}
+    <p class="mute" style="font-size:13px;margin:10px 0 0">${T('Radarr and Sonarr do the choosing (custom formats named "Sound: …" in every quality profile), and searches here mark each copy: ★ has every language, "only" has the original alone, "Dubbed only" is never taken.')}</p>`;
+    const a=f.querySelector('#lpa');if(a)a.onchange=e=>{const v=e.target.value;if(v&&!sel.includes(v)&&sel.length<4)sel.push(v);draw()};
+    f.querySelectorAll('[name=lpw]').forEach(r=>r.onchange=()=>{wait=r.value==='1'})};
+  draw();$('#lpr').innerHTML=res(d.results);
+  f.querySelector('#lpon').onchange=e=>{on=e.target.checked;draw()};
+  f.querySelector('#lpb').onclick=e=>{const r=e.target.closest('[data-rm]');if(r){sel.splice(+r.dataset.rm,1);draw()}};
+  f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button.primary');b.disabled=true;$('#lpr').textContent=T('Setting up…');
+    try{const r=await api('/api/langpref','PUT',{on,extra:sel,wait});$('#lpr').innerHTML=res(r.results)||T('Saved. Add Radarr or Sonarr to set them up.');toast(T('Saved'),'ok')}
     catch(x){$('#lpr').textContent=x.message}b.disabled=false};
 }
 // Import a finished download into the library by hand: what Sonarr or Radarr make of each file, and you say what it is.
@@ -3691,7 +3699,7 @@ function relList(rl,r,sid,onErr){
     l.sort((a,b)=>{const p=k(a),q=k(b);const c=typeof p==='string'?p.localeCompare(q):p-q;return (desc?-c:c)||a[1]-b[1]});
     return l};
   const card=([y,i])=>`<div class="box rel"><div class="row" style="align-items:flex-start;gap:8px"><b class="grow" style="overflow-wrap:anywhere">${y.link?`<a href="${esc(y.link)}" target="_blank" rel="noopener noreferrer" title="Open the page for this release (opens in a new tab)">${esc(y.title)}</a>`:esc(y.title)}</b></div>
-      <div class="chips" style="margin-top:6px">${y.pref?`<span class="pill ok" title="One of your preferred audio languages">★ ${esc(y.prefLang||'')}</span>`:''}<span class="pill acc" title="Language of the release">${y.langs.length?esc(y.langs.join(', ')):T('Language unknown')}</span>${y.protocol?`<span class="pill">${y.protocol==='usenet'?'Usenet':'Torrent'}</span>`:''}${y.quality?`<span class="pill">${esc(y.quality)}</span>`:''}</div>
+      <div class="chips" style="margin-top:6px">${y.sound==='full'?`<span class="pill ok" title="${esc(T('Has the sound you want')+(y.want?': '+y.want:''))}">★ ${esc(y.want||T('Your languages'))}</span>`:y.sound==='dub'?`<span class="pill bad" title="${T('No original-language sound: not downloaded by itself')}">${T('Dubbed only')}</span>`:y.sound==='orig'&&y.missing&&y.missing.length?`<span class="pill" title="${T('Original language, without')} ${esc(y.missing.join(', '))}">${esc(y.orig||T('Original'))} ${T('only')}</span>`:''}<span class="pill acc" title="Language of the release">${y.langs.length?esc(y.langs.join(', ')):T('Language unknown')}</span>${y.protocol?`<span class="pill">${y.protocol==='usenet'?'Usenet':'Torrent'}</span>`:''}${y.quality?`<span class="pill">${esc(y.quality)}</span>`:''}</div>
       <div class="mute" style="margin-top:6px"><b>${fmt(y.size)}</b>${y.protocol==='usenet'?'':` · <b>${y.seeders}</b> ${T('seeders')}${y.leechers?', '+y.leechers+' leechers':''}`} · ${esc(y.indexer||'')}${y.group?' · '+esc(y.group):''} · ${y.age}d old</div>
       ${y.rejected?`<div style="color:var(--bad-t)">${esc(y.why||'Rejected')}</div>`:''}<button data-g="${i}" style="margin-top:6px">${T('Grab')}</button></div>`;
   const draw=()=>{
