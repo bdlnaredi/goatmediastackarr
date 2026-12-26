@@ -36,6 +36,15 @@ What's playing and who is watching, speeds, the server's health and what needs y
 
 ![A show's page with scores and Catch me up](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/show-page.png)
 
+## Cinema
+
+- **Box office**: films newly in cinemas in India or the US, with what they have taken so far (the newest figure from the box-office reports, and TMDB's worldwide takings and budget), the day of their run, and the latest box-office reports. Tap a film to open it (and request it once it is out), a headline to read the article.
+- **Film news**: Bollywood, Hollywood, and **Events & awards** (nominations, festivals, premieres, trailer launches) with the films coming to cinemas in the next two weeks. Headlines come from the news sites' own feeds and open on their sites.
+
+The films need a TMDB key (Settings → Lists); the news works without one. If your internet provider blocks TMDB (Jio does), the films can't be read.
+
+![Box office](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/box-office.png)
+
 ## Requests
 
 Anyone can ask for a show or movie; admins approve or decline, or let a profile approve itself. A request shows where it really is, from *Requested* through *Downloading* (how far, how long) to *Available*. Each request has a conversation and an estimate of its size; **Request rules** (Settings → Limits) approve the ones that fit by themselves, and **request limits** allow so many movies and shows a week per person.

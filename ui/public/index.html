@@ -958,6 +958,8 @@ const ICONS={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11
  dash:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
  find:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
  dl:'<path d="M12 3v12m0 0-4-4m4 4 4-4M4 20h16"/>',
+ film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4M3 12h18"/>',
+ news:'<path d="M4 4h13v16H6a2 2 0 0 1-2-2zM17 8h3v10a2 2 0 0 1-2 2"/><path d="M8 8h5M8 12h5M8 16h3"/>',
  otw:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
  up:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
  idx:'<path d="M4 6h16M4 12h16M4 18h10"/>',
@@ -985,18 +987,18 @@ const ICONS={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11
 const ic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
 const LOGO='<img src="/icon-192.png" alt="" width="38" height="38">';
 const PAGES={dash:['',''],logs:['Logs','What the apps are writing: the ones in the stack and the ones you added. One at a time or all together, newest at the bottom.'],sug:['Suggestions','Ideas for GoatMediaStackarr and problems to fix. Vote for the ones you want; the admin sends them on to the project on GitHub.'],wl:['Watchlist','What you want to watch. You hear when each one is in the library.'],find:['Search','Find a show or movie and add it to Sonarr or Radarr.'],disc:['Discover','What is trending, popular and anticipated on Trakt, TMDB and TheTVDB.'],rq:['Requests','Ask for something new, or approve what others asked for.'],lib:['Library','Everything in Sonarr and Radarr, and what is still missing.'],
- wt:['Wanted','Episodes and movies you are still missing, or that could be a better quality.'],otw:['On the way','Every movie, show and episode Sonarr and Radarr are busy with: searching, downloading, importing, stuck, or still missing. Tap one to open it.'],dl:['Downloads','What qBittorrent is fetching right now.'],rss:['RSS','Feeds and auto-download rules from qBittorrent.'],up:['Upcoming','Releases coming soon, and what is downloading.'],
+ wt:['Wanted','Episodes and movies you are still missing, or that could be a better quality.'],box:['Box office','Films newly in cinemas in India and the US, with what they have taken so far and the latest box-office reports. Tap a film to open it; a headline opens the article.'],news:['Film news','The latest from Bollywood and Hollywood, and events and awards, from the film news sites. A headline opens the article on its site.'],otw:['On the way','Every movie, show and episode Sonarr and Radarr are busy with: searching, downloading, importing, stuck, or still missing. Tap one to open it.'],dl:['Downloads','What qBittorrent is fetching right now.'],rss:['RSS','Feeds and auto-download rules from qBittorrent.'],up:['Upcoming','Releases coming soon, and what is downloading.'],
  idx:['Indexers','Search, check, add and remove the indexers in Jackett and Prowlarr.'],trk:['Trackers','Search your trackers, and browse their websites (through the VPN if you like). Downloads go straight to qBittorrent.'],mb:['Music and books','Artists and authors from Lidarr and Readarr.'],sub:['Subtitles','Episodes and movies that are missing subtitles in Bazarr.'],nzb:['Usenet','What SABnzbd is fetching, what finished, and adding NZB files.'],hl:['Health','Problems, disk space and stuck downloads across your apps.'],ur:['Unraid','Server health, disks and containers.'],stats:['Watch stats','Who watches what on Plex.'],goat:['Stack','The apps inside GoatMediaStackarr: VPN, connections, logins and restarts.'],set:['Settings','Apps, profiles, alerts, backups and how GoatMediaStackarr looks.']};
 // The menu: Home on its own, then four groups, each with its icon. Watch is what is there to watch; Add is everything
 // about getting something new (finding it, asking for it, what is still missing, its subtitles); Downloads is how it
 // arrives; Server is running the whole thing. Pages not listed in a group would not show in the menu.
-const NAVG=[['Watch',['disc','lib','wl','up','mb','stats'],'play'],['Add',['find','rq','wt','sub'],'plus'],['Downloads',['otw','dl','nzb','rss','trk','idx'],'dl'],['Server',['hl','goat','ur','logs','sug','set'],'server']];
+const NAVG=[['Watch',['disc','lib','wl','up','mb','stats'],'play'],['Add',['find','rq','wt','sub'],'plus'],['Cinema',['box','news'],'film'],['Downloads',['otw','dl','nzb','rss','trk','idx'],'dl'],['Server',['hl','goat','ur','logs','sug','set'],'server']];
 // One line under each menu item, so it is clear what is behind it.
-const NAVD={otw:'Searching, downloading, importing',dash:'Your home page',disc:'Trending and popular',lib:'Everything you have',wl:'What you want to watch',up:'Coming out soon',mb:'Artists and authors',stats:'Who watches what',
+const NAVD={box:'New films and their takings',news:'Bollywood, Hollywood, events',otw:'Searching, downloading, importing',dash:'Your home page',disc:'Trending and popular',lib:'Everything you have',wl:'What you want to watch',up:'Coming out soon',mb:'Artists and authors',stats:'Who watches what',
   find:'Add a show or movie',rq:'Ask for something, approve',wt:'Still missing or to upgrade',sub:'Missing subtitles',dl:'Torrents right now',nzb:'SABnzbd',rss:'Feeds and auto-download rules',trk:'Search trackers, browse sites',idx:'Jackett and Prowlarr',
   hl:'Problems and stuck downloads',goat:'Apps, VPN, connections',ur:'Disks and containers',logs:'What every app is writing',sug:'Ideas and problems to fix',set:'Apps, people, alerts…'};
 const navGroupOf=k=>{const g=NAVG.find(([,l])=>l.includes(k));return g&&k!=='dash'?g[0]:''};
-const TABS=[['dash','Home'],['find','Search'],['disc','Discover'],['wl','Watchlist'],['rq','Requests'],['lib','Library'],['wt','Wanted'],['otw','On the way'],['dl','Downloads'],['rss','RSS'],['up','Upcoming'],['idx','Indexers'],['trk','Trackers'],['mb','Music & books'],['sub','Subtitles'],['nzb','Usenet'],['hl','Health'],['ur','Unraid'],['stats','Watch stats'],['goat','Stack'],['logs','Logs'],['sug','Suggestions'],['set','Settings']];
+const TABS=[['dash','Home'],['find','Search'],['disc','Discover'],['wl','Watchlist'],['rq','Requests'],['lib','Library'],['wt','Wanted'],['otw','On the way'],['box','Box office'],['news','Film news'],['dl','Downloads'],['rss','RSS'],['up','Upcoming'],['idx','Indexers'],['trk','Trackers'],['mb','Music & books'],['sub','Subtitles'],['nzb','Usenet'],['hl','Health'],['ur','Unraid'],['stats','Watch stats'],['goat','Stack'],['logs','Logs'],['sug','Suggestions'],['set','Settings']];
 const TYPE_TABS={otw:['sonarr','radarr'],trk:['qbittorrent'],find:['sonarr','radarr'],rq:['seerr'],lib:['sonarr','radarr'],wt:['sonarr','radarr'],dl:['qbittorrent','rutorrent','deluge','transmission'],rss:['qbittorrent'],up:['sonarr','radarr'],idx:['jackett','prowlarr'],mb:['lidarr','readarr'],sub:['bazarr'],nzb:['sabnzbd'],ur:['unraid'],stats:['tautulli']};
 const PICK={sub:'bazarr',nzb:'sabnzbd',dl:'torrent',rss:'qbittorrent',idx:'jackett',ur:'unraid',rq:'seerr',stats:'tautulli'};
 const visibleTabs=()=>TABS.filter(([k])=>!TYPE_TABS[k]||TYPE_TABS[k].some(t=>ofType(t).length)).filter(([k])=>k!=='disc'||Object.values(me.lists||{}).some(Boolean)).filter(([k])=>k!=='hl'||(me.role==='admin'&&services.some(s=>['sonarr','radarr','lidarr','readarr','prowlarr'].includes(s.type)))).filter(([k])=>k!=='goat'||(GOAT&&me.role==='admin')).filter(([k])=>k!=='trk'||me.role==='admin').filter(([k])=>k!=='logs'||me.role==='admin').filter(([k])=>!me.kids||KIDS_TABS.includes(k));
@@ -1005,7 +1007,7 @@ const KIDS_TABS=['dash','lib','mb','set'],KIDS_DASH=['hero','foryou','ticker','r
 let stSub='';   // the Settings section open; '' is the start page that lists them all
 // ---------- Addresses: every tab and every Settings section has its own address (/downloads, /settings/apps),
 // so the browser's back button, bookmarks and links work.
-const SLUG={dash:'dashboard',wl:'watchlist',find:'search',disc:'discover',rq:'requests',lib:'library',wt:'wanted',otw:'on-the-way',dl:'downloads',rss:'rss',up:'upcoming',idx:'indexers',trk:'trackers',mb:'music',sub:'subtitles',nzb:'usenet',hl:'health',ur:'unraid',stats:'stats',goat:'stack',logs:'logs',sug:'suggestions',set:'settings'};
+const SLUG={dash:'dashboard',wl:'watchlist',find:'search',disc:'discover',rq:'requests',lib:'library',wt:'wanted',otw:'on-the-way',box:'box-office',news:'film-news',dl:'downloads',rss:'rss',up:'upcoming',idx:'indexers',trk:'trackers',mb:'music',sub:'subtitles',nzb:'usenet',hl:'health',ur:'unraid',stats:'stats',goat:'stack',logs:'logs',sug:'suggestions',set:'settings'};
 const UNSLUG=Object.fromEntries(Object.entries(SLUG).map(([k,v])=>[v,k]));
 const pathFor=()=>tab==='dash'?'/':'/'+(SLUG[tab]||tab)+(tab==='set'&&stSub?'/'+encodeURIComponent(stSub):'');
 // Reads the tab (and Settings section) from the address. Returns false when the address names no page.
@@ -1081,7 +1083,7 @@ $('#rl').onclick=()=>{UI.rail=!UI.rail;saveUI()};$('#qs').onclick=quick;
   [].concat(timer||[]).forEach(clearInterval);liveFns=[];LIVE.subs.clear();if(tab!=='dash'&&tab!=='ur')liveStop();
   const on=document.querySelector('.nv.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});
   const pend=TITLE_OPEN||PERSON_OPEN;PAGE=null;PAGE_QUIET=false;
-  if(!pend)({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,otw:otwView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
+  if(!pend)({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,otw:otwView,box:boxView,news:newsView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
   // Keep the address bar in step with what is on screen: a new history entry for each move, none for back/forward.
   if(!pend){const want=pathFor();if(location.pathname!==want){if(routeQuiet)history.replaceState(null,'',want+location.search);else history.pushState(null,'',want)}routeQuiet=false;
    document.title=(tab==='dash'?'':(PAGES[tab]&&PAGES[tab][0]?PAGES[tab][0]+' · ':''))+'GoatMediaStackarr'}
@@ -2826,6 +2828,47 @@ async function pipePanel(el,opts={}){
   if(!await load())return;const t=setInterval(async()=>{if(!document.contains(el)||!(await load()))clearInterval(t)},15000);
 }
 const PIPE_STAGES=['problem','importing','downloading','queued','searching','missing','done'];
+// ---- Cinema: Box office and Film news ----
+const agoT=t=>{if(!t)return'';const m=Math.round((Date.now()-t)/6e4);return m<60?`${Math.max(1,m)} ${T('min ago')}`:m<1440?`${Math.round(m/60)} ${T('h ago')}`:`${Math.round(m/1440)} ${T('days ago')}`};
+const moneyT=n=>!n?'':n>=1e9?`$${(n/1e9).toFixed(2)} ${T('billion')}`:`$${Math.round(n/1e6)} ${T('million')}`;
+function newsRow(x){return `<a class="nwi" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer nofollow">${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}
+  <div><b>${esc(x.title)}</b>${x.summary?`<p>${esc(x.summary.length>180?x.summary.slice(0,180)+'…':x.summary)}</p>`:''}<small class="mute">${esc(x.source)}${x.at?' · '+agoT(x.at):''}</small></div></a>`}
+const CIN_CSS=`<style>.nwl{display:grid;gap:10px}.nwi{display:flex;gap:12px;padding:10px;border-radius:12px;background:var(--s1);color:inherit;text-decoration:none;align-items:flex-start}.nwi:hover{background:var(--s2)}
+.nwi img{width:120px;height:72px;object-fit:cover;border-radius:8px;flex:none}.nwi p{margin:4px 0;color:var(--mute);font-size:13px}.nwi b{font-size:15px}
+.bxg{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.bxc{display:flex;gap:12px;padding:10px;border-radius:14px;background:var(--s1);cursor:pointer;text-align:left;border:0;color:inherit;font:inherit;width:100%}
+.bxc:hover{background:var(--s2)}.bxc img,.bxc .lvp{width:84px;height:126px;object-fit:cover;border-radius:8px;flex:none}.bxc .amt{font-size:20px;font-weight:700;margin:4px 0}
+@media(max-width:600px){.nwi img{width:90px;height:60px}}</style>`;
+async function boxView(){
+  const rg=UI.boxRegion||'in';
+  $('#m').innerHTML=CIN_CSS+`<div class="row" style="gap:10px;margin-bottom:12px"><div class="seg" id="bxr">${[['in',T('India')],['us',T('USA')]].map(([k,n])=>`<button class="${k===rg?'on':''}" data-r="${k}">${n}</button>`).join('')}</div><span class="grow"></span><span class="mute" id="bxs"></span></div><div id="bxb">${skel(3)}</div>`;
+  $('#bxr').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;UI.boxRegion=b.dataset.r;saveUI();boxView()};
+  let d;try{d=await api('/api/cinema/box?region='+rg)}catch(e){$('#bxb').innerHTML=`<div class="panel">${esc(e.message)}</div>`;return}
+  if(tab!=='box')return;
+  const films=d.films||[];
+  $('#bxb').innerHTML=(!d.tmdb?`<div class="panel warn" style="margin-bottom:12px">${T('Add a TMDB key in Settings → Lists to see the films in cinemas; the box-office reports below work without it.')}</div>`:'')+
+    (films.length?`<div class="bxg">${films.map((f,i)=>`<button class="bxc" data-i="${i}">${f.poster?`<img src="${esc(f.poster)}" alt="" loading="lazy">`:`<div class="lvp">${esc(f.title)}</div>`}
+      <div style="min-width:0;flex:1"><b style="font-size:15px">${esc(f.title)}</b><div class="mute" style="font-size:12px">${f.date?new Date(f.date).toLocaleDateString(undefined,{day:'numeric',month:'short'}):''}${f.day?` · ${T('Day')} ${f.day}`:''}${f.lang&&f.lang!=='en'&&f.lang!=='hi'?' · '+esc(f.lang.toUpperCase()):''}</div>
+      ${f.latest&&f.latest.amount?`<div class="amt">${esc(f.latest.amount)}</div>`:f.revenue?`<div class="amt">${moneyT(f.revenue)}</div>`:`<div class="mute" style="margin:6px 0">${T('No figures yet')}</div>`}
+      ${f.revenue&&f.latest&&f.latest.amount?`<div class="mute" style="font-size:12px">${T('Worldwide')} ${moneyT(f.revenue)} (TMDB)</div>`:f.revenue?`<div class="mute" style="font-size:12px">${T('Worldwide, TMDB')}</div>`:''}
+      ${f.budget?`<div class="mute" style="font-size:12px">${T('Budget')} ${moneyT(f.budget)}</div>`:''}
+      ${f.latest?`<a href="${esc(f.latest.link)}" target="_blank" rel="noopener noreferrer nofollow" style="display:block;font-size:12px;margin-top:6px" data-ext>${esc(f.latest.title.length>110?f.latest.title.slice(0,110)+'…':f.latest.title)} <span class="mute">· ${esc(f.latest.source)} ${agoT(f.latest.at)}</span></a>`:''}</div></button>`).join('')}</div>`:d.tmdb?`<div class="panel mute">${T('No new films found in cinemas right now.')}</div>`:'')+
+    `<h2 class="sec" style="margin-top:22px">${T('Box-office reports')}</h2>`+((d.news||[]).length?`<div class="nwl">${d.news.map(newsRow).join('')}</div>`:`<div class="panel mute">${T('No box-office reports could be read right now.')}</div>`);
+  $('#bxs').textContent=rg==='in'?T('Indian cinemas'):T('US cinemas');
+  $('#bxb').onclick=e=>{if(e.target.closest('a[data-ext]'))return;const b=e.target.closest('[data-i]');if(!b)return;const f=films[+b.dataset.i];openTitle('movie',f.tmdb,()=>titlePage('movie',f.tmdb,{title:f.title}))};
+}
+async function newsView(){
+  const tb=UI.newsTab||'bollywood';
+  $('#m').innerHTML=CIN_CSS+`<div class="row" style="gap:10px;margin-bottom:12px"><div class="seg" id="nwt">${[['bollywood','Bollywood'],['hollywood','Hollywood'],['events',T('Events & awards')]].map(([k,n])=>`<button class="${k===tb?'on':''}" data-t="${k}">${n}</button>`).join('')}</div><span class="grow"></span><button id="nwr">${ic('refresh')}${T('Refresh')}</button></div><div id="nwb">${skel(3)}</div>`;
+  $('#nwt').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;UI.newsTab=b.dataset.t;saveUI();newsView()};
+  $('#nwr').onclick=()=>newsView();
+  let d;try{d=await api('/api/cinema/news?tab='+tb)}catch(e){$('#nwb').innerHTML=`<div class="panel">${esc(e.message)}</div>`;return}
+  if(tab!=='news')return;
+  const soon=d.soon||[];
+  $('#nwb').innerHTML=(soon.length?`<h2 class="sec" style="margin-top:0">${T('In cinemas soon')}</h2><div class="strip" style="margin-bottom:16px">${soon.map((f,i)=>`<button class="lvc" data-s="${i}" style="all:unset;cursor:pointer;width:120px;flex:none;display:flex;flex-direction:column;gap:4px">${f.poster?`<img src="${esc(f.poster)}" alt="" loading="lazy" style="width:120px;height:180px;object-fit:cover;border-radius:10px">`:`<div class="lvp">${esc(f.title)}</div>`}<b style="font-size:13px">${esc(f.title)}</b><small class="mute">${new Date(f.date).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})} · ${f.region==='IN'?T('India'):T('USA')}</small></button>`).join('')}</div>`:'')+
+    ((d.items||[]).length?`<div class="nwl">${d.items.map(newsRow).join('')}</div>`:`<div class="panel mute">${T('No news could be read right now. The news sites may be unreachable from your server.')}</div>`)+
+    (d.sources&&d.sources.length?`<p class="mute" style="font-size:12px;margin-top:14px">${T('From')} ${d.sources.map(esc).join(', ')}. ${T('Headlines link to the articles on their sites.')}</p>`:'');
+  $('#nwb').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const f=soon[+b.dataset.s];openTitle('movie',f.tmdb,()=>titlePage('movie',f.tmdb,{title:f.title}))};
+}
 // On the way: its own page in the menu (Downloads group), for everything Sonarr and Radarr are busy with.
 function otwView(){
   $('#m').innerHTML='<div class="panel" id="pipe"><span class="mute">'+T('Loading')+'</span></div>';

@@ -236,6 +236,15 @@ The front door: what's playing and who is watching (with *End stream* and a mess
 |---|---|
 | ![Catch me up](docs/screenshots/catch-me-up.png) | ![Gaps in shows](docs/screenshots/gaps.png) |
 
+### Cinema: box office and film news
+
+- **Box office**: films newly in cinemas in India or the US, with what they have taken so far (the newest figure from the box-office reports, like *₹312 crore* or *$58 million*, plus TMDB's worldwide takings and budget), the day of their run, and the latest box-office reports.
+- **Film news**: Bollywood, Hollywood, and **Events & awards** (nominations, festivals, premieres, trailer launches) with the films coming to cinemas in the next two weeks. From the news sites' own feeds; every headline opens its article.
+
+| | |
+|---|---|
+| ![Box office](docs/screenshots/box-office.png) | ![Film news](docs/screenshots/film-news.png) |
+
 ### Ask for it, and follow it all the way
 
 Anyone can ask for a show or movie. Admins approve or decline, or let a profile approve itself. A request doesn't just say "pending": it shows where it really is, from *Requested* and *Approved* through *Looking for a download*, *Downloading* (how far, how long), *Copying to the library* and *In the library* to *Available*.

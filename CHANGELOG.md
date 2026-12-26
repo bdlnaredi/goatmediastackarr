@@ -4,6 +4,7 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Cinema, a new part of the menu.** **Box office**: films newly in cinemas in India or the US, newest and most talked about first, with what they have taken (the latest figure from the box-office reports, like *₹312 crore* or *$58 million*, and TMDB's worldwide takings and budget), the day of their run, and the box-office reports themselves. **Film news**: the latest from Bollywood and Hollywood, and an *Events & awards* tab (award nominations, festivals, premieres, trailer launches) with the films coming to cinemas in the next two weeks. From the news sites' own feeds (Bollywood Hungama, Koimoi, Times of India, Rediff, Filmfare, Deadline, Variety, TheWrap, The Hollywood Reporter); each headline opens its article. The films in cinemas need a TMDB key (Settings → Lists).
 ## v1.0.45.9 — 2026-12-25
 
 - **Player: sound and subtitles.** The player's menu lists the film's sound tracks and subtitles (Hindi, English, …) and switches while it plays; the language you pick is kept for the next episode and next time.

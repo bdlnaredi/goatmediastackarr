@@ -181,6 +181,16 @@ const ipOf = req => TRUST ? String(req.headers['cf-connecting-ip'] || String(req
 const mkUser = (name, pw, role) => { const salt = uid(); return { id: uid(), name, role, salt, hash: hash(pw, salt), access: [] }; };
 // Trending / popular / anticipated lists. The keys are the admin's own, kept in settings; the sites can be moved with TRAKT_URL, TMDB_URL and TVDB_URL.
 const listKeys = () => { const l = (db.settings || {}).lists || {}; return { trakt: String((l.trakt || {}).id || ''), tmdb: String((l.tmdb || {}).key || ''), tvdb: String((l.tvdb || {}).key || '') }; };
+// Box office and film news (Cinema in the menu): the news sites' feeds, and TMDB for the films in cinemas.
+const cinema = require('./lib/cinema').create({
+  fetch: async url => {
+    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (GoatMediaStackarr news reader)', Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const t = await r.text(); return t.length > 4e6 ? t.slice(0, 4e6) : t;
+  },
+  tmdb: (path, params) => listKeys().tmdb ? lists.raw(path, params) : Promise.resolve(null),
+  log: m => console.error(m),
+});
 const lists = listsLib.create({ keys: listKeys, file: path.join(DATA, 'lists-cache.json'),
   urls: new Proxy({}, { get: (_, k) => String(process.env[k.toUpperCase() + '_URL'] || (DEMO ? `http://127.0.0.1:${PORT}/__demo/${k}` : { trakt: 'https://api.trakt.tv', tmdb: 'https://api.themoviedb.org/3', tvdb: 'https://api4.thetvdb.com/v4' }[k])).replace(/\/+$/, '') }),
   seerrPoster: async (kind, id) => { const s = db.services.find(x => x.type === 'seerr'); if (!s) return ''; const r = await fetch(`${s.url.replace(/\/+$/, '')}/api/v1/${kind === 'tv' ? 'tv' : 'movie'}/${id}`, { signal: AbortSignal.timeout(8000), headers: { 'X-Api-Key': s.apiKey } }); return r.ok ? ((await r.json()).posterPath || '') : ''; } });
@@ -6269,6 +6279,20 @@ const goatServer = http.createServer(async (req, res) => {
       const s = svcOf(r[1], 'qbittorrent'); if (!s) return send(res, 404, { error: 'Not found' });
       const v = await vpnStatus(s);
       return send(res, 200, { vpn: v.vpn, conn: v.conn, ip: v.ip ? v.ip.replace(/\.\d+$/, '.x') : '' });
+    }
+    // Cinema: films newly in cinemas (India or the US) with their takings, and the box-office headlines.
+    if (p === '/api/cinema/box' && m === 'GET') {
+      if (me.kids) return send(res, 403, { error: 'Not on a kids profile.' });
+      const region = new URL(req.url, 'http://x').searchParams.get('region') === 'us' ? 'us' : 'in';
+      if (DEMO) return send(res, 200, require('./lib/demo').cinemaBox(region));
+      try { return send(res, 200, { ...(await cinema.boxOffice(region)), tmdb: !!listKeys().tmdb }); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+    // Cinema: Bollywood and Hollywood news, and events and awards (with the films coming to cinemas soon).
+    if (p === '/api/cinema/news' && m === 'GET') {
+      if (me.kids) return send(res, 403, { error: 'Not on a kids profile.' });
+      const t = new URL(req.url, 'http://x').searchParams.get('tab'), tab = ['bollywood', 'hollywood', 'events'].includes(t) ? t : 'all';
+      if (DEMO) return send(res, 200, require('./lib/demo').cinemaNews(tab));
+      try { return send(res, 200, await cinema.news(tab)); } catch (e) { return send(res, 502, { error: e.message }); }
     }
     if (p === '/api/discover' && m === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams;

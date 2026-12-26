@@ -566,4 +566,34 @@ function create(opts = {}) {
   const fanarts = () => [...st.shows.map(x => fan(x.title, x.hue, x.id)), ...st.movies.map(x => fan(x.title, x.hue, x.id + 1))];
   return { handle, state: st, fanarts };
 }
-module.exports = { create, svg };
+// Cinema (Box office, Film news) in the demo: made-up films and headlines, no network.
+function cinemaBox(region) {
+  const now = Date.now(), d = n => new Date(now - n * 864e5).toISOString().slice(0, 10), IN = region !== 'us';
+  const f = (tmdb, title, days, hue, rev, bud, amt, head, src) => ({ tmdb, title, date: d(days), day: days + 1, poster: svg(title, hue), rating: 7.2, revenue: rev, budget: bud, lang: IN ? 'hi' : 'en',
+    latest: head ? { title: head, link: 'https://example.org/box-office', source: src, at: now - 5 * 3600e3, amount: amt } : null, mentions: head ? 3 : 0 });
+  const films = IN ? [
+    f(9101, 'Monsoon Express', 10, 25, 61000000, 18000000, '₹312.4 crore', 'Monsoon Express Box Office Day 11: Crosses ₹312.4 crore worldwide, second weekend holds strong', 'Koimoi'),
+    f(9102, 'Kesariya Nights', 3, 340, 0, 0, '₹38.6 crore', 'Kesariya Nights opening weekend: ₹38.6 crore net in India', 'Bollywood Hungama'),
+    f(9103, 'The Last Ferry', 17, 200, 12000000, 9000000, '₹96 crore', 'The Last Ferry Box Office Day 18: Inches towards ₹100 crore', 'Koimoi'),
+    f(9104, 'Glass Meridian', 24, 270, 0, 0, '', '', '')]
+    : [f(9201, 'Harbor Lights: The Movie', 9, 210, 241000000, 120000000, '$41 million', "Box Office: 'Harbor Lights' tops second weekend with $41 million", 'Deadline'),
+      f(9202, 'Iron Orchard', 2, 15, 0, 150000000, '$58 million', "'Iron Orchard' opens to $58 million domestic", 'Deadline'),
+      f(9203, 'Paper Moons', 16, 300, 88000000, 35000000, '', '', '')];
+  const news = films.filter(x => x.latest).map(x => ({ title: x.latest.title, link: x.latest.link, img: '', at: x.latest.at, summary: 'The weekend\u2019s numbers, city by city.', source: x.latest.source, kind: IN ? 'bollywood' : 'hollywood', box: true }));
+  return { region: IN ? 'IN' : 'US', films, news, tmdb: true };
+}
+function cinemaNews(tab) {
+  const now = Date.now(), n = (h, title, source, kind, summary, hue) => ({ title, link: 'https://example.org/news', img: svg(title.split(' ').slice(0, 2).join(' '), hue, 1), at: now - h * 3600e3, summary, source, kind, box: false });
+  const all = [
+    n(1, 'Monsoon Express team celebrates success with a special screening in Mumbai', 'Bollywood Hungama', 'bollywood', 'The cast and crew came together at a packed screening on Friday night.', 25),
+    n(3, 'Filmfare Awards 2027: nominations announced, Monsoon Express leads with 11', 'Filmfare', 'bollywood', 'The ceremony takes place in Mumbai next month.', 45),
+    n(5, 'Kesariya Nights trailer launch: the lead pair talks about the film\u2019s music', 'Times of India', 'bollywood', 'The trailer launch event was held in Delhi.', 340),
+    n(2, 'Iron Orchard sequel set for summer 2028', 'Deadline', 'hollywood', 'The studio confirmed the date on Thursday.', 15),
+    n(6, 'Golden Globes: the full list of nominees', 'Variety', 'hollywood', 'Harbor Lights and Paper Moons lead the film categories.', 210),
+    n(9, 'Paper Moons director on making a film in one take', 'The Hollywood Reporter', 'hollywood', 'An interview about the year\u2019s most talked-about indie.', 300)];
+  const EV = /award|screening|trailer launch|globes|nominat/i;
+  const items = tab === 'events' ? all.filter(x => EV.test(x.title)) : tab === 'bollywood' || tab === 'hollywood' ? all.filter(x => x.kind === tab) : all;
+  const soon = tab === 'events' ? [{ tmdb: 9301, title: 'Winter Raag', date: new Date(now + 4 * 864e5).toISOString().slice(0, 10), poster: svg('Winter Raag', 190), region: 'IN', lang: 'hi' }, { tmdb: 9302, title: 'North Signal', date: new Date(now + 9 * 864e5).toISOString().slice(0, 10), poster: svg('North Signal', 230), region: 'US', lang: 'en' }] : [];
+  return { items, soon, sources: [...new Set(items.map(x => x.source))] };
+}
+module.exports = { create, svg, cinemaBox, cinemaNews };

@@ -210,7 +210,9 @@ function create(o) {
     return get(url, opt, 'TMDB');
   }
 
-  return { list, warm, enabled, details, providers, search, season, keywords, byKeywords, providerList, findImdb, person, collection, recommendations, byMaker, LISTS, NAMES };
+  // Any TMDB list or page, as TMDB gives it (Box office: films in cinemas, their takings).
+  const raw = (path, params) => { const [url, opt] = tmdbAuth(path, params); return get(url, opt, 'TMDB'); };
+  return { raw, list, warm, enabled, details, providers, search, season, keywords, byKeywords, providerList, findImdb, person, collection, recommendations, byMaker, LISTS, NAMES };
 }
 
 module.exports = { create, LISTS, NAMES };

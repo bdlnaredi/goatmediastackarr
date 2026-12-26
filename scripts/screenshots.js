@@ -130,6 +130,8 @@ function goatDemo() {
       await api('PUT', '/api/me/spoilers', { on: true });
       await go(page, '/dashboard'); await sleep(1500); await el('#fest', 'festival-row'); await el('#pipeh', 'on-the-way-home');
       await go(page, '/on-the-way'); await sleep(1500); await shot(page, 'on-the-way');
+  await go(page, '/box-office'); await sleep(2000); await shot(page, 'box-office');
+  await go(page, '/film-news'); await sleep(2000); await shot(page, 'film-news');
       await go(page, '/library'); await page.locator('#g [data-v]').first().click(); await sleep(2500); await shot(page, 'show-page');
       const cu = page.locator('#lcu'); if (await cu.count()) { await cu.click(); await shot(page, 'catch-me-up'); await close(); }
       await go(page, '/settings/rules'); await sleep(1500); await shot(page, 'download-rules');
