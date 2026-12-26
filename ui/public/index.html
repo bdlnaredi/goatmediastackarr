@@ -1762,7 +1762,7 @@ function foldify(root,key,hint){
 }
 async function stRules(){
   foldify($('#m'),'rules','Find a setting: audio, seeding, speed…');
-  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel([]);langPrefPanel();importAlertPanel([]);camPanel();packPanel();return}
+  const s=first('qbittorrent');if(!s){$('#m').innerHTML=`<div class="panel">Connect qBittorrent for the speed schedule and seeding limits.</div>`;pubStopPanel([]);dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();seedGoalsPanel([]);langPrefPanel();importAlertPanel([]);camPanel();packPanel();return}
   $('#m').innerHTML=skel(3);
   let sch,rules,meta;
   try{[sch,rules,meta]=await Promise.all([api(`/api/qb/${s.id}/schedule`),api('/api/seedrules'),api(`/api/qb/${s.id}/meta`)])}catch(x){$('#m').innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
@@ -1809,7 +1809,7 @@ async function stRules(){
     if(list.some(r=>r.action==='delete')&&!confirm(T('A rule deletes torrents and their files when it is met. Save it?')))return;
     const cats=list.map(r=>r.category);if(new Set(cats).size<cats.length){toast(T('Two rules for the same category: keep one'),'bad');return}
     try{await api('/api/seedrules','PUT',{rules:list});toast(T('Rules saved. They apply within a minute.'),'ok')}catch(x){toast(x.message,'bad')}};
-  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();dlRemovePanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importAlertPanel(meta.categories.map(c=>c.name));camPanel();packPanel();
+  pubStopPanel(meta.categories.map(c=>c.name));dlRulesPanel();ratioPanel();loginsPanel();flPanel();leavingPanel();powerPanel();energyPanel();streamingPanel();saverPanel();seedGoalsPanel(meta.categories.map(c=>c.name));langPrefPanel();importAlertPanel(meta.categories.map(c=>c.name));camPanel();packPanel();
 }
 // Tracker seeding goals: each tracker's own rule (ratio, days, or both); finished movies and shows are removed once it is met.
 // Preferred audio language: the original language always; dual or multi audio when you add languages.
@@ -2261,26 +2261,6 @@ async function pubStopPanel(catNames){
     box.querySelector('#pss').onclick=async()=>{const b={on:box.querySelector('#pso').checked,action:box.querySelector('#psa').value,cats:[...box.querySelectorAll('[data-pc]:checked')].map(x=>x.dataset.pc)};
       try{c=await api('/api/pubstop','PUT',b);toast(T('Saved'),'ok');draw()}catch(x){toast(x.message,'bad')}}};
   draw();
-}
-// Settings → Download rules → Removing downloads: an on/off switch for each part.
-async function dlRemovePanel(){
-  const box=document.createElement('div');box.className='panel';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box);
-  let c;try{c=await api('/api/dlremove')}catch(x){box.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
-  const sw=(k,t,d)=>`<label class="chk" style="display:flex;align-items:flex-start;gap:10px;margin:0 0 12px"><input type="checkbox" data-rk="${k}" ${c[k]?'checked':''} style="margin-top:3px"><span><b style="font-weight:600">${T(t)}</b><br><span class="mute" style="font-size:13px">${T(d)}</span></span></label>`;
-  box.innerHTML=`<h3 style="margin-top:0">${T('Removing downloads')}</h3>
-    <p class="mute" style="margin-top:0">${T('How Remove works on the Downloads page, for everyone who may remove downloads.')}</p>
-    ${sw('ask','Ask what to do when removing','A dialog with the choices below. Off: one short question, and the choices below are used as they are.')}
-    <div style="margin:0 0 6px 28px"><div class="mute" style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:8px">${T('Ticked to start with')}</div>
-    ${sw('files','Delete the downloaded files','The copies Sonarr and Radarr imported into the library always stay.')}
-    ${sw('arr','Also remove from Sonarr / Radarr','Takes it off their queue, so they do not keep waiting for it.')}
-    ${sw('block','Blocklist the release','Sonarr and Radarr will not pick the same release again.')}
-    ${sw('search','Search for another','Sonarr or Radarr looks for a different release right away.')}</div>
-    ${sw('multi','Select several at once','Tick boxes on each download, with Select all, and Shift-click to take a whole range.')}
-    ${sw('bg','Remove in the background','The downloads leave the list at once and the removing carries on behind, so the page never waits or freezes. Off: the page waits until it is done.')}
-    <p class="mute" style="font-size:13px">${T('Removing finished downloads by themselves, after import and seeding: see “Remove after the tracker’s seeding goal” below.')}</p>
-    <div class="row"><button class="primary" id="rms">${T('Save')}</button></div>`;
-  box.querySelector('#rms').onclick=async()=>{const b={};box.querySelectorAll('[data-rk]').forEach(x=>b[x.dataset.rk]=x.checked);
-    try{DLRM=await api('/api/dlremove','PUT',b);toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
 }
 async function seedGoalsPanel(catNames,box){
   if(!box){box=document.createElement('div');box.className='panel sgp';box.style.cssText='max-width:760px;margin-top:16px';$('#m').append(box)}
@@ -3161,30 +3141,20 @@ function limWhen(l){
   return [l.from?`${l.from}–${l.to}`:'',dt].filter(Boolean).join(', ')||'all the time';
 }
 // Torrent actions; removing ones that have not met their tracker's seeding rule yet asks first.
-// Removing downloads: the choices set in Settings → Download rules → Removing downloads (read once per visit).
-let DLRM=null;
-const dlRm=async()=>DLRM||(DLRM=await api('/api/dlremove').catch(()=>({ask:true,files:false,arr:true,block:false,search:false,multi:true,bg:true})));
-// The Remove dialog: keep or delete the files; also take it off Sonarr's/Radarr's queue, blocklist the release and search
-// for another (shown when they are waiting for it). Resolves to the choices, or null when cancelled.
-function removeDialog(names,appName,tracked){return new Promise(async done=>{
-  const c=await dlRm(),n=names.length,what=n===1?'this download':n+' downloads';
-  if(!c.ask){done(confirm(`Remove ${what} from ${appName}?${c.files?'\n\nThe downloaded files are deleted too.':''}`)?{files:c.files,arr:c.arr,block:c.block,search:c.search}:null);return}
-  const o=modal(`<h2 style="margin-top:0">Remove ${what}?</h2>
-    <div class="mute" style="max-height:120px;overflow:auto;margin:-4px 0 14px;font-size:13px">${names.slice(0,8).map(x=>`<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x)}</div>`).join('')}${n>8?`<div>…and ${n-8} more</div>`:''}</div>
-    <div class="rmo">
-      <label class="chk"><input type="checkbox" id="rmf" ${c.files?'checked':''}><span><b>Delete the downloaded files</b><small>Off: the files stay on the disk. Copies Sonarr or Radarr already imported into the library always stay.</small></span></label>
-      ${`<label class="chk"><input type="checkbox" id="rma" ${c.arr||c.block?'checked':''}><span><b>Also remove from Sonarr / Radarr</b><small>${tracked?(tracked===n?(n===1?'It is':'They are'):tracked+' of them are')+' on their queue; this takes '+(tracked===1?'it':'them')+' off, so they stop waiting for '+(tracked===1?'it':'them')+'.':'Takes it off their queue, if they are waiting for it.'}</small></span></label>
-      <label class="chk"><input type="checkbox" id="rmb" ${c.block?'checked':''}><span><b>Blocklist this release</b><small>Sonarr and Radarr will not pick the same release again.</small></span></label>
-      <label class="chk"><input type="checkbox" id="rms" ${c.search?'checked':''}><span><b>Search for another</b><small>Looks for a different release right away.</small></span></label>`}
-    </div>
-    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="ghost" data-x>Cancel</button><button class="danger" id="rmgo">${ic('trash')}Remove</button></div>`);
-  const $r=q=>o.querySelector(q),A=$r('#rma'),B=$r('#rmb'),S=$r('#rms');
-  // Blocklisting and searching again go through Sonarr/Radarr, so they turn "also remove" on.
-  const sync=()=>{if(!A)return;if(B.checked||S.checked)A.checked=true};if(A){B.onchange=S.onchange=sync;A.onchange=()=>{if(!A.checked)B.checked=S.checked=false}}
+// Removing downloads: one question, with the downloaded files or without. Sonarr and Radarr are told too, so they stop
+// waiting for it (no blocklisting, no new search). Removing carries on in the background.
+const dlRm=async()=>({bg:true,multi:true});
+function removeDialog(names,appName,tracked){return new Promise(done=>{
+  const n=names.length,what=n===1?T('this download'):n+' '+T('downloads');
+  const o=modal(`<h2 style="margin-top:0">${T('Remove')} ${what}?</h2>
+    <div class="mute" style="max-height:120px;overflow:auto;margin:-4px 0 14px;font-size:13px">${names.slice(0,8).map(x=>`<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x)}</div>`).join('')}${n>8?`<div>…${T('and')} ${n-8} ${T('more')}</div>`:''}</div>
+    <p style="margin:0 0 4px">${T('Delete the downloaded files too?')}</p>
+    <p class="mute" style="margin:0;font-size:13px">${T('Copies already imported into the library always stay.')}</p>
+    <div class="row" style="justify-content:flex-end;margin-top:16px;gap:8px;flex-wrap:wrap"><button class="ghost" data-x>${T('Cancel')}</button><button id="rmk">${T('Keep the files')}</button><button class="danger" id="rmd">${ic('trash')}${T('Delete the files')}</button></div>`);
   let ans=null;const close=o.close;o.close=()=>{close();done(ans)};
-  $r('[data-x]').onclick=()=>o.close();
-  $r('#rmgo').onclick=()=>{ans={files:$r('#rmf').checked,arr:!!(A&&A.checked),block:!!(B&&B.checked),search:!!(S&&S.checked)};o.close()};
-  $r('#rmgo').focus();
+  const go=files=>()=>{ans={files,arr:true,block:false,search:false};o.close()};
+  o.querySelector('[data-x]').onclick=()=>o.close();o.querySelector('#rmk').onclick=go(false);o.querySelector('#rmd').onclick=go(true);
+  o.querySelector('#rmk').focus();
 })}
 async function qbAct(sid,b){
   try{return await api(`/api/qb/${sid}/act`,'POST',b)}

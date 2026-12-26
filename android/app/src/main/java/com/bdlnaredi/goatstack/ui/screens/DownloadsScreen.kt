@@ -276,11 +276,6 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
     var filter by rememberSaveable { mutableStateOf("active") }
     var deleting by remember { mutableStateOf<Torrent?>(null) }
     var early by remember { mutableStateOf<Triple<Torrent, Boolean, String>?>(null) }
-    var withFiles by remember { mutableStateOf(false) }
-    // The Remove dialog's other choices: off Sonarr's/Radarr's queue, blocklist the release, search for another.
-    var withArr by remember { mutableStateOf(true) }
-    var withBlock by remember { mutableStateOf(false) }
-    var withSearch by remember { mutableStateOf(false) }
     var cat by rememberSaveable { mutableStateOf<String?>(null) }
     var trk by rememberSaveable { mutableStateOf<String?>(null) }
     var managing by remember { mutableStateOf(false) }
@@ -393,7 +388,7 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
                                     DropdownMenuItem(text = { Text("Category…") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) }, onClick = { menu = false; moving = t })
                                     if (ctx.user.admin && qbit && t.done) DropdownMenuItem(text = { Text("Import to library") }, leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = { menu = false; importing = t })
                                     if (ctx.user.can("remove")) DropdownMenuItem(text = { Text("Remove", color = g.bad) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = g.bad) },
-                                        onClick = { menu = false; withFiles = false; if (ctx.prefs.confirmRemove) deleting = t else act("delete", t, "Removed") })
+                                        onClick = { menu = false; deleting = t })
                                 }
                             }
                         }
@@ -426,14 +421,10 @@ private fun Torrents(sid: String, qbit: Boolean = true) {
             onYes = { early = null; act("delete", t, "Removed", files = files, force = true) }, onNo = { early = null; toast("Kept, so it can finish seeding") })
     }
     deleting?.let { t ->
-        Confirm("Remove this download?", t.name, "Remove", danger = true,
-            extra = {
-                CheckLine("Also delete the downloaded files", withFiles, danger = true) { withFiles = it }
-                CheckLine("Also remove from Sonarr / Radarr", withArr) { withArr = it; if (!it) { withBlock = false; withSearch = false } }
-                CheckLine("Blocklist this release", withBlock) { withBlock = it; if (it) withArr = true }
-                CheckLine("Search for another", withSearch) { withSearch = it; if (it) withArr = true }
-            },
-            onYes = { deleting = null; act("delete", t, if (withBlock || withSearch) "Removed · Sonarr/Radarr will look for another" else "Removed", files = withFiles, arr = withArr, block = withBlock, search = withSearch) }, onNo = { deleting = null })
+        // One question: with the downloaded files or without (Sonarr and Radarr are told, so they stop waiting for it).
+        Confirm("Remove this download?", t.name + "\n\nDelete the downloaded files too? Copies already imported into the library always stay.", "Delete the files", danger = true,
+            extra = { com.bdlnaredi.goatstack.ui.GhostButton("Keep the files", onClick = { deleting = null; act("delete", t, "Removed", arr = true) }) },
+            onYes = { deleting = null; act("delete", t, "Removed with its files", files = true, arr = true) }, onNo = { deleting = null })
     }
 }
 

@@ -66,7 +66,6 @@ fun DownloadRulesScreen() {
     val toast = toaster()
     val rules = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/dlrules") }
     val pub = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/pubstop") }
-    val rm = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/dlremove") }
     val sv = rememberLoad(Unit) { ctx.api.get<JsonObject>("/api/saver") }
     fun save(path: String, body: JsonObject, reload: () -> Unit) = scope.launch {
         try { ctx.api.send("PUT", path, body); toast(tr("Saved")) } catch (e: Exception) { toast(e.message ?: "Could not save") }
@@ -137,21 +136,6 @@ fun DownloadRulesScreen() {
                         Text(tr(if (run != null || d.b("force")) "Pause until tomorrow night" else "Run now"), color = g.primary)
                     }
                     Text(tr("When, which files and the quality: on the web page."), color = g.muted, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-        item {
-            LoadView(rm, Modifier.padding(16.dp)) { c ->
-                val setRm = { k: String, v: Boolean -> save("/api/dlremove", c.with(k, v), rm.reload) }
-                Part("Removing downloads", "How Remove works on the Downloads page.") {
-                    Toggle("Ask what to do when removing", c.b("ask")) { setRm("ask", it) }
-                    Text(tr("Ticked to start with"), style = MaterialTheme.typography.labelLarge, color = g.muted, modifier = Modifier.padding(top = 8.dp))
-                    CheckLine(tr("Delete the downloaded files"), c.b("files")) { setRm("files", it) }
-                    CheckLine(tr("Also remove from Sonarr / Radarr"), c.b("arr")) { setRm("arr", it) }
-                    CheckLine(tr("Blocklist the release"), c.b("block")) { setRm("block", it) }
-                    CheckLine(tr("Search for another"), c.b("search")) { setRm("search", it) }
-                    Toggle("Select several at once (web page)", c.b("multi")) { setRm("multi", it) }
-                    Toggle("Remove in the background", c.b("bg")) { setRm("bg", it) }
                 }
             }
         }

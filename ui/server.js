@@ -3294,9 +3294,6 @@ async function catLimitPass(only) {
     if (JSON.stringify(now) !== JSON.stringify([...held].sort())) { db.settings.catLimitHeld = { ...heldAll, [s.id]: now }; if (!now.length) delete db.settings.catLimitHeld[s.id]; save(); }
   } catch {}
 }
-// Removing downloads: what the Remove dialog offers, and its starting choices (Settings → Download rules → Removing downloads).
-const DLRM_DEF = { ask: true, files: false, arr: true, block: false, search: false, multi: true, bg: true };
-const dlRemoveCfg = () => ({ ...DLRM_DEF, ...(db.settings.dlRemove || {}) });
 // Takes the torrents off Sonarr's, Radarr's and Lidarr's queues (the files stay for the download app to deal with),
 // blocklisting the release and searching for another when asked. Returns how many queue items were removed.
 async function arrQueueRemove(hashes, { block = false, search = false } = {}) {
@@ -3659,7 +3656,7 @@ async function seedRulesRun() {
   // A torrent no longer in qBittorrent is forgotten.
   if (have.size) for (const h of Object.keys(done)) if (!have.has(h)) delete done[h];
   if (acted.length) {
-    db.seedLog = [...acted, ...(db.seedLog || [])].slice(0, 100);
+    db.seedRuleLog = [...acted, ...(db.seedRuleLog || [])].slice(0, 100);
     feed('@admins', 'info', 'Seeding rules', acted.length === 1 ? `${acted[0].name}: ${acted[0].action === 'stop' ? 'stopped' : acted[0].action === 'remove' ? 'removed' : 'deleted with its files'} (${acted[0].why})` : `${acted.length} torrents reached their seeding rule`, 'downloads');
   }
   save(); return acted;
@@ -9101,13 +9098,6 @@ const goatServer = http.createServer(async (req, res) => {
       if (db.settings.pubStop.on) pubStop().catch(() => {});
       return send(res, 200, { ...pubStopCfg(), log: (db.pubLog || []).slice(0, 20) });
     }
-    if (p === '/api/dlremove' && m === 'GET') return send(res, 200, dlRemoveCfg());
-    if (p === '/api/dlremove' && m === 'PUT') {
-      if (adminOnly()) return;
-      const b = await readBody(req); db.settings.dlRemove = Object.fromEntries(Object.keys(DLRM_DEF).map(k => [k, b[k] === undefined ? dlRemoveCfg()[k] : !!b[k]])); save();
-      audit(me.name, 'Changed how downloads are removed', Object.entries(db.settings.dlRemove).filter(([, v]) => v).map(([k]) => k).join(', ') || 'all off');
-      return send(res, 200, dlRemoveCfg());
-    }
     if (p === '/api/seedgoals' && m === 'GET') return send(res, 200, { cfg: seedCfg(), log: (db.seedLog || []).slice(0, 50), last: db.seedLast || null, every: Math.round(SEED_MS / 60000), presets: SEED_PRESETS });
     // Your private trackers in Prowlarr, each with the rules known for it (or for the site software it runs on).
     if (p === '/api/seedgoals/suggest' && m === 'GET') {
@@ -9155,7 +9145,7 @@ const goatServer = http.createServer(async (req, res) => {
       const r2 = await seedRun(b.all ? 'due' : new Set(items)); audit(me.name, 'Removed seeded torrents by hand', String(r2.removed.length));
       return send(res, 200, { removed: r2.removed.map(x => ({ name: x.name, why: x.why, stopped: !!x.stopped })), errors: r2.errors });
     }
-    if (p === '/api/seedrules' && m === 'GET') { await seedRulesMigrate().catch(() => {}); return send(res, 200, { rules: db.seedRules, log: (db.seedLog || []).slice(0, 20) }); }
+    if (p === '/api/seedrules' && m === 'GET') { await seedRulesMigrate().catch(() => {}); return send(res, 200, { rules: db.seedRules, log: (db.seedRuleLog || []).slice(0, 20) }); }
     if (p === '/api/seedrules' && m === 'PUT') {
       const b = await readBody(req), ok = x => db.services.some(s => s.id === x.sid && s.type === 'qbittorrent');
       await seedRulesMigrate();

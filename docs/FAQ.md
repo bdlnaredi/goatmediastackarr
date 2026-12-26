@@ -267,13 +267,10 @@ Some private trackers only allow certain versions of qBittorrent, ruTorrent or D
 **How do I limit download speeds at certain hours?**
 Settings → **Download rules** has a speed schedule, and slowing downloads while someone is streaming. The Downloads page has qBittorrent's own limits and limits per category.
 
-**How do I remove downloads, and what do the choices do?**
-On the Downloads page, open a download (or tick several, then **Remove** in the bar that appears). The dialog asks:
-- **Delete the downloaded files**: off keeps them on the disk. What Sonarr or Radarr already imported into the library always stays.
-- **Also remove from Sonarr / Radarr**: takes it off their queue, so they stop waiting for it.
-- **Blocklist this release** and **Search for another**: Sonarr or Radarr won't pick that release again and look for a different one.
+**How do I remove downloads?**
+On the Downloads page, open a download (or tick several, then **Remove** in the bar that appears). It asks one thing: **Keep the files** or **Delete the files**. What Sonarr or Radarr already imported into the library always stays, and they are told the download is gone, so they stop waiting for it.
 
-Tick one box, then Shift-click another to select every download in between. Each part can be turned on or off, with the boxes ticked to start with, in Settings → **Download rules** → *Removing downloads*.
+Tick one box, then Shift-click another to select every download in between.
 
 **Can torrents from public trackers stop by themselves once they've finished?**
 Yes: Settings → **Download rules** → *Stop public torrents when done* (qBittorrent, ruTorrent and Deluge). Tick it and choose the categories (none ticked means every category). A torrent from a public tracker is stopped as soon as it finishes downloading, and torrents from private trackers keep seeding. Sonarr and Radarr still import a stopped torrent as usual. qBittorrent tells which torrents are private. Anything it can't tell about is left alone. To keep one seeding, start it again by hand (it isn't stopped twice), or give it the tag `keep-seeding`.

@@ -258,7 +258,6 @@ fun SettingsScreen() {
         item {
             GoatCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 10.dp) {
                 SettingRow(Icons.Rounded.Lock, "Hide episode stories", "Only show what an episode is about after you tap it") { Toggle(prefs.spoilers) { set(prefs.copy(spoilers = it)) } }
-                SettingRow(Icons.Rounded.Security, "Ask before removing a download", "A safety check before anything is taken out of qBittorrent") { Toggle(prefs.confirmRemove) { set(prefs.copy(confirmRemove = it)) } }
             }
         }
         item { Text("The start page is used the next time the app opens.", style = MaterialTheme.typography.labelSmall, color = g.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
