@@ -14,7 +14,7 @@ The list says for every other finished torrent why it is still there: waiting fo
 There are two sets of goals:
 
 - **Private trackers**, each with its own goal (a ratio or hours to seed), what happens when it is met (**remove** or **stop**, kept ready to seed again), and **Any other private tracker** for the rest. **Fill in a tracker's rules** knows IPTorrents, TorrentDay, TorrentLeech, SceneTime, the AvistaZ network (AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ), FileList, BeyondHD, Blutopia, Aither, LST, OnlyEncodes, Fearnopeer, DesiTorrents, PassThePopcorn, BroadcasTheNet, MoreThanTV and any other UNIT3D or Gazelle site, and says where each number comes from.
-- **Public trackers**: one rule for all of them: done as soon as they finish downloading, or after a ratio or some days; then removed or stopped.
+- **Public trackers** are not part of it: *Stop or remove public torrents when done* stops or removes them once finished, and a seeding rule can keep them to a ratio or days first.
 
 Private or public comes from the torrent itself (and from Prowlarr). Nothing is removed before Sonarr or Radarr has imported it. Copies made by cross-seed follow the goal of their own tracker, and files another torrent still seeds are kept. It works with qBittorrent, ruTorrent and Deluge.
 

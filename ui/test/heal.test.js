@@ -5,7 +5,7 @@ const http = require('node:http');
 const { boot, client, setup } = require('./helpers');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-test('failed and stuck downloads are fixed, moving ones are not, and every fix is written down', async () => {
+test('failed downloads are fixed; stuck ones are left to Stuck downloads; every fix is written down', async () => {
   let left = 500;
   const recs = () => [
     { id: 1, downloadId: 'A', title: 'Failed.Show.S01E01', status: 'failed', trackedDownloadState: 'failed', errorMessage: 'Unpacking failed', sizeleft: 100 },
@@ -27,17 +27,16 @@ test('failed and stuck downloads are fixed, moving ones are not, and every fix i
   try {
     const a = client(s.base); await setup(a);
     let r = await a.get('/api/heal');
-    assert.deepEqual(r.data.cfg, { on: true, stuck: true, failed: true, apps: true, hours: 24 }, 'on by default, 24 hours');
+    assert.deepEqual(r.data.cfg, { on: true, stuck: false, failed: true, apps: true, hours: 24 }, 'on by default; stuck downloads are not its job');
     assert.equal((await a.put('/api/heal', { on: true, stuck: true, failed: true, apps: true, hours: 2 })).data.cfg.hours, 2);
     await a.post('/api/services', { type: 'sonarr', name: 'Sonarr', url: `http://127.0.0.1:${srv.address().port}`, apiKey: 'k' });
-    for (let i = 0; i < 60 && deletes.length < 2; i++) await sleep(100);
-    await sleep(600);
-    assert.deepEqual(deletes.map(d => d[0]).sort(), [1, 2], 'only the failed and the stuck one');
+    for (let i = 0; i < 60 && deletes.length < 1; i++) await sleep(100);
+    await sleep(900);
+    assert.deepEqual(deletes.map(d => d[0]).sort(), [1], 'only the failed one');
     assert.equal(deletes[0][1], '?removeFromClient=true&blocklist=true&skipRedownload=false', 'removed, blocked, searched again');
     r = await a.get('/api/heal');
-    assert.deepEqual(r.data.log.map(x => x.title).sort(), ['Failed.Show.S01E01', 'Stuck.Show.S01E02']);
+    assert.deepEqual(r.data.log.map(x => x.title).sort(), ['Failed.Show.S01E01']);
     assert.match(r.data.log.find(x => x.title.startsWith('Failed')).what, /failed \(Unpacking failed\)/);
-    assert.match(r.data.log.find(x => x.title.startsWith('Stuck')).what, /no progress for 2 hours/);
     const n = (await a.get('/api/notifications')).data;
     assert.ok((n.items || n).some(x => /fixed by itself/.test(x.title)), 'admins are told');
     // Turned off: nothing more is touched.

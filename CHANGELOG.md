@@ -4,6 +4,10 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **One setting for each job:**
+  - **Public torrents**: the *Public trackers* step inside *Remove after the tracker's seeding goal* is gone; *Stop or remove public torrents when done* does it. A setting there moves over by itself: "as soon as it has finished" becomes that setting, and a ratio or days goal becomes a seeding rule for each category.
+  - **Stuck downloads**: Health's *Fix problems by itself* no longer removes downloads that stopped moving; *Stuck downloads* (Download rules) does it. Health still fixes failed downloads and restarts apps.
+  - **"When a seeding limit is reached"** is gone from Speed schedule: what happens when a torrent has seeded enough is set in Seeding rules.
 - **Settings that worked against each other, fixed:**
   - Recyclarr reset the scores of the sound-language formats (Preferred audio language) to 0 at every sync. It now leaves them alone, and the sound setup runs again after each sync.
   - A seeding rule (by category) could stop or remove a private tracker's torrent that its bonus slots or the ratio keeper wanted kept, and the seeding goals then started it again. Torrents of a tracker with a seeding goal are now left to that goal.

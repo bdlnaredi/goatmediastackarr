@@ -8,7 +8,7 @@ What every app writes, one at a time or **all together in time order**. Show onl
 
 - Each app's problems, folded per app, and stuck downloads.
 - Disk space with a **forecast** of when each disk fills up, and **What uses the space**.
-- **Fix problems by itself** (on by default): downloads that failed or haven't moved for a day are removed, blocked and searched again, and a built-in app that stops answering is restarted. **What it fixed** lists each one.
+- **Fix problems by itself** (on by default): downloads that failed are removed, blocked and searched again (ones that stop moving are *Stuck downloads*' job, in Download rules), and a built-in app that stops answering is restarted. **What it fixed** lists each one.
 - **Fix file permissions**, **Duplicate copies**, **Upgrades** and the **Recycle bin**.
 
 ## Alerts (Settings → Alerts)

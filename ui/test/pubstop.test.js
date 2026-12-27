@@ -29,3 +29,23 @@ test('remove (files kept) once imported; private torrents and ones still in a qu
     assert.equal((await a.get('/api/pubstop')).data.log[0].action, 'remove');
   } finally { await s.stop(); srv.close(); }
 });
+
+test('the seeding goals\' old public step moves over: "as soon as finished" to this setting, a ratio goal to a seeding rule', async () => {
+  let s = await boot(), a = client(s.base); await setup(a);
+  try {
+    const qb = (await a.post('/api/services', { type: 'qbittorrent', name: 'qB', url: 'http://127.0.0.1:9/qbittorrent', user: 'u', pass: 'p' })).data.id;
+    await s.stop();
+    const fs = require('fs'), f = require('path').join(s.dir, 'db.json'), db = JSON.parse(fs.readFileSync(f, 'utf8'));
+    db.settings.seedGoals = { on: true, cats: ['movies'], rules: [], pub: { on: true, now: true, act: 'stop' } }; fs.writeFileSync(f, JSON.stringify(db));
+    s = await boot({}, s.dir); a = client(s.base); await a.post('/api/login', { name: 'admin', password: 'correct-horse' });
+    let d; for (let i = 0; i < 80; i++) { d = (await a.get('/api/pubstop')).data; if (d.on) break; await new Promise(r => setTimeout(r, 100)); }
+    assert.deepEqual([d.on, d.action, d.cats], [true, 'stop', ['movies']]);
+    assert.equal((await a.get('/api/seedgoals')).data.cfg.pub.on, false);
+    // A ratio goal instead: a seeding rule for the category.
+    await s.stop();
+    const db2 = JSON.parse(fs.readFileSync(f, 'utf8')); db2.settings.seedGoals.pub = { on: true, now: false, ratio: 2, days: 0, how: 'either', act: 'remove' }; db2.settings.pubStop = { on: false }; fs.writeFileSync(f, JSON.stringify(db2));
+    s = await boot({}, s.dir); a = client(s.base); await a.post('/api/login', { name: 'admin', password: 'correct-horse' });
+    let rules; for (let i = 0; i < 80; i++) { rules = (await a.get('/api/seedrules')).data.rules; if (rules.length) break; await new Promise(r => setTimeout(r, 100)); }
+    assert.deepEqual(rules.map(r => [r.sid === qb, r.category, r.ratio, r.action]), [[true, 'movies', 2, 'remove']]);
+  } finally { await s.stop(); }
+});

@@ -1787,7 +1787,6 @@ async function stRules(){
     <form id="sf" style="margin:0"><label class="chk"><input type="checkbox" name="on" ${sch.on?'checked':''}>Turn the alternative limits on by schedule</label>
     <div class="row"><label class="mute">From <input type="time" name="from" value="${sch.from}"></label><label class="mute">To <input type="time" name="to" value="${sch.to}"></label>
     <label class="mute">On <select name="days"><option value="0">Every day</option><option value="1">Weekdays</option><option value="2">Weekends</option></select></label></div>
-    <label class="mute">When a seeding limit is reached <select name="action"><option value="0">Pause the torrent</option><option value="1">Remove the torrent</option></select></label>
     <div class="row"><button class="primary">Save schedule</button></div></form></div>
     <div class="panel" style="max-width:760px;margin-top:16px"><h3 style="margin-top:0">${T('Seeding rules')}</h3><p class="mute" style="margin-top:0">${T('For a category, say when a finished torrent has seeded enough (a ratio, a number of days, or both) and what then happens to it. A category\'s own rule comes before "Every torrent". Torrents tagged keep-seeding are left alone, and one you start again by hand is not stopped again. Deleted files go to the recycle bin when it is on.')}</p>
     <div id="rl3">${rules.map(ruleRow).join('')||`<p class="mute" id="rl0">${T('No rules: torrents seed as qBittorrent is set.')}</p>`}</div><div class="row" style="margin-top:12px"><button id="ar3">${ic('rq')}${T('Add a rule')}</button><button class="primary" id="sr3">${T('Save rules')}</button></div>
@@ -1798,8 +1797,8 @@ async function stRules(){
     ${services.some(x=>['plex','jellyfin','emby'].includes(x.type))?'':'<p class="mute"><b>Connect Plex or Jellyfin first</b> (Settings, then Apps) so GoatMediaStackarr can see who is streaming.</p>'}
     <label class="chk"><input type="checkbox" id="th2" ${thr.on?'checked':''} ${services.some(x=>['plex','jellyfin','emby'].includes(x.type))?'':'disabled'}>Slow downloads during Plex or Jellyfin streams</label> <span class="pill ${thr.active?'warn':''}" id="th3">${thr.active?'Slowed right now':''}</span></div>`);
   $('#th2').onchange=async e=>{try{await api('/api/throttle','PUT',{on:e.target.checked});toast(e.target.checked?'On':'Off','ok')}catch(x){toast(x.message,'bad');e.target.checked=!e.target.checked}};
-  const sf=$('#sf').elements;sf.days.value=String(Math.min(2,sch.days||0));sf.action.value=String(sch.action||0);
-  $('#sf').onsubmit=async e=>{e.preventDefault();try{await api(`/api/qb/${s.id}/schedule`,'POST',{on:sf.on.checked,from:sf.from.value,to:sf.to.value,days:+sf.days.value,action:+sf.action.value});toast('Schedule saved','ok')}catch(x){toast(x.message,'bad')}};
+  const sf=$('#sf').elements;sf.days.value=String(Math.min(2,sch.days||0));
+  $('#sf').onsubmit=async e=>{e.preventDefault();try{await api(`/api/qb/${s.id}/schedule`,'POST',{on:sf.on.checked,from:sf.from.value,to:sf.to.value,days:+sf.days.value});toast('Schedule saved','ok')}catch(x){toast(x.message,'bad')}};
   $('#ar3').onclick=()=>{const z=$('#rl0');if(z)z.remove();$('#rl3').insertAdjacentHTML('beforeend',ruleRow({category:meta.categories[0]?meta.categories[0].name:'*',ratio:'',days:'',mode:'any',action:'stop'}))};
   $('#rl3').onclick=e=>{const d=e.target.closest('[data-d]');if(d)d.closest('[data-rr]').remove()};
   const resay=e=>{const el=e.target.closest('[data-rr]');if(el)el.querySelector('[data-say]').innerHTML=ruleSay(ruleOf(el))};
@@ -2286,7 +2285,7 @@ async function seedGoalsPanel(catNames,box){
     <div class="seg sgmode" role="group" aria-label="${T('How they are removed')}"><button type="button" data-mode="0" class="${c.on?'':'on'}" aria-pressed="${!c.on}">${T('Manual')}</button><button type="button" data-mode="1" class="${c.on?'on':''}" aria-pressed="${!!c.on}">${T('Automatic')}</button></div>
     <p class="mute" id="sgmt" style="margin:8px 0 0"></p>
     <div id="sgst" aria-live="polite">${skel(2)}</div>
-    <details class="sgset" ${c.rules.length||c.other||u.on?'':'open'}><summary><b>${T('Settings')}</b> <span class="mute">${c.rules.length} ${T('trackers with a goal')}</span></summary>
+    <details class="sgset" ${c.rules.length||c.other?'':'open'}><summary><b>${T('Settings')}</b> <span class="mute">${c.rules.length} ${T('trackers with a goal')}</span></summary>
     ${step(1,'Which downloads',`<div>${cats.map(n=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-sc="${esc(n)}" ${c.cats.includes(n)?'checked':''}>${esc(n)}</label>`).join('')||`<span class="mute">tv, movies</span>`}</div>
       <label class="chk" style="margin-top:10px"><input type="checkbox" id="sgx" ${c.xseed!==false?'checked':''}>${T('Copies made by cross-seed, each by its own tracker’s goal')}</label>`)}
     ${step(2,'The goal of each private tracker',`<p class="mute">${T('Every torrent seeds until its tracker’s goal is met (one that stopped early is started again). After that, a tracker’s bonus slots keep seeding: IPTorrents pays bonus for 15 seeding torrents, say. Torrents still short of their goal take slots first, then the newest downloads; when a tracker has more than its slots, the oldest downloads are removed first. 0 slots: removed as soon as the goal is met.')}</p>
@@ -2295,11 +2294,7 @@ async function seedGoalsPanel(catNames,box){
       ${mine}
       <div class="row sgl" style="margin-top:14px"><label class="chk"><input type="checkbox" id="sgo" ${c.other?'checked':''}>${T('Any other private tracker:')}</label><span>${T('ratio')}</span><input id="sgor" type="number" min="0" step="0.1" class="sgn" value="${c.other?c.other.ratio||'':''}"><select id="sgoh" aria-label="${T('Either or both')}"><option value="either">${T('or')}</option><option value="both" ${c.other&&c.other.how==='both'?'selected':''}>${T('and')}</option></select><input id="sgod" type="number" min="0" step="0.5" class="sgn" value="${c.other?c.other.days||'':''}"><span>${T('days')}</span></div>
       <div id="sgal"></div>`)}
-    ${step(3,'Public trackers',`<label class="chk"><input type="checkbox" id="spon" ${u.on?'checked':''}>${T('Include public trackers (one goal for all of them)')}</label>
-      <div id="spb" ${u.on?'':'hidden'}>${radio('spwhen','now',u.now!==false,'As soon as it has finished downloading and is imported')}${radio('spwhen','goal',u.now===false,'After a goal')}
-      <div class="row sgl" style="margin-left:26px"><span>${T('Seed to ratio')}</span><input id="spr" type="number" min="0" step="0.1" class="sgn" value="${u.ratio||''}" placeholder="–"><select id="sph" aria-label="${T('Either or both')}"><option value="either">${T('or')}</option><option value="both" ${u.how==='both'?'selected':''}>${T('and')}</option></select><input id="spd" type="number" min="0" step="0.5" class="sgn" value="${u.days||''}" placeholder="–"><span>${T('days')}</span></div>
-      <div class="row sgl"><span>${T('Then')}</span><select id="spact" aria-label="${T('What happens to a public tracker’s torrent')}"><option value="remove">${T('remove it')}</option><option value="stop" ${u.act==='stop'?'selected':''}>${T('only stop seeding')}</option></select></div></div>`)}
-    ${step(4,'What happens then',`${radio('sgact','files',act==='files','Remove the torrent and its downloaded files','Frees the space. Files another torrent still seeds are kept.')}${radio('sgact','keep',act==='keep','Remove the torrent, keep its downloaded files')}${radio('sgact','stop',act==='stop','Only stop seeding')}
+    ${step(3,'What happens then',`${radio('sgact','files',act==='files','Remove the torrent and its downloaded files','Frees the space. Files another torrent still seeds are kept.')}${radio('sgact','keep',act==='keep','Remove the torrent, keep its downloaded files')}${radio('sgact','stop',act==='stop','Only stop seeding')}
       <label class="chk" style="margin-top:10px"><input type="checkbox" id="sgd" ${c.done?'checked':''}>${T('Trackers with no goal: when the download app stopped it by its own limit')}</label>`)}
     <div class="row" style="margin-top:16px"><button class="primary" id="sgs">${T('Save')}</button></div><div class="err" id="sge"></div></details>
     ${g.log.length?`<details class="sgs"><summary><b>${T('Removed so far')}</b> <span class="mute">${g.log.length}</span></summary>${g.log.map(x=>`<div class="mute" style="font-size:13px;margin-top:6px">${day(x.at)} · <b style="color:var(--text)">${esc(x.name)}</b> · ${esc(x.host)}: ${esc(x.why)}${x.shared?` · ${T('files kept, another torrent seeds them')}`:''}</div>`).join('')}</details>`:''}`;
@@ -2333,7 +2328,6 @@ async function seedGoalsPanel(catNames,box){
   // ----- Settings -----
   const list=$$('#sgl');
   $$('#sga').onclick=()=>{list.insertAdjacentHTML('beforeend',row({bonus:0}));list.lastElementChild.querySelector('[data-t]').focus()};
-  $$('#spon').onchange=e=>{$$('#spb').hidden=!e.target.checked};
   // A known tracker's rules: its row is filled in (or added), then Save.
   const fill=(x,quiet)=>{const old=[...list.querySelectorAll('[data-gr]')].find(r=>{const v=r.querySelector('[data-t]').value.trim();return !v||v.includes(x.tracker)||x.tracker.includes(v)});
     const html=row(x);if(old)old.outerHTML=html;else list.insertAdjacentHTML('beforeend',html);if(!quiet)toast(x.note+' '+T('Press Save to keep it.'))};
@@ -2348,7 +2342,7 @@ async function seedGoalsPanel(catNames,box){
     const a=box.querySelector('[name=sgact]:checked').value,alias={...c.alias};box.querySelectorAll('[data-al]').forEach(x=>{if(x.value)alias[x.dataset.al]=x.value;else delete alias[x.dataset.al]});
     const b={on:c.on,act:a==='stop'?'stop':'remove',files:a==='stop'?c.files:a==='files',done:$$('#sgd').checked,xseed:$$('#sgx').checked,alias,cats:[...box.querySelectorAll('[data-sc]:checked')].map(x=>x.dataset.sc),rules,
       other:$$('#sgo').checked?{ratio:+$$('#sgor').value||0,days:+$$('#sgod').value||0,how:$$('#sgoh').value}:null,
-      pub:{on:$$('#spon').checked,now:box.querySelector('[name=spwhen]:checked').value!=='goal',ratio:+$$('#spr').value||0,days:+$$('#spd').value||0,how:$$('#sph').value,act:$$('#spact').value}};
+      pub:{on:false}};
     if(!b.cats.length&&!cats.length)b.cats=['tv','movies'];if(!b.cats.length){er.textContent=T('Choose at least one category');return}
     try{await api('/api/seedgoals','PUT',b);toast(T('Saved'),'ok');seedGoalsPanel(catNames,box)}catch(x){er.textContent=x.message}};
 }
@@ -5522,13 +5516,13 @@ async function healPanel(){
   el.innerHTML=`<div class="row"><b style="font-size:16px" class="grow">Fix problems by itself</b><label class="tgl"><input type="checkbox" data-h="on" ${c.on?'checked':''} aria-label="Fix problems by itself"></label></div>
     <p class="mute" style="margin:4px 0 8px">Checks every few minutes, and tells you what it did (the bell, and alert channels that want it).</p>
     <div class="tg" ${c.on?'':'style="opacity:.55"'}>
-      <label class="chk"><input type="checkbox" data-h="stuck" ${c.stuck?'checked':''}>A download that has not moved for <input type="number" data-h="hours" min="2" max="168" value="${c.hours}" style="width:64px;margin:0 6px;padding:4px 8px"> hours is removed, blocked and searched for again</label>
       <label class="chk"><input type="checkbox" data-h="failed" ${c.failed?'checked':''}>A download that failed is removed, blocked and searched for again</label>
+      <div class="mute" style="font-size:13px">Downloads that stop moving: Settings → Download rules → Stuck downloads.</div>
       ${GOAT?`<label class="chk"><input type="checkbox" data-h="apps" ${c.apps?'checked':''}>An app inside the container that stops answering is restarted (at most once in 30 minutes, three times a day)</label>`:''}
     </div>
     ${d.log.length?`<details class="tbv" ${d.log.some(x=>Date.now()-x.at<86400e3)?'open':''}><summary>What it fixed (${d.log.length})</summary>${d.log.slice(0,30).map(x=>`<div class="box row" style="padding:8px 10px;gap:4px 10px"><span class="pill ${x.kind==='app'?'warn':'acc'}">${x.kind==='app'?'App':'Download'}</span><b class="grow" style="word-break:break-word;font-weight:560">${esc(x.title)}</b><span class="mute">${esc(x.app)} · ${esc(fdt(x.at))}</span><div class="mute" style="flex-basis:100%">${esc(x.what)}</div></div>`).join('')}</details>`:'<p class="mute" style="margin:8px 0 0">Nothing needed fixing yet.</p>'}`;
   const save=async()=>{const v=k=>el.querySelector(`[data-h="${k}"]`);
-    try{await api('/api/heal','PUT',{on:v('on').checked,stuck:v('stuck').checked,failed:v('failed').checked,apps:v('apps')?v('apps').checked:c.apps,hours:v('hours').value});toast('Saved','ok');healPanel()}catch(x){toast(x.message,'bad')}};
+    try{await api('/api/heal','PUT',{on:v('on').checked,failed:v('failed').checked,apps:v('apps')?v('apps').checked:c.apps});toast('Saved','ok');healPanel()}catch(x){toast(x.message,'bad')}};
   el.querySelectorAll('[data-h]').forEach(i=>i.onchange=save);
 }
 // "What uses the space" (admins, on Health): each library's size, the biggest titles, what came in over the last 30

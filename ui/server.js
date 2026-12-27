@@ -2332,7 +2332,8 @@ async function camTick() {
 // ---------- Self-healing: downloads that are stuck or failed, and built-in apps that stop answering ----------
 // Settings → Download rules → Fix problems by itself. Every fix is written to db.healLog and shown on the Health page.
 const HEAL_MS = Math.max(200, +process.env.HEAL_MS || 300000), HEAL_HOUR = +process.env.HEAL_HOUR_MS || 3600e3;
-const healCfg = () => ({ on: true, stuck: true, failed: true, apps: true, hours: 24, ...(db.settings.heal || {}) });
+// Downloads that stop moving are Stuck downloads' (Settings → Download rules): here only failed ones and the apps.
+const healCfg = () => ({ on: true, failed: true, apps: true, hours: 24, ...(db.settings.heal || {}), stuck: false });
 const healNote = (kind, app, title, what) => {
   db.healLog = [{ at: Date.now(), kind, app, title: String(title || '').slice(0, 200), what }, ...(db.healLog || [])].slice(0, 100); save();
   feed('@admins', 'info', kind === 'app' ? 'App restarted by itself' : 'Download fixed by itself', `${title}: ${what}`, 'health');
@@ -3613,6 +3614,22 @@ const seedMet = (r, x) => {
   if (!(r.ratio > 0) && !(r.days > 0)) return false;
   return r.mode === 'all' ? (!(r.ratio > 0) || hr) && (!(r.days > 0) || hd) : hr || hd;
 };
+// Public trackers used to have a step inside the seeding goals too. Now *Stop or remove public torrents when done*
+// does it ("as soon as it has finished"), or, for one that had to reach a ratio or days first, a seeding rule per
+// category. Moved over once.
+function seedPubMigrate() {
+  const g = db.settings.seedGoals; if (!g || !g.pub || !g.pub.on) return;
+  const u = g.pub, cats = (g.cats || []).filter(Boolean);
+  if (u.now !== false || !(u.ratio > 0 || u.days > 0)) {
+    if (!pubStopCfg().on) db.settings.pubStop = { on: true, cats, action: u.act === 'stop' ? 'stop' : 'remove' };
+  } else {
+    const sv = db.services.find(x => x.type === 'qbittorrent');
+    if (sv) for (const c of cats.length ? cats : ['*']) if (!(db.seedRules || []).some(r => r.sid === sv.id && r.category === c))
+      (db.seedRules = db.seedRules || []).push(seedRuleClean({ sid: sv.id, category: c, ratio: u.ratio, days: u.days, mode: u.how === 'both' ? 'all' : 'any', action: u.act === 'stop' ? 'stop' : 'remove' }));
+  }
+  g.pub = { ...u, on: false }; save(); audit('system', 'Moved the public trackers setting', u.now !== false ? 'to Stop or remove public torrents when done' : 'to seeding rules');
+}
+setTimeout(() => { try { seedPubMigrate(); } catch (e) { console.log('[seeding] could not move the public trackers setting:', e.message); } }, 5000).unref();
 async function seedRulesMigrate() {
   if (db.settings.seedRulesV2) return;
   // The older rules set qBittorrent's own share limits on each torrent: those are put back to qBittorrent's defaults.
@@ -9160,7 +9177,8 @@ const goatServer = http.createServer(async (req, res) => {
       const cats = [...new Set((Array.isArray(b.cats) ? b.cats : []).map(c => cut(String(c).trim(), 100)).filter(Boolean))].slice(0, 30);
       if (b.on && !cats.length) return send(res, 400, { error: 'Choose at least one category' });
       const other = b.other && (+b.other.ratio > 0 || +b.other.days > 0) ? (({ ratio, days, how }) => ({ ratio, days, how }))(rule({ ...b.other, tracker: 'x' })) : null;
-      const u = b.pub || {}, pub = { on: !!u.on, now: u.now !== false, ratio: num(u.ratio, 100), days: num(u.days, 3650), how: u.how === 'both' ? 'both' : 'either', act: u.act === 'stop' ? 'stop' : 'remove' };
+      // Public trackers are *Stop or remove public torrents when done*'s now: this stays off.
+      const u = b.pub || {}, pub = { on: false, now: u.now !== false, ratio: num(u.ratio, 100), days: num(u.days, 3650), how: u.how === 'both' ? 'both' : 'either', act: u.act === 'stop' ? 'stop' : 'remove' };
       if (pub.on && !pub.now && !(pub.ratio > 0) && !(pub.days > 0)) pub.now = true;
       const alias = {}; for (const [k, v] of Object.entries(b.alias && typeof b.alias === 'object' ? b.alias : {}).slice(0, 100)) { const h = RK.siteOf(cut(k, 100)), t = rule({ tracker: v }).tracker; if (h && h !== '__proto__' && rules.some(r => r.tracker === t)) alias[h] = t; }
       db.settings.seedGoals = { on: !!b.on, cats, xseed: b.xseed !== false, alias, files: b.files !== false, rules, other, done: !!b.done, act: b.act === 'stop' ? 'stop' : 'remove', pub }; mon.seedT = 0; save();
@@ -9197,7 +9215,7 @@ const goatServer = http.createServer(async (req, res) => {
       const b = await readBody(req), s = svcOf(r[1], 'qbittorrent'); if (!s) return send(res, 404, { error: 'Not found' });
       const hm = v => { const q = /^(\d{1,2}):(\d{2})$/.exec(String(v)); return q && +q[1] < 24 && +q[2] < 60 ? [+q[1], +q[2]] : [0, 0]; }, f = hm(b.from), to = hm(b.to);
       await qb(s, '/api/v2/app/setPreferences', { json: JSON.stringify({ scheduler_enabled: !!b.on, schedule_from_hour: f[0], schedule_from_min: f[1], schedule_to_hour: to[0], schedule_to_min: to[1],
-        scheduler_days: Math.min(9, Math.max(0, +b.days || 0)), max_ratio_act: [0, 1, 2, 3].includes(+b.action) ? +b.action : 0 }) });
+        scheduler_days: Math.min(9, Math.max(0, +b.days || 0)) }) });
       audit(me.name, 'Changed the speed schedule', s.name); return send(res, 200, {});
     }
     if ((r = p.match(/^\/api\/unraid\/(\w+)\/parity$/)) && m === 'POST') {
