@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.46.1 — 2026-12-27
+
 - **One setting for each job:**
   - **Public torrents**: the *Public trackers* step inside *Remove after the tracker's seeding goal* is gone; *Stop or remove public torrents when done* does it. A setting there moves over by itself: "as soon as it has finished" becomes that setting, and a ratio or days goal becomes a seeding rule for each category.
   - **Stuck downloads**: Health's *Fix problems by itself* no longer removes downloads that stopped moving; *Stuck downloads* (Download rules) does it. Health still fixes failed downloads and restarts apps.
