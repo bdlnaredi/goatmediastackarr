@@ -3636,11 +3636,16 @@ async function seedRulesRun() {
       if (!(x.progress >= 1) || done[x.hash]) continue;
       if (String(x.tags || '').split(',').map(t => t.trim().toLowerCase()).includes('keep-seeding')) continue;
       const r = seedRuleFor(mine, String(x.category || '')); if (!r || !seedMet(r, x)) continue;
-      // A private tracker's own seeding goal (Remove after the tracker's seeding goal) comes first: not before it is met.
+      // A private tracker with a seeding goal (Remove after the tracker's seeding goal) is left to it: its goal, its bonus
+      // slots and the ratio keeper decide when it goes, not the category.
       const g = (db.settings.seedGoals || {}).rules && (db.settings.seedGoals.rules || []).length ? ruleFor(seedCfg(), trackerHost(x.tracker)) : null;
-      if (g && g.tracker !== 'public' && !GOALS.goalMet(g, { ratio: +x.ratio || 0, seedSecs: +x.seeding_time || 0 })) continue;
+      if (g && g.tracker !== 'public' && !g.now) continue;
       by[r.action].push({ x, r });
     }
+    // Files another torrent still uses (a cross-seed copy, say) stay: that one is only removed, not deleted.
+    const goingDel = new Set(by.delete.map(y => y.x.hash)), cp = t => String(t.content_path || path.join(t.save_path || '', t.name || '')).replace(/\/+$/, '');
+    const inside2 = (a, b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/');
+    by.delete = by.delete.filter(y => { const shared = (list || []).some(t => t.hash !== y.x.hash && !goingDel.has(t.hash) && cp(t) && inside2(cp(t), cp(y.x))); if (shared) { y.shared = true; by.remove.push(y); } return !shared; });
     for (const act of SEED_ACTIONS) {
       const l = by[act]; if (!l.length) continue;
       const hs = l.map(y => y.x.hash);
@@ -3651,7 +3656,7 @@ async function seedRulesRun() {
       } catch (e) { console.log('[downloads] seeding rules could not', act, 'in', sv.name + ':', e.message); continue; }
       for (const { x, r } of l) {
         const why = [r.ratio > 0 && `ratio ${(+x.ratio || 0).toFixed(2)} of ${r.ratio}`, r.days > 0 && `${Math.floor((+x.seeding_time || 0) / 86400)} of ${r.days} days`].filter(Boolean).join(r.mode === 'all' ? ' and ' : ', ');
-        done[x.hash] = Date.now(); acted.push({ at: Date.now(), name: cut(x.name, 200), action: act, category: x.category || '', why });
+        done[x.hash] = Date.now(); acted.push({ at: Date.now(), name: cut(x.name, 200), action: act, category: x.category || '', why: why + (l.find(y => y.x === x).shared ? ' (files kept: another torrent uses them)' : '') });
         audit('system', act === 'stop' ? 'Stopped a torrent (seeding rule)' : act === 'remove' ? 'Removed a torrent (seeding rule)' : 'Deleted a torrent and its files (seeding rule)', `${cut(x.name, 120)}: ${why}`);
       }
     }
@@ -3759,6 +3764,14 @@ function diskFree() {
   return out;
 }
 const ACTIVE_DL = /^(downloading|stalledDL|metaDL|forcedDL|forcedMetaDL|queuedDL|checkingDL|allocating)$/;
+// Is qBittorrent's speed schedule (alternative speed at set hours) in its hours right now?
+async function qbScheduleNow(s) {
+  try { const a = await qb(s, '/api/v2/app/preferences'); if (!a || !a.scheduler_enabled) return false;
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), f = a.schedule_from_hour * 60 + a.schedule_from_min, t = a.schedule_to_hour * 60 + a.schedule_to_min, wd = d.getDay();
+    // scheduler_days: 0 every day, 1 weekdays, 2 weekends, 3 Monday … 9 Sunday.
+    const day = { 0: true, 1: wd >= 1 && wd <= 5, 2: wd === 0 || wd === 6 }[a.scheduler_days] ?? ((a.scheduler_days - 2) % 7 === wd);
+    return day && (f <= t ? m >= f && m < t : m >= f || m < t);
+  } catch { return false; } }
 async function diskGuard() {
   const cfg = diskCfg(), st = db.diskPaused || null, min = Math.max(1, +cfg.minGB || 20) * 1e9;
   const disks = diskFree(), low = disks.find(d => d.free < min);
@@ -3939,12 +3952,15 @@ async function recyInstall(force) {
   fs.rmSync(path.join(RECY_DIR, 'bin'), { recursive: true, force: true }); fs.renameSync(tmp, path.join(RECY_DIR, 'bin'));
   fs.writeFileSync(vf, String(Date.now()));
 }
+// The sound-language formats (Preferred audio language) are not GoatMediaStackarr's to reset: Recyclarr leaves their
+// scores alone, and the sound setup runs again after each sync (for the cutoff and minimum scores Recyclarr sets).
+const RECY_KEEP = (() => { const L = require('./lib/langpref'); return [L.NAMES.orig, L.NAMES.dub, ...L.LANGS.flatMap(l => [L.NAMES.also(l), L.NAMES.without(l)])]; })();
 function recyYaml(cfg) {
   const q = v => JSON.stringify(String(v || ''));
   const block = (type, list) => list.length ? `${type}:\n` + list.map(s => {
     const ids = RECY_PROFILES[type][cfg[type]] || Object.values(RECY_PROFILES[type])[0];
     return `  ${('s' + s.id).replace(/[^a-zA-Z0-9_]/g, '_')}:\n    base_url: ${q(String(s.url).replace(/\/+$/, ''))}\n    api_key: ${q(s.apiKey)}\n    delete_old_custom_formats: true\n    quality_definition:\n      type: ${type === 'sonarr' ? 'series' : 'movie'}\n    quality_profiles:\n` +
-      ids.map(id => `      - trash_id: ${id}\n        reset_unmatched_scores:\n          enabled: true\n`).join('');
+      ids.map(id => `      - trash_id: ${id}\n        reset_unmatched_scores:\n          enabled: true\n          except:\n${RECY_KEEP.map(n => `            - ${q(n)}\n`).join('')}`).join('');
   }).join('') : '';
   const pick = t => db.services.filter(s => s.type === t && s.url && s.apiKey);
   return '# Written by GoatMediaStackarr (Settings → Download rules → Recyclarr); changes here are replaced.\n' + block('sonarr', pick('sonarr')) + block('radarr', pick('radarr'));
@@ -3967,6 +3983,7 @@ function recySync(by) {
       }));
     } catch (e) { out = e.message; }
     db.recyLast = { at, ok, by: by || 'schedule', out: out.replace(/\u001b\[[0-9;]*m/g, '').slice(-6000) }; save();
+    if (ok) audioPrefApply().catch(() => {});
     audit(by || 'system', 'Recyclarr sync', ok ? 'done' : 'failed');
     if (!ok) feed('@admins', 'warn', 'Recyclarr could not update the quality settings', out.split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300), 'settings/rules');
     return db.recyLast;
@@ -4151,6 +4168,8 @@ async function busyNow() {
   for (const sv of db.services.filter(isSab)) { try { const q = (await sabGet(sv, 'mode=queue&limit=1')).queue || {}; if (+q.kbpersec > 100) why.push('usenet downloading'); } catch {} }
   if ([...playTickets.values()].some(t => t.exp > Date.now() && Date.now() - (t.last || 0) < 10 * 60000)) why.push('playing in the app');
   if (saverJob) why.push('making a file smaller');
+  // The maintenance window's jobs (backups, scans, duplicates) need the server awake.
+  if (maintCfg().on && maintNow()) why.push('the maintenance window');
   return why;
 }
 let powerIdleSince = 0;
@@ -4683,7 +4702,14 @@ async function seedCheck(dry, pick = null) {
   const svcFor = x => db.services.find(y => y.id === x.sid);
   // A torrent always seeds until its goal is met: one that stopped early (qBittorrent's own share limit, say) starts
   // again, and qBittorrent's limit is lifted for it. Tried again at most every 6 hours.
-  if (!pick) for (const x of rows.filter(r => r.fate === 'stopped' && r.rule && !r.rule.now && /^(paused|stopped)UP$/.test(r.state || ''))) {
+  // Private trackers only: public torrents follow "Stop or remove public torrents when done" and their own rule.
+  const priv = r => r.rule && !r.rule.now && r.rule.tracker !== 'public';
+  // Still short of the goal and seeding: qBittorrent's own share limit (and its "when reached" action) is lifted for
+  // it, so qBittorrent cannot stop or remove it before the goal. Once per torrent.
+  if (!pick) { const by = new Map(); for (const x of rows.filter(r => r.fate === 'seeding' && priv(r) && !seedLifted.has(r.sid + r.hash))) { const s = svcFor(x); if (s && s.type === 'qbittorrent') { if (!by.has(s)) by.set(s, []); by.get(s).push(x); } }
+    for (const [s, l] of by) for (let i = 0; i < l.length; i += 100) { const part = l.slice(i, i + 100);
+      try { await qb(s, '/api/v2/torrents/setShareLimits', { hashes: part.map(x => x.hash).join('|'), ratioLimit: -1, seedingTimeLimit: -1, inactiveSeedingTimeLimit: -1 }); part.forEach(x => seedLifted.add(x.sid + x.hash)); } catch {} } }
+  if (!pick) for (const x of rows.filter(r => r.fate === 'stopped' && priv(r) && /^(paused|stopped)UP$/.test(r.state || ''))) {
     const s = svcFor(x), k = x.sid + x.hash; if (!s || Date.now() - (seedRestarted.get(k) || 0) < 6 * 3600e3) continue;
     seedRestarted.set(k, Date.now());
     try {
@@ -4719,7 +4745,7 @@ async function seedCheck(dry, pick = null) {
   }
   return { rows, removed, bonus, active, errors };
 }
-const seedTried = new Map(), seedRestarted = new Map();
+const seedTried = new Map(), seedRestarted = new Map(), seedLifted = new Set();
 // One run at a time, on a clock of its own: the other checks (a slow app, a long clean-up) cannot hold it up.
 let seedRunning = null;
 const seedRun = async (pick = null) => { while (pick && seedRunning) await seedRunning.catch(() => {}); return seedRunning || seedGo(pick); };
@@ -4798,7 +4824,8 @@ async function monitor() {
         const slow = Number(await qb(s, '/api/v2/transfer/speedLimitsMode')) === 1, ours = !!held[s.id];
         if (th0.on && streams > 0) { mon.idle[s.id] = 0; if (!slow && !ours) { await qb(s, '/api/v2/transfer/toggleSpeedLimitsMode', {}); db.settings.throttle.held = { ...held, [s.id]: 1 }; held[s.id] = 1; save(); audit('GoatMediaStackarr', 'Slowed downloads', `${streams} stream${streams === 1 ? '' : 's'} playing`); } }
         else if (ours && (!th0.on || (mon.idle[s.id] = (mon.idle[s.id] || 0) + 1) >= 2)) {
-          if (slow) await qb(s, '/api/v2/transfer/toggleSpeedLimitsMode', {});
+          // Inside the speed schedule's hours the slower speed is the schedule's: it stays.
+          if (slow && !(await qbScheduleNow(s))) await qb(s, '/api/v2/transfer/toggleSpeedLimitsMode', {});
           delete held[s.id]; db.settings.throttle.held = { ...held }; save(); audit('GoatMediaStackarr', 'Restored download speed', 'No one is streaming');
         }
       }

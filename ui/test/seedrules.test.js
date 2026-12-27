@@ -21,6 +21,8 @@ test('ratio or days, ratio and days; stop, remove, delete; once only; keep-seedi
       mk('4', 'Show.Only.Days', 'tv', 0.3, 20),
       mk('5', 'Other.Old', 'software', 0.1, 40),             // everything else: 30 days → delete with files
       mk('6', 'Other.Kept', 'software', 9, 99, 'keep-seeding'),
+      { ...mk('7', 'Shared.Old', 'software', 0.1, 40), content_path: '/data/Shared.Old' },   // its files are also a cross-seed's
+      { ...mk('8', 'Shared.Old', 'cross-seed', 0.1, 1), content_path: '/data/Shared.Old' },
     ];
     let r = await a.put('/api/seedrules', { rules: [
       { sid: qb, category: 'movies', ratio: 2, days: 10, mode: 'any', action: 'stop' },
@@ -31,15 +33,16 @@ test('ratio or days, ratio and days; stop, remove, delete; once only; keep-seedi
     const calls = () => st.calls.filter(c => /qb (delete|\/api\/v2\/torrents\/(stop|pause))/.test(c));
     assert.ok(await wait(async () => calls().length >= 3), JSON.stringify(st.calls.slice(-6)));
     assert.ok(calls().some(c => c.includes('torrents/stop') && c.includes('1'.repeat(40))), 'movies: ratio met → stopped');
-    assert.ok(calls().some(c => c === `qb delete ${'3'.repeat(40)} files=false`), 'tv: both met → removed, files kept');
+    assert.ok(calls().some(c => c.startsWith('qb delete') && c.includes('3'.repeat(40)) && c.endsWith('files=false')), 'tv: both met → removed, files kept');
     assert.ok(calls().some(c => c.startsWith(`qb delete ${'5'.repeat(40)}`) && c.endsWith('files=true')), 'every other: days met → deleted with files');
+    assert.ok(await wait(async () => calls().some(c => c.startsWith('qb delete') && c.includes('7'.repeat(40)) && c.endsWith('files=false'))), 'files another torrent uses: only removed');
     const all = calls().join(' ');
     for (const h of ['2', '4', '6']) assert.ok(!all.includes(h.repeat(40)), 'not met, or keep-seeding: left alone ' + h);
     // Started again by hand: not stopped a second time.
     const before = calls().length; await new Promise(r => setTimeout(r, 1500));
     assert.equal(calls().length, before, 'once only');
     const g = await a.get('/api/seedrules');
-    assert.equal(g.data.log.length, 3); assert.match(g.data.log.find(x => x.action === 'remove').why, /ratio 1\.20 of 1 and 15 of 14 days/);
+    assert.equal(g.data.log.length, 4); assert.match(g.data.log.find(x => x.name === 'Shared.Old').why, /files kept/); assert.match(g.data.log.find(x => x.action === 'remove').why, /ratio 1\.20 of 1 and 15 of 14 days/);
   } finally { await s.stop(); srv.close(); }
 });
 

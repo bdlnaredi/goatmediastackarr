@@ -4,6 +4,14 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Settings that worked against each other, fixed:**
+  - Recyclarr reset the scores of the sound-language formats (Preferred audio language) to 0 at every sync. It now leaves them alone, and the sound setup runs again after each sync.
+  - A seeding rule (by category) could stop or remove a private tracker's torrent that its bonus slots or the ratio keeper wanted kept, and the seeding goals then started it again. Torrents of a tracker with a seeding goal are now left to that goal.
+  - The seeding goals started public torrents again that *Stop or remove public torrents when done* had stopped. Starting again is now for private trackers only.
+  - qBittorrent's own share limit (and its "when reached" action) could stop or remove a private torrent before its tracker's goal. It is now lifted for those torrents until their goal is met.
+  - A seeding rule that deletes files could delete files a cross-seed copy still uses. That torrent is now only removed.
+  - When a stream ended inside the speed schedule's hours, *Slow downloads while someone streams* switched the slower speed off. It now leaves the schedule's slower speed on.
+  - *Wake and sleep the server* could put the server to sleep during the maintenance window, so backups and scans never ran. It now stays awake through it.
 ## v1.0.46.0 — 2026-12-26
 
 - **Remove after the tracker's seeding goal, made simpler.** Every torrent seeds until its tracker's goal is met: never removed before, and one that stopped early is started again (in Automatic, with qBittorrent's own limit lifted). After the goal, each tracker has **Bonus slots** (IPTorrents: 15): torrents still short of their goal take slots first, then the newest downloads; when a tracker has more seeding torrents than slots, the oldest downloads that met their goal are removed first. The bonus formulas and the "few other seeders" choice are gone. Seeding rules (by category) also wait for a private tracker's goal.
