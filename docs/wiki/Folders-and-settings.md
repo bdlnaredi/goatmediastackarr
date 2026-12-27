@@ -25,6 +25,7 @@
 | `vpn/` | your VPN file |
 | `logs/<app>/` | each app's own log (about 3 MB each) |
 | `kometa/config.yml` | Kometa's settings, written from the Stack page |
+| `membarr/` | Membarr's settings (`config.ini`), bot token and the list of who it invited (`app.db`) |
 
 ## Settings
 

@@ -5031,6 +5031,32 @@ function goatPassword(app,name){
     const b=o.querySelector('#cps');b.disabled=true;b.textContent=T('Saving…');
     try{await api('/api/goat/login','POST',{app,password:v});o.close();toast(T('Password changed'),'ok');render()}catch(x){er.textContent=x.message;b.disabled=false;b.textContent=T('Save')}};
 }
+// Membarr: whoever gets the chosen Discord role is asked for their email and invited to Plex (and taken off again when
+// the role goes). Set here: the bot's token, the role and the Plex server.
+async function mbrPanel(){
+  const el=$('#mbr');if(!el)return;let d;try{d=await api('/api/goat/membarr')}catch(x){el.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
+  const ready=d.token&&d.plex&&d.roles.length;
+  el.innerHTML=`<p class="mute" style="margin-top:0">${T('When someone gets the role below in your Discord server (by hand, or from a paid-membership bot), Membarr sends them a private message asking for their Plex email and invites them to your Plex. When the role is taken away, or they leave the server, they are taken off Plex again.')}</p>
+    ${ready?`<div class="box" style="margin-bottom:12px"><b>✓ ${T('Set up')}</b>: ${T('role')} <b>${d.roles.map(esc).join(', ')}</b> → ${esc(d.server||'Plex')}${d.invite?` · <a href="${esc(d.invite)}" target="_blank" rel="noopener noreferrer">${T('Add the bot to your Discord server')}</a>`:''}</div>`:''}
+    <details ${ready?'':'open'}><summary><b>${T('First, make the bot in Discord')}</b></summary><ol style="margin:8px 0 12px;padding-left:20px;line-height:1.6">
+      <li>${T('Open')} <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">discord.com/developers/applications</a>, <b>${T('New Application')}</b>, ${T('give it a name (like Plex Invites)')}.</li>
+      <li>${T('On')} <b>Bot</b>: <b>Reset Token</b>, ${T('copy the token and paste it below')}.</li>
+      <li>${T('On the same page, turn on')} <b>Server Members Intent</b> ${T('and')} <b>Message Content Intent</b>, ${T('then')} <b>Save Changes</b>. ${T('Without them it cannot message people.')}</li>
+      <li>${T('Save here: a link appears to add the bot to your Discord server.')}</li>
+      <li>${T('In Discord, make the role (Server Settings → Roles), and put the bot’s own role above it.')}</li></ol></details>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label class="mute grow" style="min-width:260px">${T('Bot token')} <input id="mbt" type="password" autocomplete="off" placeholder="${d.token?T('Saved: paste a new one to change it'):T('Paste the token')}" style="width:100%"></label>
+      <label class="mute">${T('Discord role')} <input id="mbrl" value="${esc(d.roles.join(', '))}" placeholder="Plex Member" style="width:180px"></label>
+      ${d.plex.length>1?`<label class="mute">Plex <select id="mbp">${d.plex.map(p=>`<option value="${esc(p.id)}" ${p.id===d.plexId?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}
+      <button class="primary" id="mbs">${T('Save and start')}</button></div>
+    ${!d.plex.length?`<p class="err">${T('Connect Plex first (Settings → Apps).')}</p>`:''}
+    <p class="mute" style="font-size:13px;margin:10px 0 0">${T('Several roles: separate them with commas. Invited people get every Plex library.')}${d.seerr?' '+T('They are also shown your Seerr address, for asking for things.'):''} ${T('Membarr’s own commands work in Discord too: /plex invite, /plex remove, /membarr dbls (admins).')}</p>
+    <div id="mbo" style="margin-top:8px"></div>`;
+  $('#mbs').onclick=async e=>{const b=e.target;b.disabled=true;const o=$('#mbo');o.innerHTML='';
+    try{const r=await api('/api/goat/membarr','POST',{token:$('#mbt').value.trim(),roles:$('#mbrl').value,plex:$('#mbp')?$('#mbp').value:(d.plex[0]||{}).id});
+      toast(r.restarted?T('Saved. Membarr is starting.'):T('Saved'),'ok');mbrPanel()}
+    catch(x){o.innerHTML=`<span class="err">${esc(x.message)}</span>`;b.disabled=false}};
+}
 // Kometa: pick the ready-made collections and overlays, the Plex server and the time; saved as its config.yml.
 async function komPanel(){
   const el=$('#kom');if(!el)return;let d;try{d=await api('/api/goat/kometa')}catch(x){el.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
@@ -5163,6 +5189,7 @@ async function goatView(){
   ${hasPlex?`<h2 class="sec">Plex</h2><div class="panel">${plexOk?'<span class="pill ok">Linked to your Plex account</span>':`<div>Get a code from <a href="https://plex.tv/claim" target="_blank" rel="noopener">plex.tv/claim</a> while signed in to Plex, paste it here and press Link within 4 minutes.</div>
     <div class="row" style="margin-top:8px"><input id="gpc" placeholder="claim-xxxxxxxxxxxx" aria-label="Plex claim code"><button class="primary" id="gpl">Link</button></div><div class="err" id="gpe"></div>`}</div>`:''}
   ${st.engines.some(e=>e.key==='kometa')?`<h2 class="sec">Kometa</h2><div class="panel" id="kom"><span class="mute">${T('Loading')}</span></div>`:''}
+  ${st.engines.some(e=>e.key==='membarr')?`<h2 class="sec">Membarr: Discord invites to Plex</h2><div class="panel" id="mbr"><span class="mute">${T('Loading')}</span></div>`:''}
   <h2 class="sec">Connections</h2>
   <div class="panel">${Object.keys(steps).length?Object.entries(steps).map(([k,v])=>`<div class="row" style="gap:10px;margin:4px 0"><span class="pill ${v.ok?'ok':'bad'}">${v.ok?ic('check')+'Connected':'Problem'}</span><b>${esc(k)}</b>${v.ok?'':`<span class="mute">${esc(v.error||'')}</span>`}</div>`).join(''):''}${wiring?'<div class="mute">The apps are still being connected. This page updates on its own when it finishes.</div>':''}
     <div class="row" style="margin-top:10px"><button id="grw">${ic('refresh')}Connect the apps again</button><span class="mute">Safe to run any time; nothing is added twice.</span></div></div>
@@ -5248,7 +5275,7 @@ async function goatView(){
         const sp=$('#gisp');
         try{await api('/api/goat/import/start','POST',{...plan.req,map,settings:!!(sp&&sp.checked)});impProg()}catch(x){$('#gie').textContent=x.message;idle(go)}};
     }catch(x){$('#gie').textContent=x.message}idle(b)};
-  komPanel();
+  komPanel();mbrPanel();
   $('#grw').onclick=async e=>{const b=e.currentTarget;busy(b,'Starting…');try{await api('/api/goat/rewire','POST',{});toast('Connecting the apps again. This page updates when it finishes.','ok');goatPoll=setTimeout(()=>{if(tab==='goat'){goatQuiet=true;goatView()}},3000)}catch(x){toast(x.message,'bad')}idle(b)};
   if($('#greach'))$('#greach').onclick=async e=>{const b=e.target,o=$('#greachr');b.disabled=true;o.innerHTML=`<span class="mute">${T('Checking each address the way a friend\'s phone would…')}</span>`;
     try{const d=await api('/api/goat/reach','POST',{});

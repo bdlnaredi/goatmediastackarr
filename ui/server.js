@@ -5817,6 +5817,16 @@ const goatServer = http.createServer(async (req, res) => {
         plex: db.services.filter(x => x.type === 'plex').map(x => ({ id: x.id, name: x.name })), tmdb: !!listKeys().tmdb,
         collections: Object.entries(K.COLLECTIONS).map(([k, v]) => ({ key: k, name: v[0] })), overlays: Object.entries(K.OVERLAYS).map(([k, v]) => ({ key: k, name: v[0] })), log });
     }
+    // Membarr: a Discord role → an invite to Plex. Its token, roles and the Plex it invites to.
+    if (p === '/api/goat/membarr' && m === 'GET') {
+      if (adminOnly()) return;
+      const M = require('./lib/membarr'), dir = path.join(GOAT_CONFIG, 'membarr');
+      let ini = ''; try { ini = fs.readFileSync(path.join(dir, 'config.ini'), 'utf8'); } catch {}
+      let tok = ''; try { tok = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch {}
+      const c = (db.settings || {}).membarr || {}, id = M.botId(tok);
+      return send(res, 200, { on: !!(GOAT_MANAGED && ((goatRead(GOAT_MANAGED) || {}).extras || []).some(x => x.key === 'membarr')), ...M.state(ini), token: !!tok, botId: id, invite: M.inviteUrl(id),
+        plexId: c.plex || '', plex: db.services.filter(x => x.type === 'plex').map(x => ({ id: x.id, name: x.name })), seerr: !!((db.settings || {}).outside || {}).seerr });
+    }
     if (p === '/api/goat/vpn/speed' && m === 'GET') { if (adminOnly()) return; return send(res, 200, (db.settings || {}).vpnSpeed || null); }
     if (p.startsWith('/api/goat/') && m === 'POST') {
       if (adminOnly()) return;
@@ -5849,6 +5859,32 @@ const goatServer = http.createServer(async (req, res) => {
         db.settings.kometa = cfg; save(); audit(me.name, 'Changed Kometa', `${cfg.collections.length} collection sets, ${cfg.overlays.length} overlays${b.run ? ', running now' : ''}`);
         const x = await goatControl({ cmd: 'restart', engine: 'kometa' }).catch(e => ({ ok: false, error: e.message }));
         return send(res, 200, { ok: true, restarted: !!(x && x.ok) });
+      }
+      if (p === '/api/goat/membarr') {
+        const M = require('./lib/membarr'), b = await readBody(req), dir = path.join(GOAT_CONFIG, 'membarr');
+        const sv = db.services.find(x => x.type === 'plex' && x.id === b.plex) || db.services.find(x => x.type === 'plex');
+        if (!sv || !sv.apiKey) return send(res, 400, { error: 'Connect Plex first (Settings, Apps)' });
+        const roles = [...new Set(String(b.roles || '').split(',').map(r => r.trim()).filter(Boolean))].slice(0, 10);
+        if (!roles.length || roles.some(r => r.length > 100)) return send(res, 400, { error: 'Give the name of the Discord role that gets a Plex invite (like Plex Member)' });
+        const token = String(b.token || '').trim();
+        if (token && !M.tokenOk(token)) return send(res, 400, { error: 'That does not look like a Discord bot token: copy it again from the Bot page of your app in Discord' });
+        let had = false; try { had = !!fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch {}
+        if (!token && !had) return send(res, 400, { error: 'Paste your Discord bot\'s token' });
+        let name = ''; try { name = (((await plexGet(sv, '/')) || {}).MediaContainer || {}).friendlyName || ''; } catch (e) { return send(res, 502, { error: 'Could not reach Plex: ' + e.message }); }
+        let old = ''; try { old = fs.readFileSync(path.join(dir, 'config.ini'), 'utf8'); } catch {}
+        const libs = (Array.isArray(b.libs) ? b.libs : []).map(String).filter(Boolean).slice(0, 50);
+        try {
+          fs.mkdirSync(dir, { recursive: true });
+          fs.writeFileSync(path.join(dir, 'config.ini'), M.build(old, { plexToken: sv.apiKey, plexUrl: sv.url, plexName: name, roles, libs }), { mode: 0o600 });
+          if (token) fs.writeFileSync(path.join(dir, 'token'), token + '\n', { mode: 0o600 });
+          // Invited people are shown where to ask for things (Seerr's outside address).
+          const seer = ((db.settings || {}).outside || {}).seerr || '';
+          if (seer) fs.writeFileSync(path.join(dir, 'seer_request_url'), seer + '\n'); else fs.rmSync(path.join(dir, 'seer_request_url'), { force: true });
+        } catch (e) { return send(res, 500, { error: 'Could not write Membarr\'s settings: ' + e.message }); }
+        db.settings.membarr = { plex: sv.id }; save(); audit(me.name, 'Changed Membarr', `roles ${roles.join(', ')} → ${name || sv.name}${token ? ', new bot token' : ''}`);
+        const x = await goatControl({ cmd: 'restart', engine: 'membarr' }).catch(e => ({ ok: false, error: e.message }));
+        let tk = token; if (!tk) try { tk = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch {}
+        return send(res, 200, { ok: true, restarted: !!(x && x.ok), server: name, invite: M.inviteUrl(M.botId(tk)) });
       }
       // The addresses Jellyfin, Seerr and Plex have from outside the home (a Cloudflare hostname, say), for the Open buttons.
       if (p === '/api/goat/outside') {

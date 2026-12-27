@@ -109,6 +109,21 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     find /opt/kometa -name __pycache__ -prune -exec rm -rf {} +; \
     echo "${tag#v}" > /opt/kometa/.goat-version
 
+# Membarr (a Discord bot: whoever gets a chosen role in your Discord server is asked for their email and invited to
+# Plex), from the maintained fork's newest release tag, with its packages in its own environment. Its settings and
+# its list of members live in /config/membarr.
+FROM pybase AS membarr
+ARG MEMBARR_VERSION=latest
+ARG REFRESH=
+RUN set -e; tag="${MEMBARR_VERSION}"; \
+    [ "$tag" = latest ] && tag=$(git ls-remote --tags --refs https://github.com/YouKyi/Membarr | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1); \
+    echo "Membarr $tag"; git clone -q --depth 1 --branch "$tag" https://github.com/YouKyi/Membarr /opt/membarr; cd /opt/membarr; \
+    rm -rf .git .github; python3 -m venv /opt/membarr/venv && /opt/membarr/venv/bin/pip install --no-cache-dir -r requirements.txt; \
+    py-fixes /opt/membarr/venv/bin/python; \
+    rm -rf app/config && ln -s /config/membarr app/config && rm -f bot.env; \
+    find /opt/membarr -name __pycache__ -prune -exec rm -rf {} +; \
+    echo "${tag#v}" > /opt/membarr/.goat-version
+
 # ---------- rTorrent (the downloader behind ruTorrent), built from its own source: github.com/rakshasa ----------
 FROM ubuntu:24.04 AS rtorrent
 ARG RTORRENT_VERSION=latest
@@ -305,6 +320,8 @@ FROM scratch AS pack-kometa
 COPY --from=kometa /opt/kometa /kometa
 FROM scratch AS pack-cross-seed
 COPY --from=crossseed /opt/cross-seed /cross-seed
+FROM scratch AS pack-membarr
+COPY --from=membarr /opt/membarr /membarr
 FROM scratch AS pack-wizarr
 COPY --from=wizarr /opt/wizarr /wizarr
 FROM scratch AS pack-seerr
@@ -321,6 +338,7 @@ COPY --from=sabnzbd /opt/sabnzbd/.goat-version /sabnzbd
 COPY --from=kometa /opt/kometa/.goat-version /kometa
 COPY --from=crossseed /opt/cross-seed/.goat-version /cross-seed
 COPY --from=wizarr /opt/wizarr/.goat-version /wizarr
+COPY --from=membarr /opt/membarr/.goat-version /membarr
 COPY --from=seerr /app/committag.json /seerr.json
 
 FROM ubuntu:24.04 AS base
@@ -418,6 +436,7 @@ COPY --from=sabnzbd /opt/sabnzbd /opt/sabnzbd
 COPY --from=kometa /opt/kometa /opt/kometa
 COPY --from=crossseed /opt/cross-seed /opt/cross-seed
 COPY --from=wizarr /opt/wizarr /opt/wizarr
+COPY --from=membarr /opt/membarr /opt/membarr
 COPY --from=seerr /app /opt/seerr
 
 FROM base AS apps-lean
@@ -450,7 +469,7 @@ RUN chmod +x /opt/goat/bin/*.sh /opt/goat/bin/*.js && \
     # Which version of each app this image carries. GoatMediaStackarr compares it with the last one it ran, to say
     # what an update changed.
     v=/opt/goat/versions && \
-    for a in bazarr sabnzbd rtorrent deluge kometa wizarr; do if [ -f /opt/$a/.goat-version ]; then cp /opt/$a/.goat-version $v/$a; fi; done && \
+    for a in bazarr sabnzbd rtorrent deluge kometa wizarr membarr; do if [ -f /opt/$a/.goat-version ]; then cp /opt/$a/.goat-version $v/$a; fi; done && \
     if [ -f /opt/seerr/committag.json ]; then jq -r .commitTag /opt/seerr/committag.json > $v/seerr; fi && \
     # App packs (lean): their versions, from the list the publishing workflow made.
     PACKS=$(printf '%s' "$PACKS_B64" | base64 -d 2>/dev/null || true) && [ -n "$PACKS" ] || PACKS='{}'; \

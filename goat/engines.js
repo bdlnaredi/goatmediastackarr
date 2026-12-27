@@ -55,6 +55,9 @@ const ENGINES = {
   byparr:      { name: 'Byparr',      port: 8192, base: '' },
   // Wizarr: invite links that make someone a Plex, Jellyfin or Emby account and walk them through it (port 5690).
   wizarr:      { name: 'Wizarr',      port: 5690, base: '' },
+  // Membarr: a Discord bot. Whoever gets the role you pick in your Discord server is asked for their email and
+  // invited to Plex, and taken off again when the role goes. No page: set up on the Stack page.
+  membarr:     { name: 'Membarr',     port: 0, base: '' },
 };
 
 // Tests run fake engines on spare ports: GOAT_PORT_SONARR=12345 and so on.

@@ -30,7 +30,7 @@ fi
 # container's start already fetched it; if that failed (no internet), it is tried again each time the app starts.
 case "$name" in
   rutorrent|rutorrent-web) pack=rutorrent; pdir=rtorrent ;; deluge|deluge-web) pack=deluge; pdir=deluge ;;
-  tautulli|nzbget|bazarr|sabnzbd|kometa|cross-seed|wizarr|seerr) pack="$name"; pdir="$name" ;; *) pack="" ;;
+  tautulli|nzbget|bazarr|sabnzbd|kometa|cross-seed|wizarr|membarr|seerr) pack="$name"; pdir="$name" ;; *) pack="" ;;
 esac
 if [[ -n "$pack" && ! -e "/opt/$pdir" ]] && jq -e --arg a "$pack" '.apps[$a]' /opt/goat/packs.json >/dev/null 2>&1; then
   /usr/local/bin/node "$(dirname "$0")/packs.js" ensure "$pack" || true
@@ -337,6 +337,16 @@ case "$name" in
     fi
     t=$(cat /config/kometa/time 2>/dev/null); [[ "$t" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || t=04:00
     cmd=(/opt/kometa/venv/bin/python kometa.py --config /config/kometa/config.yml --times "$t" --read-only-config) ;;
+  membarr)
+    # Membarr: the Discord bot that invites people with a chosen role to Plex. GoatMediaStackarr writes its settings
+    # (Stack page, Membarr): config.ini with Plex's address and key and the role, and the bot's token.
+    mkdir -p /config/membarr && chown "$PUID:$PGID" /config/membarr
+    tok=$(cat /config/membarr/token 2>/dev/null)
+    if [[ -z "$tok" || ! -s /config/membarr/config.ini ]]; then echo "[goat] Membarr waits to be set up: open GoatMediaStackarr, Stack, Membarr."; sleep 300; exit 1; fi
+    cd /opt/membarr || exit 1
+    export token="$tok" PYTHONUNBUFFERED=1
+    if [[ -s /config/membarr/seer_request_url ]]; then seer_request_url=$(cat /config/membarr/seer_request_url); export seer_request_url; fi
+    cmd=(/opt/membarr/venv/bin/python -u run.py) ;;
   byparr)
     # Byparr: answers like FlareSolverr, with Camoufox (a Firefox made for this). Downloaded with its browser on first start.
     by_libs() {

@@ -14,6 +14,8 @@ out SABNZBD_VERSION "$(gh_latest sabnzbd/sabnzbd)"
 out KOMETA_VERSION "$(gh_latest Kometa-Team/Kometa)"
 out RTORRENT_VERSION "$(gh_latest rakshasa/rtorrent)"
 out WIZARR_VERSION "$(gh_latest wizarrrr/wizarr)"
+# Membarr has version tags but no releases: the newest tag.
+out MEMBARR_VERSION "$(git ls-remote --tags --refs https://github.com/YouKyi/Membarr 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1)"
 out S6_OVERLAY_VERSION "$(gh_latest just-containers/s6-overlay)"
 out SONARR_VERSION "$(gh_latest Sonarr/Sonarr)"
 out RADARR_VERSION "$(gh_latest Radarr/Radarr)"

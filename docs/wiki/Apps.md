@@ -28,6 +28,7 @@ Every app has its own **App:** switch in the Unraid template: **true** runs it, 
 | **NZBGet** | Another Usenet app | off | Stack page |
 | **Emby** | A media server like Jellyfin (downloaded on first start) | off | 8097 |
 | **Kometa** | Plex collections and poster badges, every night | off | Stack page |
+| **Membarr** | Discord bot: a role in your Discord server → an invite to your Plex | off | Stack page |
 | **Wizarr** | Invite links that make a Plex, Jellyfin or Emby account | off | 5690 |
 | **Unpackerr** | Unpacks `.rar`, `.zip`, `.7z` downloads for import | off | inside |
 | **cross-seed** | Seeds your torrents on your other trackers too | off | inside |
@@ -46,7 +47,7 @@ When the container starts or restarts, the apps start step by step, so the main 
 | 3 | Prowlarr |
 | 4 | Sonarr, Radarr, Lidarr |
 | 5 | Plex, Jellyfin, Emby |
-| 6 | Bazarr, Unpackerr, cross-seed, autobrr, Tautulli, Seerr, Kometa, Wizarr |
+| 6 | Bazarr, Unpackerr, cross-seed, autobrr, Tautulli, Seerr, Kometa, Wizarr, Membarr |
 
 The **Stack** page shows it live while the container starts (*Starting up*: waiting, and for which apps, starting, ready). Each step waits until the switched-on apps of the steps before it answer, at most 3 minutes (then it starts anyway, and its log says which app it gave up on). GoatMediaStackarr's own page, File Browser and the VPN don't wait. Restarting a single app later starts it straight away. `GOAT_START_WAIT` (seconds) changes the limit; `0` starts everything at once, as before.
 
@@ -89,6 +90,20 @@ Makes Plex collections (new releases, trending, IMDb top, by streaming service, 
 To take badges off again, untick them, save and run it once.
 
 **"TMDb Error: Failed to Connect … Connection reset by peer"**: your internet provider blocks TMDB (Jio does, and some other Indian providers). With the [[VPN]] on, Kometa goes to TMDB and the other sites through the VPN by itself (Plex and your home network stay direct); its log says *Kometa goes to TMDB and the other sites through the VPN*. Without the VPN, only another provider or a VPN helps: changing DNS does not, because the provider cuts the connection by the site's name.
+
+### Membarr
+A Discord bot. When someone in your Discord server gets the role you choose (you give it by hand, or a membership bot gives it), the bot sends them a private message asking for their Plex email, and invites that email to your Plex. When the role is taken away, or they leave the server, they are taken off Plex again. Membarr has no page of its own: it is set up on the **Stack** page.
+
+1. Turn on *App: Membarr* in the Unraid template, then **Apply**.
+2. Connect Plex: **Settings → Apps → Add → Plex** (or turn on the built-in Plex). Membarr invites to Plex only.
+3. Make the bot: open [discord.com/developers/applications](https://discord.com/developers/applications) → **New Application** → give it a name. On **Bot**, press **Reset Token** and copy the token. On the same page turn on **Server Members Intent** and **Message Content Intent** and save.
+4. On the **Stack** page, in the **Membarr** panel, paste the token, type the role's name (like *Plex Member*; several roles: separate them with commas) and press **Save and start**.
+5. Press **Add the bot to your Discord server** in the panel and pick your server.
+6. In Discord, make the role (Server Settings → Roles) and drag the bot's own role above it.
+
+Invited people get all your Plex libraries. If Seerr has an outside address (Settings → Outside addresses), the bot also tells them where to ask for things. In Discord, admins can also use Membarr's own commands: `/plex invite`, `/plex remove`, `/membarr dbls` (the list of who was invited).
+
+**Charging money for it**: a membership bot (for example one that takes payments and gives a role) can give the role, and Membarr does the rest. Plex's terms do not allow charging people for access to your server, and charging for films and shows you do not hold the rights to is against copyright law in most countries, India included.
 
 ### Wizarr
 Invite links for friends and family. Whoever opens one gets an account on your Plex, Jellyfin or Emby and a short walk-through of how to start watching. Wizarr has its own page on port 5690.

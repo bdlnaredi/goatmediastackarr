@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Membarr, a new built-in app** (off until you turn on *App: Membarr*): a Discord bot. Whoever gets the role you choose in your Discord server is asked for their Plex email and invited to your Plex, and taken off again when the role goes. Set it up on the Stack page: the bot's token and the role; GoatMediaStackarr fills in your Plex for it.
+
 ## v1.0.46.1 — 2026-12-27
 
 - **One setting for each job:**
