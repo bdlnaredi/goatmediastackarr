@@ -38,7 +38,8 @@ html[data-rail=min] .nv{justify-content:center;padding:10px}
 html[data-rail=min] .brand{flex-direction:column;gap:8px;padding:2px 0 14px}
 html[data-rail=min] .who{flex-direction:column}
 html[data-rail=min] #rl .ic{transform:rotate(180deg)}
-main{width:100%;max-width:1120px;margin:0 auto;padding:30px 32px 60px}
+input,select,textarea{min-width:0;max-width:100%}
+main{width:100%;min-width:0;max-width:1120px;margin:0 auto;padding:30px 32px 60px;overflow-x:clip}
 .ph{margin:0 0 22px}.ph:empty{display:none}
 .ph h1{margin:0;font-size:28px;letter-spacing:-.035em}.ph p{margin:3px 0 0}
 button,input,select,textarea{font:inherit;color:inherit;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:9px 14px}
@@ -211,7 +212,7 @@ progress.hot::-webkit-progress-value{background:var(--bad)}progress.hot::-moz-pr
 .hth{flex:none;width:40px;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--s2)}.hth img{width:100%;height:100%;object-fit:cover;display:block}
 .hb{height:6px;border-radius:99px;background:var(--s2);margin-top:6px;overflow:hidden}.hb i{display:block;height:100%;border-radius:99px;background:var(--c1)}
 .ch{display:block;overflow:visible}.ax{fill:var(--mute);font-size:11px}
-.lgd{display:flex;gap:16px;margin-bottom:8px;font-size:13px;color:var(--mute)}.lgd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.lgd{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:8px;font-size:13px;color:var(--mute)}.lgd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .tbv{margin-top:10px}.tbv summary{cursor:pointer;color:var(--link);font-size:13px}
 .tb{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}.tb th,.tb td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid var(--line)}
 .tip{position:fixed;z-index:30;pointer-events:none;background:var(--text);color:var(--bg);padding:5px 10px;border-radius:8px;font-size:13px;max-width:260px}
@@ -1081,7 +1082,11 @@ $('#rl').onclick=()=>{UI.rail=!UI.rail;saveUI()};$('#qs').onclick=quick;
   if(pt&&ofType(pt).length>1){const cur=first(pt);document.querySelector('.ph').insertAdjacentHTML('beforeend',`<label class="pick mute">App <select id="pk2" aria-label="Which app">${ofType(pt).map(s=>`<option value="${s.id}" ${s.id===cur.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>`);
     $('#pk2').onchange=e=>{UI['pick_'+pt]=e.target.value;saveUI();render()}}
   [].concat(timer||[]).forEach(clearInterval);liveFns=[];LIVE.subs.clear();if(tab!=='dash'&&tab!=='ur')liveStop();
-  const on=document.querySelector('.nv.on');if(on&&on.scrollIntoView)on.scrollIntoView({inline:'center',block:'nearest'});
+  // Bring the open page's button into view in the menu bar. Only the menu bar scrolls (scrollIntoView also slid the
+  // whole page sideways whenever something on it was a little wider than a phone screen).
+  {const on=document.querySelector('.nv.on'),bar=on&&on.closest('.nav');if(bar){const b=bar.getBoundingClientRect(),r=on.getBoundingClientRect();
+    if(bar.scrollWidth>bar.clientWidth+1)bar.scrollLeft+=(r.left+r.width/2)-(b.left+b.width/2);if(bar.scrollHeight>bar.clientHeight+1&&(r.top<b.top||r.bottom>b.bottom))bar.scrollTop+=r.top-b.top-b.height/2}
+    if(window.scrollX)window.scrollTo(0,window.scrollY)}
   const pend=TITLE_OPEN||PERSON_OPEN;PAGE=null;PAGE_QUIET=false;
   if(!pend)({trk:trkView,wl:wlView,dash:dashView,find:findView,disc:discView,rq:rqView,lib:libView,wt:wtView,dl:dlView,otw:otwView,box:boxView,news:newsView,rss:rssView,up:upView,idx:idxView,mb:mbView,sub:subView,nzb:nzbView,hl:hlView,ur:urView,stats:statsView,goat:goatView,logs:logsView,sug:sugView,set:setView})[tab]();
   // Keep the address bar in step with what is on screen: a new history entry for each move, none for back/forward.

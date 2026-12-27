@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Pages no longer slide sideways on a phone.** Opening a page could push it to the right, hiding its left side, whenever something on it was a little wider than the screen (the Requests search box, for one). The page now always fits the screen width, and only the menu bar scrolls sideways.
+
 - **Membarr, a new built-in app** (off until you turn on *App: Membarr*): a Discord bot. Whoever gets the role you choose in your Discord server is asked for their Plex email and invited to your Plex, and taken off again when the role goes. Set it up on the Stack page: the bot's token and the role; GoatMediaStackarr fills in your Plex for it.
 
 ## v1.0.46.1 — 2026-12-27
