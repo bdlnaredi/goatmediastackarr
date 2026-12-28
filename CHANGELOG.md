@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **One command to update your Unraid template**: `curl -fsSL https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/scripts/unraid-template-update.sh | bash` in the Unraid terminal adds any new settings to your saved template and keeps every value you set (a `.bak` copy of the old one is kept).
+
 ## v1.0.46.2 — 2026-12-27
 
 - **Pages no longer slide sideways on a phone.** Opening a page could push it to the right, hiding its left side, whenever something on it was a little wider than the screen (the Requests search box, for one). The page now always fits the screen width, and only the menu bar scrolls sideways.
