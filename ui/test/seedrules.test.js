@@ -62,3 +62,27 @@ test('older rules (minutes) become days, and their share limits are put back to 
     assert.ok(fake.state.calls.some(c => c.includes('setShareLimits')), JSON.stringify(fake.state.calls.slice(-3)));
   } finally { await s.stop(); srv.close(); }
 });
+
+test('a private tracker with a seeding goal: the category rule waits for that goal, then wins over bonus slots', async () => {
+  const fake = fakes.create(), srv = http.createServer((req, res) => fake.handle(req, res, req.url)).listen(0);
+  await new Promise(r => srv.once('listening', r));
+  const fb = `http://127.0.0.1:${srv.address().port}`;
+  let s = await boot(), a = client(s.base); await setup(a);
+  const st = fake.state, DAY = 86400, wait = async (f, ms = 8000) => { const t = Date.now(); while (!(await f())) { if (Date.now() - t > ms) return false; await new Promise(r => setTimeout(r, 100)); } return true; };
+  const mk = (c, name, ratio, days) => ({ hash: c.repeat(40), name, size: 1e9, progress: 1, category: 'movies', tags: '', state: 'uploading', ratio, seeding_time: days * DAY, dlspeed: 0, upspeed: 0, eta: 0, num_seeds: 1, num_leechs: 0, added_on: 1, completion_on: 1, save_path: '/nowhere', tracker: 'https://ssl.empirehost.me/a/announce' });
+  try {
+    const qb = (await a.post('/api/services', { type: 'qbittorrent', name: 'qB', url: `${fb}/qbittorrent`, user: 'u', pass: 'p' })).data.id;
+    await s.stop();
+    const f = require('path').join(s.dir, 'db.json'), db = JSON.parse(require('fs').readFileSync(f, 'utf8'));
+    db.settings.seedGoals = { on: false, rules: [{ tracker: 'empirehost.me', ratio: 1, days: 14, how: 'either', bonus: 15 }] };
+    require('fs').writeFileSync(f, JSON.stringify(db));
+    s = await boot({ MONITOR_MS: '250' }, s.dir); a = client(s.base); await a.post('/api/login', { name: 'admin', password: 'correct-horse' });
+    st.torrents = [mk('a', 'Ratio.Met.Goal.Not', 2.5, 0.5), mk('b', 'Ratio.Met.Goal.Met', 2.5, 20)];
+    st.torrents[0].ratio = 0.8;   // past the category's 0.5, short of the tracker's ratio 1 and 14 days
+    await a.put('/api/seedrules', { rules: [{ sid: qb, category: 'movies', ratio: 0.5, action: 'stop' }] });
+    const calls = () => st.calls.filter(c => /torrents\/(stop|pause)/.test(c)).join(' ');
+    assert.ok(await wait(async () => calls().includes('b'.repeat(40))), 'goal met: the category rule stops it, bonus slots or not');
+    await new Promise(r => setTimeout(r, 1000));
+    assert.ok(!calls().includes('a'.repeat(40)), 'tracker goal not met yet: it keeps seeding (no hit and run)');
+  } finally { await s.stop(); srv.close(); }
+});

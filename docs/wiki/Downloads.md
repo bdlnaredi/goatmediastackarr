@@ -10,7 +10,7 @@ qBittorrent, ruTorrent, Deluge, Transmission, SABnzbd and NZBGet together: pause
 
 - **Removing** asks one thing: **Keep the files** or **Delete the files**. Sonarr and Radarr are told, so they stop waiting for it. Deleted files can wait in the **Recycle bin**.
 - **Couldn't import**: when Sonarr or Radarr cannot import a finished download, you get an alert with their reason (Settings → Alerts → *Download failed to import*). Open the download and press **Import to library** to say what it is.
-- **Speed limits per category**, for all of a category's torrents together, for some hours and days if you like (2 MB/s for `movies` from 09:00 to 23:00 on weekdays, say).
+- **Speed limits per category**, for all of a category's torrents together, for some hours and days if you like (2 MB/s for `movies` from 09:00 to 23:00 on weekdays, say). Most of the limit goes to the torrents moving data and a small part to the others, so together they stay within it; it is checked every minute.
 - **RSS**: qBittorrent's feeds and rules; tap an article for its description and pictures, tick several to download at once.
 - **Usenet**: queue, history and news servers for SABnzbd and NZBGet.
 - **Indexers**: search, test and remove Prowlarr's sites.

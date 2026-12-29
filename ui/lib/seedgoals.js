@@ -78,6 +78,7 @@ function decide(rows, ctx, now = Date.now()) {
     const wait = x.met && x.scope !== false ? ctx.waiting(x) : '';
     x.importing = !!wait;
     if (tagsOf(x).includes('keep-seeding')) { x.fate = 'tag'; x.why = 'Kept by its tag "keep-seeding"'; x.met = false; continue; }
+    if (ctx.ruled && ctx.ruled(x)) { x.fate = 'rule'; x.why = 'Stopped by its category\'s seeding rule'; x.met = false; continue; }
     if (!x.met) {
       x.fate = !r ? 'norule' : seeding ? 'seeding' : 'stopped';
       x.why = !r ? (x.host ? `No goal set for ${x.host}` : 'Its tracker is not known yet') : `${seeding ? 'Needs' : 'Not seeding, but still needs'} ${need(r, x)}`;

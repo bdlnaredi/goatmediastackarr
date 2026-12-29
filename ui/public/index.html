@@ -2309,7 +2309,7 @@ async function seedGoalsPanel(catNames,box){
     try{await api('/api/seedgoals','PUT',{...c,on});c.on=on;box.querySelectorAll('[data-mode]').forEach(x=>{const s=x===b;x.classList.toggle('on',s);x.setAttribute('aria-pressed',s)});modeText();draw();toast(on?T('Automatic: the ones listed go within a minute'):T('Manual: nothing goes until you click'),'ok')}catch(x){toast(x.message,'bad')}});
   // ----- Right now: what met its goal, what is kept and why -----
   let chk=null;const stop=r=>r.act==='stop';
-  const GR=[['due','Goal met, ready to remove','ok'],['import','Goal met, waiting for Sonarr or Radarr','warn'],['bonus','Goal met, kept for bonus points','acc'],['ratio','Goal met, kept by the ratio keeper','acc'],['stopped','Stopped before its goal','bad'],['norule','No goal for its tracker','warn'],['seeding','Still seeding to its goal',''],['tag','Kept by the tag keep-seeding',''],['done','Goal met and stopped','']];
+  const GR=[['due','Goal met, ready to remove','ok'],['import','Goal met, waiting for Sonarr or Radarr','warn'],['bonus','Goal met, kept for bonus points','acc'],['ratio','Goal met, kept by the ratio keeper','acc'],['stopped','Stopped before its goal','bad'],['norule','No goal for its tracker','warn'],['seeding','Still seeding to its goal',''],['tag','Kept by the tag keep-seeding',''],['rule','Stopped by its category\'s seeding rule',''],['done','Goal met and stopped','']];
   const CAN=['due','bonus','ratio'];
   function draw(){const el=$$('#sgst');if(!el||!chk)return;
     const n=k=>chk.counts[k]||0,due=chk.rows.filter(r=>r.fate==='due'),sz=due.reduce((a,r)=>a+(r.size||0),0),anyStop=due.length&&due.every(stop);

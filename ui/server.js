@@ -3273,14 +3273,23 @@ async function catLimitPass(only) {
     const lim = catLimits(s.id), heldAll = db.settings.catLimitHeld || {}, held = new Set(heldAll[s.id] || []);
     if (!Object.keys(lim).length && !held.size) continue;
     const list = await qb(s, '/api/v2/torrents/info'); if (!Array.isArray(list)) continue;
-    const part = (kb, moving) => kb > 0 ? Math.max(1024, Math.floor(kb * 1024 / Math.max(1, moving))) : 0;
+    // The category's limit is shared out: most of it among the torrents moving now, a small part among the ones that
+    // are not (so one that starts cannot take more than its bit before the next pass). Before, every torrent got the
+    // movers' share, so a category with many seeding torrents went far past its limit whenever several started at once.
+    const split = (kb, ts, moving) => {
+      const out = new Map(); if (!(kb > 0)) { for (const t of ts) out.set(t.hash, 0); return out; }
+      const total = kb * 1024, on = ts.filter(moving), idle = ts.length - on.length;
+      const idleEach = idle ? Math.max(1024, Math.floor(total * (on.length ? 0.1 : 1) / idle)) : 0;
+      const onEach = on.length ? Math.max(1024, Math.floor((total - (idle ? Math.min(total * 0.1, idleEach * idle) : 0)) / on.length)) : 0;
+      for (const t of ts) out.set(t.hash, moving(t) ? onEach : idleEach); return out;
+    };
     const want = new Map();   // hash -> { dl, up } in bytes/s (0 = no limit of its own)
     for (const [c, l] of Object.entries(lim)) {
       if (!catLimitNow(l)) continue;
       const ts = list.filter(t => (t.category || '') === c); if (!ts.length) continue;
-      const dl = part(+l.dl, ts.filter(t => DL_ON.test(t.state) || (t.progress < 1 && t.dlspeed > 0)).length);
-      const up = part(+l.up, ts.filter(t => UP_ON.test(t.state) || t.upspeed > 0).length);
-      for (const t of ts) want.set(t.hash, { dl, up });
+      const dl = split(+l.dl, ts.filter(t => t.progress < 1), t => DL_ON.test(t.state) || t.dlspeed > 0);
+      const up = split(+l.up, ts, t => UP_ON.test(t.state) || t.upspeed > 0);
+      for (const t of ts) want.set(t.hash, { dl: dl.get(t.hash) || 0, up: up.get(t.hash) });
     }
     // Ours that no longer need one: no limit of their own again.
     for (const t of list) if (held.has(t.hash) && !want.has(t.hash)) want.set(t.hash, { dl: 0, up: 0 });
@@ -3653,10 +3662,10 @@ async function seedRulesRun() {
       if (!(x.progress >= 1) || done[x.hash]) continue;
       if (String(x.tags || '').split(',').map(t => t.trim().toLowerCase()).includes('keep-seeding')) continue;
       const r = seedRuleFor(mine, String(x.category || '')); if (!r || !seedMet(r, x)) continue;
-      // A private tracker with a seeding goal (Remove after the tracker's seeding goal) is left to it: its goal, its bonus
-      // slots and the ratio keeper decide when it goes, not the category.
+      // A private tracker with a seeding goal: the category's rule waits until that goal is met too, so the tracker never
+      // counts it as a hit and run. Then the category's rule decides, even over the tracker's bonus slots.
       const g = (db.settings.seedGoals || {}).rules && (db.settings.seedGoals.rules || []).length ? ruleFor(seedCfg(), trackerHost(x.tracker)) : null;
-      if (g && g.tracker !== 'public' && !g.now) continue;
+      if (g && g.tracker !== 'public' && !g.now && !goalMet(g, { ratio: +x.ratio || 0, seedSecs: +x.seeding_time || 0 })) continue;
       by[r.action].push({ x, r });
     }
     // Files another torrent still uses (a cross-seed copy, say) stay: that one is only removed, not deleted.
@@ -4695,6 +4704,8 @@ async function seedCheck(dry, pick = null) {
   const rk = rkCfg(), history = new Map();
   const ctx = {
     ruleOf: h => ruleFor(cfg, h), done: cfg.done,
+    // Stopped or removed by a seeding rule (its category's): not started again for a bonus slot.
+    ruled: x => !!(db.seedDone || {})[x.hash],
     // Public trackers have their own choice; private ones the main one.
     act: x => (x.rule && x.rule.tracker === 'public' ? x.rule.act : cfg.act) === 'stop' ? 'stop' : 'remove',
     waiting: x => { if (x.cross) return ''; const b = busy.get(x.hash.toLowerCase()); if (b) return b;
