@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.46.3 — 2026-12-30
+
 - **Seeding rules now stop torrents of private trackers too.** A category's rule (stop after ratio 1, say) used to leave every torrent of a tracker with a seeding goal alone, so it kept seeding. Now the rule waits only until the tracker's goal is met (no hit and run), then stops, removes or deletes it, and bonus slots no longer start it again.
 - **Speed limits per category hold.** The limit was shared only among the torrents moving at that moment, while every other torrent in the category got the same share, so when several started at once the category went far past its limit. Now most of it goes to the moving torrents and a small part to the rest, so together they stay within it.
 
