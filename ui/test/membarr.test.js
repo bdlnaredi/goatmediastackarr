@@ -46,6 +46,7 @@ test('Membarr on the Stack page: checks, writes its config.ini and token, restar
     assert.equal((await c.post('/api/goat/membarr', { token: tok, roles: '' })).status, 400, 'a role is needed');
     assert.equal((await c.post('/api/goat/membarr', { token: 'nope', roles: 'Plex Member' })).status, 400, 'a bad token is refused');
     assert.equal((await c.post('/api/goat/membarr', { roles: 'Plex Member' })).status, 400, 'no token saved yet');
+    fs.mkdirSync(path.join(cfg, 'membarr'), { recursive: true }); fs.writeFileSync(path.join(cfg, 'membarr', '.restarts'), '1 3');
     r = await c.post('/api/goat/membarr', { token: tok, roles: 'Plex Member, VIP', plex: pid });
     assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.server, 'GoatPlex'); assert.equal(r.data.restarted, true);
     assert.match(r.data.invite, /client_id=123456789012345678/);
@@ -54,6 +55,7 @@ test('Membarr on the Stack page: checks, writes its config.ini and token, restar
     assert.equal(fs.readFileSync(path.join(cfg, 'membarr', 'token'), 'utf8').trim(), tok);
     assert.equal(fs.statSync(path.join(cfg, 'membarr', 'token')).mode & 0o077, 0, 'the token file is private');
     assert.deepEqual(got.map(g => g.cmd + ':' + g.engine), ['restart:membarr']);
+    assert.ok(!fs.existsSync(path.join(cfg, 'membarr', '.restarts')), 'new settings: no wait before it starts');
     // Saved again without a token: the old one stays; Membarr's own keys stay.
     fs.appendFileSync(path.join(cfg, 'membarr', 'config.ini'), 'owner_id = 42\n');
     r = await c.post('/api/goat/membarr', { roles: 'Plex Member' }); assert.equal(r.status, 200);

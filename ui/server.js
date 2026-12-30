@@ -5892,6 +5892,7 @@ const goatServer = http.createServer(async (req, res) => {
           const seer = ((db.settings || {}).outside || {}).seerr || '';
           if (seer) fs.writeFileSync(path.join(dir, 'seer_request_url'), seer + '\n'); else fs.rmSync(path.join(dir, 'seer_request_url'), { force: true });
         } catch (e) { return send(res, 500, { error: 'Could not write Membarr\'s settings: ' + e.message }); }
+        fs.rmSync(path.join(dir, '.restarts'), { force: true });   // new settings: start now, not after the wait for a crashing one
         db.settings.membarr = { plex: sv.id }; save(); audit(me.name, 'Changed Membarr', `roles ${roles.join(', ')} → ${name || sv.name}${token ? ', new bot token' : ''}`);
         const x = await goatControl({ cmd: 'restart', engine: 'membarr' }).catch(e => ({ ok: false, error: e.message }));
         let tk = token; if (!tk) try { tk = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch {}

@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Membarr no longer logs in to Discord again and again.** It asked Discord for the Presence intent too (it never uses it); with that off, Discord refused it, it restarted every few seconds and Discord reset the bot's token after 1000 logins. It now asks only for Server Members and Message Content, and if it stops soon after starting it waits longer each time (1 minute up to an hour) before trying again.
+
 - **Replace cam copies**: changing two of its settings quickly could lose one; quick changes are now saved together.
 - New checks for the disk guard and for Membarr's setup on the Stack page.
 

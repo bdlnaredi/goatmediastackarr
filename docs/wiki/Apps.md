@@ -101,6 +101,8 @@ A Discord bot. When someone in your Discord server gets the role you choose (you
 5. Press **Add the bot to your Discord server** in the panel and pick your server.
 6. In Discord, make the role (Server Settings → Roles) and drag the bot's own role above it.
 
+If Membarr stops soon after starting (a wrong bot token, or one of the two intents off), it waits before trying again: 1 minute, then 2, 4 … up to an hour, so Discord does not reset the token for logging in too often. Saving its settings on the Stack page starts it at once. If Discord did reset the token (it emails you), press **Reset Token** on the bot's page, copy the new one and paste it in the panel.
+
 Invited people get all your Plex libraries. If Seerr has an outside address (Settings → Outside addresses), the bot also tells them where to ask for things. In Discord, admins can also use Membarr's own commands: `/plex invite`, `/plex remove`, `/membarr dbls` (the list of who was invited).
 
 **Charging money for it**: a membership bot (for example one that takes payments and gives a role) can give the role, and Membarr does the rest. Plex's terms do not allow charging people for access to your server, and charging for films and shows you do not hold the rights to is against copyright law in most countries, India included.

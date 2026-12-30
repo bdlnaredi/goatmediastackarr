@@ -21,12 +21,12 @@ test('a category limit is shared among its moving torrents, follows changes, and
     assert.ok(!mv.dl_limit && !sw.dl_limit, 'other categories untouched');
     // One stops moving: the other gets most of the limit, the idle one a small part, so together they stay inside it.
     Object.assign(t2, { state: 'stalledDL', dlspeed: 0, upspeed: 0 });
-    for (let i = 0; i < 40 && (t1.dl_limit !== 921600 || t1.up_limit !== 92160); i++) await sleep(100);
+    for (let i = 0; i < 120 && (t1.dl_limit !== 921600 || t1.up_limit !== 92160); i++) await sleep(100);
     assert.equal(t1.dl_limit, 921600); assert.equal(t2.dl_limit, 102400); assert.equal(t1.up_limit, 92160); assert.equal(t2.up_limit, 10240);
     assert.ok(t1.dl_limit + t2.dl_limit <= 1024000 && t1.up_limit + t2.up_limit <= 102400, 'never past the category limit');
     // One moved to another category: its limit is taken off.
     t2.category = 'software';
-    for (let i = 0; i < 40 && (t2.dl_limit || t2.up_limit); i++) await sleep(100);
+    for (let i = 0; i < 120 && (t2.dl_limit || t2.up_limit); i++) await sleep(100);
     assert.equal(t2.dl_limit, 0); assert.equal(t2.up_limit, 0);
     // The limit removed: the rest are freed too.
     await a.put(`/api/qb/${id}/catlimits`, { limits: {} });

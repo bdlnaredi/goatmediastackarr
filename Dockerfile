@@ -111,14 +111,18 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
 
 # Membarr (a Discord bot: whoever gets a chosen role in your Discord server is asked for their email and invited to
 # Plex), from the maintained fork's newest release tag, with its packages in its own environment. Its settings and
-# its list of members live in /config/membarr.
+# its list of members live in /config/membarr. It asked Discord for every privileged intent, Presence included, which it
+# never uses: with Presence off Discord refused it, it crashed and logged in again and again until Discord reset the bot's
+# token. Now it asks only for the two it uses (Server Members, Message Content).
 FROM pybase AS membarr
 ARG MEMBARR_VERSION=latest
 ARG REFRESH=
 RUN set -e; tag="${MEMBARR_VERSION}"; \
     [ "$tag" = latest ] && tag=$(git ls-remote --tags --refs https://github.com/YouKyi/Membarr | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1); \
     echo "Membarr $tag"; git clone -q --depth 1 --branch "$tag" https://github.com/YouKyi/Membarr /opt/membarr; cd /opt/membarr; \
-    rm -rf .git .github; python3 -m venv /opt/membarr/venv && /opt/membarr/venv/bin/pip install --no-cache-dir -r requirements.txt; \
+    rm -rf .git .github; \
+    sed -i 's/intents = discord.Intents.all()/intents = discord.Intents.default()/' run.py; grep -q 'intents = discord.Intents.default()' run.py; \
+    python3 -m venv /opt/membarr/venv && /opt/membarr/venv/bin/pip install --no-cache-dir -r requirements.txt; \
     py-fixes /opt/membarr/venv/bin/python; \
     rm -rf app/config && ln -s /config/membarr app/config && rm -f bot.env; \
     find /opt/membarr -name __pycache__ -prune -exec rm -rf {} +; \

@@ -343,6 +343,16 @@ case "$name" in
     mkdir -p /config/membarr && chown "$PUID:$PGID" /config/membarr
     tok=$(cat /config/membarr/token 2>/dev/null)
     if [[ -z "$tok" || ! -s /config/membarr/config.ini ]]; then echo "[goat] Membarr waits to be set up: open GoatMediaStackarr, Stack, Membarr."; sleep 300; exit 1; fi
+    # It logs in to Discord each time it starts, and Discord resets the bot's token after about 1000 logins in a short
+    # time. So when it stops soon after starting, the next start waits longer each time: 1, 2, 4 … up to 60 minutes.
+    bo=/config/membarr/.restarts   # removed when its settings are saved, so a fix starts it at once
+    read -r last n 2>/dev/null < "$bo" || { last=0; n=0; }
+    now=$(date +%s)
+    if (( now - ${last:-0} < 600 )); then n=$(( ${n:-0} + 1 )); else n=0; fi
+    if (( n > 0 )); then w=$(( 60 * (1 << (n > 7 ? 6 : n - 1)) )); (( w > 3600 )) && w=3600
+      echo "[goat] Membarr stopped soon after starting (look above for why: a wrong or reset bot token, or Server Members Intent or Message Content Intent turned off in Discord). Starting again in $((w / 60)) minute(s)."
+      sleep "$w"; now=$(date +%s); fi
+    echo "$now $n" > "$bo"
     cd /opt/membarr || exit 1
     export token="$tok" PYTHONUNBUFFERED=1
     if [[ -s /config/membarr/seer_request_url ]]; then seer_request_url=$(cat /config/membarr/seer_request_url); export seer_request_url; fi
