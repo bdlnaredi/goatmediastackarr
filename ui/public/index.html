@@ -1904,7 +1904,8 @@ async function camPanel(){
     ${d.waiting.map(x=>`<div class="box row" style="gap:8px"><span class="pill warn">${esc(d.all[x.kind])}</span><b class="grow" style="word-break:break-word">${esc(x.title)}</b><span class="mute" style="font-size:13px">${x.release==null?'No home release date yet: kept':x.removeAt<=Date.now()?(d.on?'Deleted at the next check':'Would be deleted now'):(d.on?'Deleted on ':'Would be deleted on ')+fd(x.removeAt)+' (out '+fd(x.release)+')'}</span></div>`).join('')}
     ${d.log.length?`<details class="tbv" style="margin-top:10px"><summary>Done so far (${d.log.length})</summary>${d.log.map(x=>`<div class="box" style="padding:8px 10px"><b>${esc(x.title)}</b> <span class="mute">${esc(fdt(x.at))}</span><div class="mute">${esc(x.what)}</div></div>`).join('')}</details>`:''}`;
   const save=async()=>{try{await api('/api/camrules','PUT',{on:$('#cmon').checked,days:$('#cmd').value,search:$('#cms').checked,kinds:[...el.querySelectorAll('[data-ck]:checked')].map(x=>x.dataset.ck)});toast('Saved','ok');camPanel()}catch(x){toast(x.message,'bad')}};
-  el.querySelectorAll('input').forEach(i=>i.onchange=save);
+  // Several quick changes are saved together, so none is lost to a save still on its way.
+  let tm=0;el.querySelectorAll('input').forEach(i=>i.onchange=()=>{clearTimeout(tm);tm=setTimeout(save,500)});
 }
 // Season packs: a finished season missing several episodes is searched as one season, so Sonarr takes a season pack.
 async function packPanel(){
