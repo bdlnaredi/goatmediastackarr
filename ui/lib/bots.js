@@ -9,10 +9,16 @@
 // o.link(kind, chatId, code, name) -> the profile the code belongs to (and links it), or null
 // o.api(user, method, path, body) -> { status, data }, as that profile
 // o.log(text)
+// o.autoLink(kind, chatId) -> a profile found for this chat by itself (Membarr's list of who it invited), or null
+// o.status()               -> a short text: is the media server up, how many watch now, what downloads
+// o.server()               -> { channels: { welcome, news, status, requests, reports }, site, roles: [names] } (Discord server set-up)
+const PROBLEMS = [['video', 'Will not play, or the picture is bad'], ['audio', 'No sound, or the wrong language'], ['subs', 'Subtitles missing or wrong'],
+  ['wrong', 'Wrong movie or episode'], ['missing', 'Episodes missing'], ['other', 'Something else']];
 function create(o) {
   const picks = new Map();   // what a search offered, so a tap on "Request" knows the title, year and poster
   const remember = x => { const k = x.mediaType + ':' + x.id; picks.set(k, x); if (picks.size > 500) picks.delete(picks.keys().next().value); return k; };
-  const HELP = 'Send the name of a movie or show (or /request name) and pick it from the list. /requests shows yours. /link CODE links this chat to your GoatMediaStackarr profile (the code is under Account → Chat apps).';
+  const HELP = 'Send the name of a movie or show (or /request name) and pick it from the list. /requests shows yours. /report says something does not play right, /reports shows yours. /status: is the server up. /link CODE links this chat to your GoatMediaStackarr profile (the code is under Account → Chat apps).';
+  const userOf = async (kind, chatId) => o.userFor(kind, chatId) || (o.autoLink ? await o.autoLink(kind, chatId) : null);
   const STAT = { 2: 'requested', 3: 'being downloaded', 4: 'partly in the library', 5: 'in the library' };
 
   // One message from a chat: what to answer. { text, items?: [{ key, title, year, poster, overview, can, note }] }
@@ -24,8 +30,24 @@ function create(o) {
       const u = await o.link(kind, chatId, cmd[1].trim(), name);
       return { text: u ? `Linked to ${u.name}. ${HELP}` : 'That code is not right or too old. Get a new one under Account → Chat apps.' };
     }
-    const u = o.userFor(kind, chatId);
-    if (!u) return { text: 'This chat is not linked yet. In GoatMediaStackarr open Account → Chat apps, get a code and send /link CODE here.' };
+    if (cmd[0] === 'status') return { text: o.status ? await o.status() : 'No status here.' };
+    const u = await userOf(kind, chatId);
+    if (!u) return { text: 'This chat is not linked yet. Sign in to GoatMediaStackarr once with your Plex account (the email you were invited with) and try again, or open Account → Chat apps there, get a code and send /link CODE here.' };
+    if (cmd[0] === 'report') {
+      // "/report kind|title|details" (Discord fills it from the command's boxes; Telegram: /report title: what is wrong)
+      let [pk, title, det] = cmd[1].includes('|') ? cmd[1].split('|') : ['other', ...cmd[1].split(/:\s*/)];
+      title = String(title || '').trim(); det = String(det || '').trim();
+      if (!title) return { text: 'Say what it is and what is wrong, like: /report Inception: no sound' };
+      const lab = (PROBLEMS.find(x => x[0] === pk) || PROBLEMS[5])[1];
+      const r = await o.api(u, 'POST', '/api/reports', { title, text: lab + (det ? ': ' + det : '') });
+      return { text: r.status === 200 ? `Thanks, reported: ${title} (${lab.toLowerCase()}). You will hear here when it is fixed.` : (r.data.error || 'Could not send it.') };
+    }
+    if (cmd[0] === 'reports') {
+      const r = await o.api(u, 'GET', '/api/reports');
+      if (r.status !== 200) return { text: r.data.error || 'Could not get your reports.' };
+      const l = r.data.filter(x => x.uid === u.id).slice(0, 8);
+      return { text: l.length ? 'Your latest problem reports:\n' + l.map(x => `• ${x.title}: ${x.status === 'open' ? 'being looked at' : 'fixed'}`).join('\n') : 'You have not reported anything.' };
+    }
     if (cmd[0] === 'requests' || cmd[0] === 'status') {
       const r = await o.api(u, 'GET', '/api/requests');
       if (r.status !== 200) return { text: r.data.error || 'Could not get your requests.' };
@@ -45,7 +67,7 @@ function create(o) {
   }
   // A tap on "Request".
   async function ask(kind, chatId, key) {
-    const u = o.userFor(kind, chatId); if (!u) return 'This chat is not linked yet.';
+    const u = await userOf(kind, chatId); if (!u) return 'This chat is not linked yet.';
     const x = picks.get(key); if (!x) return 'That list is too old; search again.';
     const r = await o.api(u, 'POST', '/api/requests', { sid: x.sid, mediaType: x.mediaType, mediaId: x.id, title: x.title, year: x.year, poster: x.poster, via: kind });
     if (r.status !== 200) return r.data.error || 'Could not ask for it.';
@@ -103,14 +125,24 @@ function create(o) {
   const COMMANDS = [
     { name: 'request', description: 'Ask for a movie or show', options: [{ type: 3, name: 'title', description: 'What to look for', required: true }] },
     { name: 'requests', description: 'Your latest requests' },
+    { name: 'report', description: 'Something does not play right', options: [{ type: 3, name: 'title', description: 'The movie or show (and episode)', required: true },
+      { type: 3, name: 'problem', description: 'What is wrong', required: true, choices: PROBLEMS.map(([value, name]) => ({ name, value })) },
+      { type: 3, name: 'details', description: 'Anything that helps (optional)', required: false }] },
+    { name: 'reports', description: 'Your latest problem reports' },
+    { name: 'status', description: 'Is the server up, and what is going on' },
+    { name: 'help', description: 'What this bot can do' },
     { name: 'link', description: 'Link Discord to your GoatMediaStackarr profile', options: [{ type: 3, name: 'code', description: 'The code from Account → Chat apps', required: true }] }];
+  // What the bot needs in a server: see channels, send, embed, read history, pin, and make the channels and their
+  // permissions for "Set up my Discord server".
+  const PERMS = String(1024 + 2048 + 16384 + 65536 + 8192 + 16 + 268435456);
   async function dcInteraction(me, it) {
     const who = String(((it.member || {}).user || it.user || {}).id || ''), name = ((it.member || {}).user || it.user || {}).username || '';
     await dcCall(me.token, 'POST', `/interactions/${it.id}/${it.token}/callback`, { type: it.type === 3 ? 5 : 5, data: { flags: 64 } });
     let msg;
     try {
-      if (it.type === 2) { const d = it.data || {}, opt = ((d.options || [])[0] || {}).value || '';
-        msg = dcMessage(await talk('discord', who, name, d.name === 'request' ? '/request ' + opt : d.name === 'link' ? '/link ' + opt : '/requests')); }
+      if (it.type === 2) { const d = it.data || {}, op = Object.fromEntries((d.options || []).map(x => [x.name, String(x.value == null ? '' : x.value).replace(/\|/g, '/')])), opt = op.title || op.code || String(((d.options || [])[0] || {}).value || '');
+        const line = d.name === 'request' ? '/request ' + opt : d.name === 'link' ? '/link ' + opt : d.name === 'report' ? `/report ${op.problem || 'other'}|${op.title || ''}|${op.details || ''}` : '/' + (['requests', 'reports', 'status', 'help'].includes(d.name) ? d.name : 'help');
+        msg = dcMessage(await talk('discord', who, name, line)); }
       else if (it.type === 3) msg = { content: await ask('discord', who, String((it.data || {}).custom_id || '').replace(/^rq\|/, '')), flags: 64 };
     } catch (e) { msg = { content: 'Something went wrong: ' + e.message, flags: 64 }; }
     if (msg) await dcCall(me.token, 'PATCH', `/webhooks/${it.application_id}/${it.token}/messages/@original`, msg);
@@ -127,12 +159,17 @@ function create(o) {
         ws.send(JSON.stringify({ op: 2, d: { token: me.token, intents: 0, properties: { os: 'linux', browser: 'GoatMediaStackarr', device: 'GoatMediaStackarr' } } }));
       } else if (m.op === 1) ws.send(JSON.stringify({ op: 1, d: seq }));
       else if (m.op === 0 && m.t === 'READY') {
-        me.error = ''; me.ok = Date.now(); me.app = m.d.application && m.d.application.id; me.name = (m.d.user || {}).username || '';
+        me.error = ''; me.ok = Date.now(); me.wait = 0; me.app = m.d.application && m.d.application.id; me.name = (m.d.user || {}).username || '';
         try { await dcCall(me.token, 'PUT', `/applications/${me.app}/commands`, COMMANDS); } catch (e) { me.error = 'Could not add the commands: ' + e.message; }
       } else if (m.op === 0 && m.t === 'INTERACTION_CREATE') dcInteraction(me, m.d).catch(e => o.log('Discord: ' + e.message));
       else if (m.op === 9 || m.op === 7) { try { ws.close(); } catch {} }
     };
-    ws.onclose = ev => { clearInterval(hb); if (ev && ev.code === 4004) { me.error = 'Discord did not accept the bot token.'; me.stop = true; return; } if (!me.stop) setTimeout(() => dcConnect(me), +process.env.BOT_RETRY_MS || 15000); };
+    // Each new try waits longer (15 s doubling up to 30 minutes, back to 15 s once it is in): Discord resets a bot's token
+    // after about 1000 log-ins in a short time. A wrong token or a code that will not get better stops it.
+    ws.onclose = ev => { clearInterval(hb); const c = ev && ev.code;
+      if ([4004, 4010, 4011, 4012, 4013, 4014].includes(c)) { me.error = c === 4004 ? 'Discord did not accept the bot token.' : 'Discord closed the connection (' + c + ').'; me.stop = true; return; }
+      if (me.stop) return; const base = +process.env.BOT_RETRY_MS || 15000; me.wait = Math.min(1800000, me.wait ? me.wait * 2 : base);
+      setTimeout(() => dcConnect(me), me.wait); };
     ws.onerror = () => { me.error = me.error || 'Could not reach Discord.'; };
   }
 
@@ -142,7 +179,7 @@ function create(o) {
     if (t !== tg.token) { tg.stop = true; tg = { token: t, stop: !t, off: 0 }; if (t) tgLoop(tg).catch(e => o.log('Telegram stopped: ' + e.message)); }
     if (d !== dc.token) { dc.stop = true; try { dc.ws && dc.ws.close(); } catch {} dc = { token: d, stop: !d }; if (d) dcConnect(dc); }
   }
-  const state = () => ({ telegram: { on: !!tg.token, ok: !!tg.ok && !tg.error, error: tg.error || '' }, discord: { on: !!dc.token, ok: !!dc.ok && !dc.error, error: dc.error || '', name: dc.name || '', invite: dc.app ? `https://discord.com/oauth2/authorize?client_id=${dc.app}&scope=bot%20applications.commands&permissions=0` : '' } });
+  const state = () => ({ telegram: { on: !!tg.token, ok: !!tg.ok && !tg.error, error: tg.error || '' }, discord: { on: !!dc.token, ok: !!dc.ok && !dc.error, error: dc.error || '', name: dc.name || '', invite: dc.app ? `https://discord.com/oauth2/authorize?client_id=${dc.app}&scope=bot%20applications.commands&permissions=${PERMS}` : '' } });
   /** A message to one linked chat (request approved, ready to watch). */
   async function tell(kind, chatId, text) {
     if (kind === 'telegram' && tg.token) return tgCall(tg.token, 'sendMessage', { chat_id: chatId, text });
@@ -152,8 +189,48 @@ function create(o) {
     if (kind === 'telegram') { const me = await tgCall(token, 'getMe', {}); return '@' + me.username; }
     const me = await dcCall(token, 'GET', '/users/@me'); return me.username;
   }
+  // ---------- Discord server: its channels made by the bot, and posts to them ----------
+  const need = () => { if (!dc.token) throw new Error('Add the Discord bot first'); return dc.token; };
+  const guilds = async () => (await dcCall(need(), 'GET', '/users/@me/guilds')).map(g => ({ id: g.id, name: g.name }));
+  const CH = [
+    { key: 'welcome', name: 'welcome', topic: 'How this server works: read me first', everyone: true, readOnly: true },
+    { key: 'news', name: 'new-on-plex', topic: 'New movies and episodes, as they arrive', readOnly: true },
+    { key: 'status', name: 'server-status', topic: 'When the server is down, and when it is back', readOnly: true },
+    { key: 'requests', name: 'requests', topic: 'Ask for a movie or show: type /request' },
+    { key: 'reports', name: 'report-a-problem', topic: 'Something does not play right? Type /report' }];
+  /** Makes (or finds again) the channels, in a "Plex" category; member channels only for the member roles. */
+  async function setupServer(gid, have, roleNames, welcome) {
+    const t = need(), me = await dcCall(t, 'GET', '/users/@me');
+    const [roles, chans] = await Promise.all([dcCall(t, 'GET', `/guilds/${gid}/roles`), dcCall(t, 'GET', `/guilds/${gid}/channels`)]);
+    const want = (roleNames || []).map(r => String(r).trim().toLowerCase()).filter(Boolean);
+    const member = roles.filter(r => want.includes(String(r.name).toLowerCase()));
+    const V = 1024, S = 2048, bot = { id: me.id, type: 1, allow: String(V + S + 16384 + 65536 + 8192), deny: '0' };
+    const over = c => [{ id: gid, type: 0, allow: c.everyone ? String(V) : '0', deny: String((c.everyone ? 0 : V) + (c.readOnly ? S : 0)) },
+      ...(c.everyone ? [] : member.map(r => ({ id: r.id, type: 0, allow: String(V + (c.readOnly ? 0 : S)), deny: c.readOnly ? String(S) : '0' }))), bot];
+    const byId = id => chans.find(c => c.id === id);
+    let cat = byId((have || {}).category) || chans.find(c => c.type === 4 && /^plex$/i.test(c.name));
+    if (!cat) cat = await dcCall(t, 'POST', `/guilds/${gid}/channels`, { name: 'Plex', type: 4 });
+    const out = { category: cat.id }, made = [];
+    for (const c of CH) {
+      let x = byId((have || {})[c.key]) || chans.find(y => y.type === 0 && y.name === c.name && y.parent_id === cat.id);
+      if (x) await dcCall(t, 'PATCH', `/channels/${x.id}`, { topic: c.topic, parent_id: cat.id, permission_overwrites: over(c) });
+      else { x = await dcCall(t, 'POST', `/guilds/${gid}/channels`, { name: c.name, type: 0, topic: c.topic, parent_id: cat.id, permission_overwrites: over(c) }); made.push(c.name); }
+      out[c.key] = x.id;
+    }
+    if (welcome) { try { const m = await dcCall(t, 'POST', `/channels/${out.welcome}/messages`, { content: welcome.slice(0, 1990) }); await dcCall(t, 'PUT', `/channels/${out.welcome}/pins/${m.id}`).catch(() => {}); } catch (e) { o.log('Discord welcome: ' + e.message); } }
+    return { channels: out, made, roles: member.map(r => r.name), missingRoles: want.filter(w => !member.some(r => r.name.toLowerCase() === w)) };
+  }
+  /** A post to a channel: text, and optional embeds and one picture (Buffer) shown in the first embed. */
+  async function post(channelId, content, embeds, pic) {
+    const t = need(), body = { content: String(content || '').slice(0, 1900), embeds: (embeds || []).slice(0, 10) };
+    if (!pic) return dcCall(t, 'POST', `/channels/${channelId}/messages`, body);
+    if (body.embeds[0]) body.embeds[0].thumbnail = { url: 'attachment://poster.jpg' };
+    const f = new FormData(); f.append('payload_json', JSON.stringify({ ...body, attachments: [{ id: 0, filename: 'poster.jpg' }] })); f.append('files[0]', new Blob([pic], { type: 'image/jpeg' }), 'poster.jpg');
+    const r = await fetch(DC() + `/channels/${channelId}/messages`, { method: 'POST', headers: { Authorization: 'Bot ' + t }, body: f, signal: AbortSignal.timeout(30000) });
+    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'Discord said no (' + r.status + ')'); return d;
+  }
   const stop = () => { tg.stop = true; dc.stop = true; try { dc.ws && dc.ws.close(); } catch {} };
-  return { sync, state, tell, check, stop, talk, ask };
+  return { sync, state, tell, check, stop, talk, ask, guilds, setupServer, post, CHANNELS: CH };
 }
 
 module.exports = { create };

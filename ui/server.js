@@ -43,7 +43,7 @@ if (fs.existsSync(FILE)) {
 }
 const defaults = d => {
   d.users = d.users || []; d.services = d.services || []; d.requests = d.requests || []; d.log = d.log || []; d.history = d.history || [];
-  d.seedRules = d.seedRules || []; d.reports = d.reports || []; d.statusLinks = []; /* status pages were removed, so old addresses stop working */ d.invites = d.invites || []; d.settings = d.settings || {}; d.sites = d.sites || [];
+  d.seedRules = d.seedRules || []; d.reports = (Array.isArray(d.reports) ? d.reports : []).filter(x => x && typeof x === 'object' && x.id); d.monthReports = d.monthReports && typeof d.monthReports === 'object' && !Array.isArray(d.monthReports) ? d.monthReports : {}; d.statusLinks = []; /* status pages were removed, so old addresses stop working */ d.invites = d.invites || []; d.settings = d.settings || {}; d.sites = d.sites || [];
   return d;
 };
 // Turns the on-disk form (secrets encrypted) into the in-memory form, and upgrades the old single alert channel.
@@ -2056,7 +2056,8 @@ function playWatch(s, list) {
 }
 // Recently added: new titles in Plex or Jellyfin since the last look. The first look only notes where things stand.
 async function recentWatch() {
-  if (!alertWants('recentlyAdded')) return;
+  const alert = alertWants('recentlyAdded'), toDc = dcOn('news'); if (!alert && !toDc) return;
+  const news = [];
   const at = db.settings.recentAt || (db.settings.recentAt = {});
   for (const s of db.services.filter(isMS)) { try {
     let items;
@@ -2070,10 +2071,28 @@ async function recentWatch() {
       const ep = x.type === 'episode', show = ep ? x.grandparentTitle : x.type === 'season' ? x.parentTitle : '';
       const full = ep ? `${show} S${pad2(x.parentIndex)}E${pad2(x.index)} ${x.title}` : x.type === 'season' ? `${show} ${x.title}` : x.title;
       const p = { title: x.title || '', full_title: full, year: x.year || '', media_type: x.type, show_name: show || '', library: x.librarySectionTitle || '', summary: cut(x.summary, 400), server: s.name };
-      notify('recentlyAdded', 'Added: ' + full, '', undefined, p).catch(() => {});
+      if (alert) notify('recentlyAdded', 'Added: ' + full, '', undefined, p).catch(() => {});
+      if (toDc) news.push({ s, x, show, ep: ep || x.type === 'season' });
     }
     if (top > at[s.id]) { at[s.id] = top; save(); }
   } catch {} }
+  if (news.length) await dcNews(news).catch(e => console.log('[bots] Discord news: ' + e.message));
+}
+// New arrivals in #new-on-plex: a movie gets its own post, a show's new episodes one post together, with the poster.
+async function dcNews(list) {
+  const groups = new Map();
+  for (const n of list) { const k = n.ep ? 'show:' + n.s.id + ':' + n.show : 'movie:' + n.s.id + ':' + (n.x.ratingKey || n.x.title); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n); }
+  for (const g of [...groups.values()].slice(0, 8)) {
+    const f = g[0], x = f.x, pics = f.ep ? (x.grandparentThumb || x.parentThumb || x.thumb) : x.thumb;
+    let pic = null;
+    if (f.s.type === 'plex' && pics) try { const r = await fetch(f.s.url.replace(/\/+$/, '') + pics, { headers: { 'X-Plex-Token': f.s.apiKey }, signal: AbortSignal.timeout(15000) }); if (r.ok) { const b = Buffer.from(await r.arrayBuffer()); if (b.length < 7e6) pic = b; } } catch {}
+    const eps = g.filter(n => n.x.type === 'episode').map(n => `S${pad2(n.x.parentIndex)}E${pad2(n.x.index)}${n.x.title ? ' ' + n.x.title : ''}`);
+    const e = f.ep
+      ? { title: cut(f.show, 240), description: cut(eps.length ? (eps.length > 1 ? `${eps.length} new episodes:\n` : 'New episode: ') + eps.slice(0, 12).join('\n') + (eps.length > 12 ? `\n…and ${eps.length - 12} more` : '') : 'New season', 1500), color: 0x3ecf8e }
+      : { title: cut(x.title + (x.year ? ` (${x.year})` : ''), 240), description: cut(x.summary || '', 400), color: 0x5b8cff };
+    if (x.librarySectionTitle) e.footer = { text: x.librarySectionTitle };
+    await dcPost('news', '', [e], pic);
+  }
 }
 async function ext(s, path, opt = {}) {
   const r = await fetch(s.url.replace(/\/+$/, '') + path, { signal: AbortSignal.timeout(15000), ...opt, headers: { 'X-Api-Key': s.apiKey, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
@@ -4430,7 +4449,7 @@ function reportText(v) {
 async function reportTick() {
   monthSnap();
   const now = new Date(); if (now.getDate() !== 1 || now.getHours() < 9) return;
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1), key = ENERGY.monthKey(prev), R = db.reports || (db.reports = {});
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1), key = ENERGY.monthKey(prev), R = db.monthReports || (db.monthReports = {});   // not db.reports: that is the problem reports
   if (R[key]) return;
   const v = await buildReport(prev.getFullYear(), prev.getMonth()); R[key] = v;
   for (const k of Object.keys(R).sort().slice(0, -12)) delete R[k];
@@ -4822,8 +4841,8 @@ async function monitor() {
       health[s.id] = { ok: ok || (st.ok && st.n < 1), t: Date.now() };
       uptNote(s.id, ok);
       if (ok) st.everOk = true;
-      if (ok) { if (!st.ok) { feed('@admins', 'problem', 'App back online', s.name + ' is reachable again', 'health'); await notify('offline', 'App back online', s.name + ' is reachable again').catch(() => {}); } st.ok = true; st.n = 0; }
-      else if (++st.n >= 2 && st.ok) { st.ok = false; feed('@admins', 'problem', 'App offline', s.name + ' is not responding', 'health'); await notify('offline', 'App offline', s.name + ' is not responding').catch(() => {}); }
+      if (ok) { if (!st.ok) { feed('@admins', 'problem', 'App back online', s.name + ' is reachable again', 'health'); await notify('offline', 'App back online', s.name + ' is reachable again').catch(() => {}); if (isMS(s)) dcPost('status', `✅ ${s.name} is back. Sorry for the wait!`); } st.ok = true; st.n = 0; }
+      else if (++st.n >= 2 && st.ok) { st.ok = false; feed('@admins', 'problem', 'App offline', s.name + ' is not responding', 'health'); await notify('offline', 'App offline', s.name + ' is not responding').catch(() => {}); if (isMS(s)) dcPost('status', `⚠️ ${s.name} is down right now. We know and are on it; it will be posted here when it is back.`); }
     }));
     afterUpdateCheck();
     if (Date.now() - (mon.healT || 0) >= HEAL_MS) { mon.healT = Date.now(); await safe(heal); }
@@ -5126,7 +5145,8 @@ async function plexProfile(token) {
   }
   // An admin signs in with Plex only with the Plex account they linked themselves (Settings, Account).
   if (u.role === 'admin' && !(u.plex && u.plex.id === pid && u.plex.linked)) throw new PlexDeny('Admins sign in with their GoatMediaStackarr password, or link their Plex account first (Settings, Account, Plex).');
-  u.plex.name = pname; u.plexLibs = await plexLibs(cfg.s, srvRes.accessToken || ''); { const rr = await plexRestrict(cfg.s, who.id, pname); if (rr) u.plexRules = rr; } save();
+  u.plex.name = pname; { const em = cut(String(who.email || ''), 120).trim(); if (em && !u.email) u.email = em; }   // so Membarr's invites find the profile
+  u.plexLibs = await plexLibs(cfg.s, srvRes.accessToken || ''); { const rr = await plexRestrict(cfg.s, who.id, pname); if (rr) u.plexRules = rr; } save();
   return u;
 }
 
@@ -8291,10 +8311,10 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/energy' && m === 'PUT') { db.settings.energy = ENERGY.clean({ ...((db.settings || {}).energy || {}), ...(await readBody(req)) }); save(); return send(res, 200, { cfg: db.settings.energy }); }
     // Monthly report: a past month (kept), or this month so far.
     if (p === '/api/report' && m === 'GET') {
-      const q = new URL(req.url, 'http://x').searchParams, d = new Date(), R = db.reports || {};
+      const q = new URL(req.url, 'http://x').searchParams, d = new Date(), R = db.monthReports || (db.monthReports = {});
       const key = /^\d{4}-\d{2}$/.test(q.get('month') || '') ? q.get('month') : ENERGY.monthKey(d);
       let v = R[key];
-      if (!v || q.get('fresh')) { const [y, mo] = key.split('-').map(Number); v = await buildReport(y, mo - 1); if (!v.partial) { R[key] = v; db.reports = R; save(); } }
+      if (!v || q.get('fresh')) { const [y, mo] = key.split('-').map(Number); v = await buildReport(y, mo - 1); if (!v.partial) { R[key] = v; save(); } }
       return send(res, 200, { ...v, text: reportText(v), months: [...new Set([ENERGY.monthKey(d), ...Object.keys(R)])].sort().reverse() });
     }
     // Upgrades: what is below its profile's quality, and a search for better copies.
@@ -8357,7 +8377,10 @@ const goatServer = http.createServer(async (req, res) => {
     if (p === '/api/weekly/send' && m === 'POST') { if (!((db.alerts || {}).channels || []).length) return send(res, 400, { error: 'Add an alert channel first' }); return send(res, 200, await sendNews(true)); }
     if (p === '/api/weekly/preview' && m === 'GET') { const n = await newsData(); return send(res, 200, { text: newsText(n), html: newsHtml(n, baseUrl()) }); }
     if ((r = p.match(/^\/api\/reports\/(\w+)\/resolve$/)) && m === 'POST') {
-      const x = db.reports.find(y => y.id === r[1]); if (!x) return send(res, 404, { error: 'Not found' }); x.status = 'done'; save(); return send(res, 200, {});
+      const x = db.reports.find(y => y.id === r[1]); if (!x) return send(res, 404, { error: 'Not found' }); const was = x.status; x.status = 'done'; save();
+      // The person who reported it hears (Home, and their linked chat).
+      if (was !== 'done' && x.uid !== me.id) notifyUser(userOf(x.uid), 'Fixed: ' + x.title, 'The problem you reported with ' + x.title + ' has been looked at. Thanks for telling us!', 'reqstatus', 'requests');
+      return send(res, 200, {});
     }
     // Every app's warnings in one list, errors first, each with what can be done about it from here.
     const ARRV = { sonarr: 'v3', radarr: 'v3', lidarr: 'v1', readarr: 'v1', prowlarr: 'v1' };
@@ -8893,12 +8916,45 @@ const goatServer = http.createServer(async (req, res) => {
     }
     if (p === '/api/bots' && m === 'GET') { const c = db.settings.bots || {}, st = bots.state();
       return send(res, 200, { telegram: { set: !!(c.telegram || {}).token, name: (c.telegram || {}).name || '', ...st.telegram }, discord: { set: !!(c.discord || {}).token, name: (c.discord || {}).name || '', ...st.discord }, linked: db.users.filter(u => u.chats && Object.keys(u.chats).length).map(u => ({ name: u.name, chats: Object.keys(u.chats) })) }); }
+    // The Discord server: the bot makes its channels (welcome, new arrivals, server status, requests, problem reports),
+    // members' channels only for the member role(s) Membarr gives; and what it posts there.
+    if (p === '/api/bots/discord/server' && m === 'GET') {
+      const c = dcServer(); let guilds = [], error = '';
+      if ((db.settings.bots || {}).discord) try { guilds = await bots.guilds(); } catch (e) { error = e.message; }
+      let roles = []; try { roles = require('./lib/membarr').state(fs.readFileSync(path.join(GOAT_CONFIG, 'membarr', 'config.ini'), 'utf8')).roles; } catch {}
+      return send(res, 200, { guild: c.guild || '', channels: c.channels || {}, news: c.news !== false, status: c.status !== false, roles: (c.roles && c.roles.length ? c.roles : roles), membarrRoles: roles, guilds, error, at: c.at || 0, made: c.made || [], missingRoles: c.missingRoles || [] });
+    }
+    if (p === '/api/bots/discord/server' && m === 'PUT') {
+      const b = await readBody(req), c = { ...dcServer() };
+      if ('news' in b) c.news = !!b.news; if ('status' in b) c.status = !!b.status;
+      db.settings.discordServer = c; save(); audit(me.name, 'Changed the Discord server posts', `new arrivals ${c.news !== false ? 'on' : 'off'}, status ${c.status !== false ? 'on' : 'off'}`);
+      return send(res, 200, {});
+    }
+    if (p === '/api/bots/discord/setup' && m === 'POST') {
+      const b = await readBody(req), gid = String(b.guild || '').trim();
+      if (!(db.settings.bots || {}).discord) return send(res, 400, { error: 'Add the Discord bot first' });
+      if (!/^\d{15,22}$/.test(gid)) return send(res, 400, { error: 'Pick your Discord server' });
+      const roles = [...new Set(String(b.roles || '').split(',').map(r => r.trim()).filter(Boolean))].slice(0, 10);
+      const c = dcServer(), again = c.guild === gid;
+      let r; try { r = await bots.setupServer(gid, again ? c.channels : null, roles, b.welcome === false || (again && c.channels && c.channels.welcome) ? '' : dcWelcome()); }
+      catch (e) { return send(res, 502, { error: /Missing Permissions|Missing Access/i.test(e.message) ? 'The bot may not make channels in that server yet. Press "Add the bot again" to give it the permissions it needs, then try again.' : 'Discord said: ' + cut(e.message, 200) }); }
+      db.settings.discordServer = { ...c, guild: gid, channels: r.channels, roles, made: r.made, missingRoles: r.missingRoles, at: Date.now() }; save();
+      audit(me.name, 'Set up the Discord server', r.made.length ? 'made ' + r.made.join(', ') : 'channels checked');
+      return send(res, 200, db.settings.discordServer);
+    }
+    if (p === '/api/bots/discord/test' && m === 'POST') {
+      if (!dcOn('news') && !dcOn('status')) return send(res, 400, { error: 'Set up the server first' });
+      await dcPost(dcOn('status') ? 'status' : 'news', '👋 Test from GoatMediaStackarr. ' + serverStatusText());
+      return send(res, 200, {});
+    }
     if (p === '/api/bots' && m === 'PUT') {
       const b = await readBody(req), c = db.settings.bots || {};
       for (const k of ['telegram', 'discord']) {
         if (!(k in b)) continue; const t = String(b[k] || '').trim();
         if (!t) { delete c[k]; continue; }
         if (!(k === 'telegram' ? /^\d{5,15}:[\w-]{30,60}$/ : /^[\w-]{20,40}\.[\w-]{4,10}\.[\w-]{20,60}$/).test(t)) return send(res, 400, { error: `That does not look like a ${k === 'telegram' ? 'Telegram bot token (from @BotFather)' : 'Discord bot token (Developer Portal → Bot → Reset Token)'}` });
+        if (k === 'discord') { let mt = ''; try { mt = fs.readFileSync(path.join(GOAT_CONFIG, 'membarr', 'token'), 'utf8').trim(); } catch {}
+          if (mt && mt === t) return send(res, 400, { error: 'That is the Membarr bot\'s token. This needs a second bot of its own (New Application in the Developer Portal): two programs cannot share one bot.' }); }
         let name; try { name = await bots.check(k, t); } catch (e) { return send(res, 400, { error: `${k === 'telegram' ? 'Telegram' : 'Discord'} did not accept that token: ${cut(e.message, 160)}` }); }
         c[k] = { token: t, name: cut(name, 60) };
       }
@@ -9564,9 +9620,48 @@ async function syncAll(only) {
     }
   } finally { if (!only) syncBusy = false; }
 }
+// Membarr keeps who it invited: their Discord id and the email it invited to Plex. A profile with that email (made the
+// first time they sign in to GoatMediaStackarr with Plex) is theirs, so their Discord links by itself.
+function membarrProfile(discordId) {
+  let email = '';
+  try {
+    const f = process.env.MEMBARR_DB || path.join(GOAT_CONFIG, 'membarr', 'app.db'); if (!fs.existsSync(f)) return null;
+    const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync(f, { readOnly: true });
+    try { email = String((d.prepare('SELECT email FROM clients WHERE discord_username = ?').get(String(discordId)) || {}).email || '').trim().toLowerCase(); } finally { d.close(); }
+  } catch { return null; }
+  if (!email) return null;
+  const l = db.users.filter(u => u.role === 'user' && !u.kids && String(u.email || '').trim().toLowerCase() === email);
+  return l.length === 1 ? l[0] : null;   // two profiles with one email: not guessed
+}
+// /status in the chats, and the server-status channel: is the media server up, how many watch now.
+function serverStatusText() {
+  const ms = db.services.filter(isMS), up = ms.filter(s => !health[s.id] || health[s.id].ok), down = ms.filter(s => health[s.id] && !health[s.id].ok);
+  const watching = Object.keys(playState).length;
+  if (!ms.length) return 'No media server is set up yet.';
+  return (down.length ? `⚠️ Down right now: ${down.map(s => s.name).join(', ')}. We are on it.` : `✅ ${up.map(s => s.name).join(', ')} ${up.length > 1 ? 'are' : 'is'} up.`)
+    + (watching ? ` ${watching} watching now.` : '');
+}
+// The Discord server set-up: which channels are ours, and what is posted to them.
+const dcServer = () => db.settings.discordServer || {};
+const dcOn = k => { const c = dcServer(); return !!(c.guild && (c.channels || {})[k] && c[k] !== false && (db.settings.bots || {}).discord); };
+async function dcPost(k, text, embeds, pic) { if (!dcOn(k)) return; try { await bots.post(dcServer().channels[k], text, embeds, pic); } catch (e) { console.log('[bots] Discord post: ' + e.message); } }
+function dcWelcome() {
+  const site = baseUrl(), seerr = String(((db.settings || {}).outside || {}).seerr || '');
+  return ['**Welcome!** This server goes with our Plex.', '',
+    '**Getting in**: once you have the member role, the invite bot sends you a private message asking for the email of your Plex account, and Plex sends you an invite. Accept it in the Plex app or at plex.tv.', '',
+    '**Asking for a movie or show**: type `/request` and its name (in #requests or in a private message to this bot), then press the one you mean. You get a message when it is ready to watch. `/requests` shows yours.',
+    '**Something does not play right**: type `/report`, the title, and pick what is wrong. You hear when it is fixed. `/reports` shows yours.',
+    '**Is the server down?** Look in #server-status, or type `/status`.',
+    '**New arrivals** are posted in #new-on-plex.',
+    site ? `\n**Website**: ${site} (sign in with your Plex account).` : '', seerr ? `**Requests website**: ${seerr}` : ''].filter(x => x !== '').join('\n');
+}
 const chatCodes = new Map();
 const bots = BOTS.create({ cfg: () => db.settings.bots || {}, log: t => console.log('[bots] ' + t), api: botApi,
   userFor: (k, id) => db.users.find(u => u.chats && u.chats[k] === String(id)) || null,
+  autoLink: async (k, id) => { const u = k === 'discord' ? membarrProfile(id) : null; if (!u) return null;
+    for (const x of db.users) if (x.chats && x.chats[k] === String(id)) delete x.chats[k];
+    u.chats = { ...(u.chats || {}), [k]: String(id) }; save(); audit(u.name, 'Linked Discord by itself', 'from Membarr\'s list'); return u; },
+  status: () => serverStatusText(),
   link: async (k, id, code, name) => {
     const c = chatCodes.get(String(code).toUpperCase()); if (!c || c.exp < Date.now()) return null;
     chatCodes.delete(String(code).toUpperCase()); const u = userOf(c.uid); if (!u) return null;

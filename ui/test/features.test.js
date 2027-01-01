@@ -207,7 +207,7 @@ test('weekly newsletter: preview, send to every channel, and the schedule is sav
     assert.equal((await a.post('/api/weekly/send')).status, 200); assert.equal(got.length, 1); assert.match(got[0].title, /weekly newsletter/i); assert.match(got[0].message, /Downloads finished/);
     await a.put('/api/weekly', { on: true, day: 5, hour: 18 });
     const cfg = (await a.get('/api/weekly')).data; assert.equal(cfg.on, true); assert.equal(cfg.day, 5); assert.equal(cfg.hour, 18); assert.ok(cfg.last > 0, 'turning it on does not send one straight away');
-    await sleep(1500); assert.equal(got.length, 1);
+    await sleep(1500); assert.equal(got.filter(x => !/^GoatMediaStackarr: [A-Z][a-z]+ \d{4}$/.test(x.title)).length, 1, JSON.stringify(got.map(x => x.title)));   // on the 1st of a month the monthly report comes too
     const k = client(w.s.base); await a.post('/api/users', { name: 'u1', password: 'u1u1u1u1', role: 'user' }); await k.post('/api/login', { name: 'u1', password: 'u1u1u1u1' });
     assert.equal((await k.put('/api/weekly', { on: false })).status, 403); assert.equal((await k.put('/api/throttle', { on: true })).status, 403);
   } finally { await w.stop(); hook.close(); }

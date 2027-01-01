@@ -8,7 +8,7 @@ Anyone allowed to can ask for a show or movie; admins approve or decline, or let
 - **New seasons**: when Sonarr learns a show has a new season, the people who watched it, asked for it or keep it on their watchlist hear about it; it can be monitored and searched straight away.
 - **Lists you follow**: an IMDb, Letterboxd or Trakt list or watchlist; what is added to it is requested for you, at most so many a week.
 - **Report a problem** with any title (won't play, wrong language, bad copy); the admins hear and can write back.
-- **From a chat**: Telegram and Discord (Settings → Alerts → *Requests from Telegram and Discord*).
+- **From a chat**: Telegram and Discord (Settings → Alerts → *Requests from Telegram and Discord*). A whole Discord server for your members, set up by the bot: [[Discord server]].
 - **Get it when it's out** on [[Cinema]]'s Box office asks for a film still in cinemas.
 
 ## Settings for requests

@@ -16,7 +16,7 @@ A media server usually means a dozen containers, a dozen web pages, a dozen pass
 |---|---|
 | **New here?** | [Try the demo](Installation#try-it-first-demo), then [[Installation]] |
 | **Which apps are inside, and how to turn them on** | [[Apps]] |
-| **Using the web page** | [[Looks and motion]] · [[Home page]] · [[Finding something]] · [[Cinema]] · [[Requests]] · [[Downloads]] |
+| **Using the web page** | [[Looks and motion]] · [[Home page]] · [[Finding something]] · [[Cinema]] · [[Requests]] · [[Discord server]] · [[Downloads]] |
 | **Running the server** | [[Stack page]] · [[Settings]] · [[Download rules]] · [[Space and housekeeping]] · [[Logs, health and alerts|Logs health and alerts]] |
 | **Private trackers, seeding and ratio** | [[Private trackers]] |
 | **Family and friends** | [[Your people]] |

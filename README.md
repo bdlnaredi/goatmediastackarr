@@ -57,6 +57,7 @@ Each line links to the wiki page that explains it and its settings.
 
 **Ask and download**
 - [**Requests**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Requests): live stages from *Requested* to *Available*, a conversation on each, family voting, request rules and limits, new-season alerts, lists you follow.
+- [**Discord server**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Discord-server): a server for your members that runs by itself: invites to Plex by role (Membarr), `/request`, `/report`, `/status`, new arrivals and outages posted, channels made by the bot.
 - [**Downloads**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Downloads): *On the way to your library*, and every torrent and Usenet app in one list, with speed limits per category, RSS, indexers and tracker search.
 - [**Download rules**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Download-rules): preferred audio language, stuck downloads, disk guard, season packs, replace cam copies, wake and sleep, electricity…
 - [**Private trackers**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Private-trackers): seeding goals per tracker with each one's bonus rules, ratio keeper, freeleech hunter, log-in reminders, cross-seed.

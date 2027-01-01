@@ -53,13 +53,15 @@ test('weekly email: own week for each person with an email, kids filtered, opt-o
 
     // Off for everyone: only the owner's channel gets the newsletter.
     let r = await a.post('/api/weekly/send'); assert.equal(r.status, 200); assert.equal(r.data.sent, 0);
-    assert.deepEqual(msv.mails.map(m => m.to[0]), ['owner@example.com']);
+    // (on the 1st of a month the monthly report comes to the owner too: not counted)
+    const notMonthly = m => !/Subject: GoatMediaStackarr: [A-Z][a-z]+ \d{4}\s*$/m.test(m.data);
+    assert.deepEqual(msv.mails.filter(notMonthly).map(m => m.to[0]), ['owner@example.com']);
     // On: kid gets their own; bob turned it off; carl has no email.
     await a.put('/api/weekly', { on: false, everyone: true, day: 1, hour: 9 });
     const cfg = (await a.get('/api/weekly')).data; assert.equal(cfg.everyone, true); assert.equal(cfg.people, 1);
     msv.mails.length = 0; r = await a.post('/api/weekly/send');
     assert.equal(r.data.sent, 1);
-    assert.deepEqual(msv.mails.map(m => m.to[0]).sort(), ['kid@example.com', 'owner@example.com']);
+    assert.deepEqual(msv.mails.filter(notMonthly).map(m => m.to[0]).sort(), ['kid@example.com', 'owner@example.com']);
     const kidMail = msv.mails.find(m => m.to[0] === 'kid@example.com');
     assert.match(kidMail.data, /Subject: Your week on GoatMediaStackarr/);
     assert.match(textOf(kidMail), /Glass Meridian/);

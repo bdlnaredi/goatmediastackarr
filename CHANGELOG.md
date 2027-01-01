@@ -4,6 +4,16 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Your Discord server, run by itself** (see the wiki page *Discord server*). GoatMediaStackarr's Discord bot now:
+  - makes a **Plex** category with #welcome (a pinned how-to), #new-on-plex, #server-status, #requests and #report-a-problem, the member channels only for the member role Membarr gives (Settings → Alerts → Your Discord server → *Set up my Discord server*);
+  - posts new movies and episodes with their posters, a show's new episodes together, and when Plex goes down and comes back;
+  - has `/report` (what is wrong, picked from a list), `/reports`, `/status` and `/help` besides `/request`;
+  - links people Membarr invited by itself, once they have signed in here with Plex (same email);
+  - tries to reconnect less and less often when Discord keeps closing the connection, so the token is not reset.
+- **Problem reports**: the person who reported something hears (on Home and in their linked chat) when an admin marks it fixed.
+- **Fixed**: the monthly report was kept in the same place as the problem reports, so on the 1st of a month it could remove problem reports.
+- Signing in with Plex keeps the Plex account's email on the profile, if it had none.
+
 - **Membarr no longer logs in to Discord again and again.** It asked Discord for the Presence intent too (it never uses it); with that off, Discord refused it, it restarted every few seconds and Discord reset the bot's token after 1000 logins. It now asks only for Server Members and Message Content, and if it stops soon after starting it waits longer each time (1 minute up to an hour) before trying again.
 
 - **Replace cam copies**: changing two of its settings quickly could lose one; quick changes are now saved together.

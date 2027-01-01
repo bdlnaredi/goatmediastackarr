@@ -11,6 +11,7 @@
 - [[Finding something]]
 - [[Cinema]]
 - [[Requests]]
+- [[Discord server]]
 - [[Downloads]]
 - [[Private trackers]]
 - [[Your people]]

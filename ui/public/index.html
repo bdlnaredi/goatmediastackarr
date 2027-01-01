@@ -4853,7 +4853,7 @@ async function botPanel(){
       <p class="mute" style="font-size:13px;margin:6px 0">In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, pick a name, and paste the token it gives you here.</p>
       <div class="row"><input name="telegram" placeholder="${d.telegram.set?'Saved. Paste a new token to change it':'123456789:AA…'}" autocomplete="off" style="flex:1;min-width:220px">${d.telegram.set?'<button type="button" data-off="telegram">Turn off</button>':''}</div>${d.telegram.error?`<div class="err">${esc(d.telegram.error)}</div>`:''}</div>
     <div class="box"><div class="row"><b class="grow">Discord ${d.discord.name?`<span class="mute">${esc(d.discord.name)}</span>`:''}</b>${st(d.discord)}</div>
-      <p class="mute" style="font-size:13px;margin:6px 0">On <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">discord.com/developers</a>: New Application, then Bot, then Reset Token, and paste it here. Then add the bot to your server${d.discord.invite?` with <a href="${esc(d.discord.invite)}" target="_blank" rel="noopener noreferrer">this link</a>`:' (the link shows here once it is connected)'}. People use <code>/request</code>, <code>/requests</code> and <code>/link</code>; only they see the answers.</p>
+      <p class="mute" style="font-size:13px;margin:6px 0">On <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">discord.com/developers</a>: New Application, then Bot, then Reset Token, and paste it here. Then add the bot to your server${d.discord.invite?` with <a href="${esc(d.discord.invite)}" target="_blank" rel="noopener noreferrer">this link</a>`:' (the link shows here once it is connected)'}. People use <code>/request</code>, <code>/requests</code>, <code>/report</code>, <code>/reports</code>, <code>/status</code> and <code>/link</code>; only they see the answers. It needs a bot of its own, not the Membarr one.</p>
       <div class="row"><input name="discord" placeholder="${d.discord.set?'Saved. Paste a new token to change it':'Bot token'}" autocomplete="off" style="flex:1;min-width:220px">${d.discord.set?'<button type="button" data-off="discord">Turn off</button>':''}</div>${d.discord.error?`<div class="err">${esc(d.discord.error)}</div>`:''}</div>
     ${d.linked.length?`<div class="mute" style="font-size:13px;margin-top:8px">Linked: ${d.linked.map(x=>esc(x.name)+' ('+x.chats.map(c=>c==='telegram'?'Telegram':'Discord').join(', ')+')').join(', ')}</div>`:''}
     <div class="row"><button class="primary">Save</button></div><div class="err" id="bfe"></div></form>`;
@@ -4861,6 +4861,34 @@ async function botPanel(){
   f.onsubmit=async e=>{e.preventDefault();const b={};['telegram','discord'].forEach(k=>{const v=f.elements[k].value.trim();if(v)b[k]=v});if(!Object.keys(b).length)return;
     try{await api('/api/bots','PUT',b);toast('Saved','ok');botPanel();setTimeout(botPanel,3000)}catch(x){$('#bfe').textContent=x.message}};
   f.onclick=async e=>{const b=e.target.closest('[data-off]');if(!b||!confirm('Turn this bot off?'))return;try{await api('/api/bots','PUT',{[b.dataset.off]:''});botPanel()}catch(x){toast(x.message,'bad')}};
+  if(d.discord.set)dcServerPanel(d);
+}
+// The Discord server, set up by the bot: its channels (welcome, new arrivals, server status, requests, problem reports),
+// the member channels only for the member role (the one Membarr gives), and what is posted there.
+async function dcServerPanel(bd){
+  let h=$('#dcs');if(!h){h=document.createElement('div');h.id='dcs';$('#botp').appendChild(h)}
+  let d;try{d=await api('/api/bots/discord/server')}catch(x){h.innerHTML=`<div class="err">${esc(x.message)}</div>`;return}
+  const names={welcome:'#welcome',news:'#new-on-plex',status:'#server-status',requests:'#requests',reports:'#report-a-problem'},set=d.guild&&d.channels.welcome;
+  h.innerHTML=`<form class="panel" id="dcf" style="max-width:820px;margin-top:16px"><h3 style="margin-top:0">Your Discord server</h3>
+    <p class="mute" style="margin-top:0">The bot makes a <b>Plex</b> category with five channels and keeps them going by itself: <b>#welcome</b> (how it all works, everyone can read it), <b>#new-on-plex</b> (new movies and episodes, with posters), <b>#server-status</b> (when Plex is down, and when it is back), <b>#requests</b> and <b>#report-a-problem</b>. Only people with the member role see the last four. Members who were invited by Membarr are linked by themselves once they have signed in here with Plex.</p>
+    ${!d.guilds.length?`<div class="box">${d.error?`<span class="err">${esc(d.error)}</span>`:`The bot is not in a Discord server yet. ${bd.discord.invite?`<a href="${esc(bd.discord.invite)}" target="_blank" rel="noopener noreferrer">Add it to your server</a>, then come back.`:'Wait until it is connected, then add it to your server.'}`}</div>`:`
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label class="mute">${T('Server')} <select name="guild">${d.guilds.map(g=>`<option value="${esc(g.id)}" ${g.id===d.guild?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>
+      <label class="mute grow" style="min-width:200px">${T('Member role(s)')} <input name="roles" value="${esc(d.roles.join(', '))}" placeholder="Plex Member" style="width:100%"></label>
+      <button class="primary" type="submit">${set?T('Check the channels again'):T('Set up my Discord server')}</button></div>
+    <p class="mute" style="font-size:13px;margin:6px 0 0">${d.membarrRoles.length?`The role Membarr gives is <b>${d.membarrRoles.map(esc).join(', ')}</b>. `:''}Nothing is deleted: channels already there are kept and only their permissions are set. If Discord says the bot may not, <a href="${esc(bd.discord.invite||'#')}" target="_blank" rel="noopener noreferrer">add the bot again</a> (same link; it asks for the permissions it needs now) and press the button again.</p>`}
+    ${set?`<div class="box" style="margin-top:12px"><b>✓ ${T('Set up')}</b> ${d.at?`<span class="mute">${esc(new Date(d.at).toLocaleString())}</span>`:''}<div class="mute" style="font-size:13px;margin-top:4px">${Object.keys(names).filter(k=>d.channels[k]).map(k=>names[k]).join(' · ')}</div>
+      ${d.missingRoles.length?`<div class="err" style="margin-top:6px">${T('No role named')} ${d.missingRoles.map(esc).join(', ')} ${T('in that server: make it in Discord (Server Settings → Roles), then press the button again. Until then only admins see the member channels.')}</div>`:''}</div>
+    <label class="row" style="margin-top:10px"><input type="checkbox" id="dcn" ${d.news?'checked':''}> ${T('Post new movies and episodes in #new-on-plex')}</label>
+    <label class="row"><input type="checkbox" id="dcst" ${d.status?'checked':''}> ${T('Post in #server-status when Plex goes down and comes back')}</label>
+    <div class="row" style="margin-top:8px"><button type="button" id="dct">${T('Send a test post')}</button></div>`:''}
+    <div class="err" id="dce"></div></form>`;
+  const f=$('#dcf');
+  f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button.primary');if(!b)return;b.disabled=true;$('#dce').textContent='';
+    try{const r=await api('/api/bots/discord/setup','POST',{guild:f.elements.guild.value,roles:f.elements.roles.value});toast(r.made&&r.made.length?T('Made')+' '+r.made.length+' '+T('channels'):T('Channels checked'),'ok');dcServerPanel(bd)}
+    catch(x){$('#dce').textContent=x.message;b.disabled=false}};
+  const sv=async()=>{try{await api('/api/bots/discord/server','PUT',{news:$('#dcn').checked,status:$('#dcst').checked});toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
+  if($('#dcn')){$('#dcn').onchange=sv;$('#dcst').onchange=sv;$('#dct').onclick=async()=>{try{await api('/api/bots/discord/test','POST');toast(T('Posted'),'ok')}catch(x){toast(x.message,'bad')}}}
 }
 // One channel's own subject and text for one trigger, with its parameters to click in and a live preview.
 function tplDialog(a,c,k){
