@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.46.6 — 2027-01-01
+
 - **Stream rules per profile** (Settings → Users → Plex access): how many screens at once, the highest quality, and a **bedtime** (every night or school nights only). A stream past them stops with a message on the person's screen saying why. Kids start with one screen and 21:00–07:00 on school nights; Friends with one screen up to 1080p.
 - **`/suggest` in Discord and Telegram**: something to watch tonight from your library, by kind and mood, or something the whole family can watch; never above the person's age level; a button for something else.
 - **Weekly Discord digest** in #new-on-plex: most watched (Tautulli), new this week, coming up, and leaving soon with **Keep** buttons. Day and hour to choose; *Post the digest now*.
