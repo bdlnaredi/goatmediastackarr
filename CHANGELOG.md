@@ -4,6 +4,12 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Stream rules per profile** (Settings → Users → Plex access): how many screens at once, the highest quality, and a **bedtime** (every night or school nights only). A stream past them stops with a message on the person's screen saying why. Kids start with one screen and 21:00–07:00 on school nights; Friends with one screen up to 1080p.
+- **`/suggest` in Discord and Telegram**: something to watch tonight from your library, by kind and mood, or something the whole family can watch; never above the person's age level; a button for something else.
+- **Weekly Discord digest** in #new-on-plex: most watched (Tautulli), new this week, coming up, and leaving soon with **Keep** buttons. Day and hour to choose; *Post the digest now*.
+- **Welcome message** to each new Discord member with the member role: how to accept the invite and set up Plex on a TV, phone or computer, and what to do when it buffers. The text can be changed.
+- **Fair sharing of your upload** (Download rules): remote streams first. qBittorrent's upload gets what the streams leave, Plex is told your upload speed; replaces *Slow downloads while someone streams*.
+
 ## v1.0.46.5 — 2027-01-01
 
 - **Plex access by age and role** (Settings → Users). Profiles such as Kids, Teenager, Young adult, Mature, Family and Friends, each with its own libraries, highest age rating (U/UA/A, PG-13, TV-MA … whatever your libraries have), labels to hide and downloads on or off, plus a Default for everyone else. People get the profile of their Discord role, or one you pick for them; GoatMediaStackarr keeps it right on plex.tv every 10 minutes, so giving someone a role in Discord changes what they see on Plex. *Make these roles in Discord* creates the roles with their own colours. Membarr invites new people with the Default profile's libraries.

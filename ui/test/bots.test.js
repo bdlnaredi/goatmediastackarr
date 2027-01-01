@@ -91,7 +91,7 @@ test('Discord: slash commands are added, /link and /request answer privately, a 
     await a.post('/api/services', { type: 'seerr', name: 'Seerr', url: `${fb}/seerr`, apiKey: 'k' });
     assert.equal((await a.put('/api/bots', { discord: 'A'.repeat(26) + '.' + 'B'.repeat(6) + '.' + 'C'.repeat(30) })).status, 200);
     assert.ok(await wait(() => rest.some(x => x.m === 'PUT' && x.u === '/applications/app1/commands')));
-    assert.deepEqual(rest.find(x => x.u === '/applications/app1/commands').b.map(c => c.name), ['request', 'requests', 'report', 'reports', 'status', 'help', 'link']);
+    assert.deepEqual(rest.find(x => x.u === '/applications/app1/commands').b.map(c => c.name), ['request', 'requests', 'report', 'reports', 'suggest', 'status', 'help', 'link']);
     assert.match((await a.get('/api/bots')).data.discord.invite, /client_id=app1/);
     const code = (await a.post('/api/me/chats/code')).data.code;
     cmd('link', code, 'i1');
@@ -110,13 +110,13 @@ test('Discord: slash commands are added, /link and /request answer privately, a 
 test('Discord server: the bot makes the channels, members are linked from Membarr, /report and /status, fixed reports are told', async () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const fake = fakes.create(), srv = http.createServer((req, res) => fake.handle(req, res, req.url)).listen(0);
-  const rest = [], G = '111111111111111111', chans = []; let nid = 0;
+  const rest = [], G = '111111111111111111', chans = [], members = [{ user: { id: '31', username: 'old' }, roles: ['77'] }]; let nid = 0;
   const api = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
     let body = null; try { body = b ? JSON.parse(b) : null; } catch { const m = b.match(/"title":"([^"]*)"/); body = { raw: b.length, title: m && m[1], pic: /filename="poster.jpg"/.test(b) }; }
     rest.push({ m: req.method, u: req.url, b: body }); res.writeHead(200, { 'Content-Type': 'application/json' });
     const u = req.url;
     res.end(JSON.stringify(u === '/users/@me' ? { id: '9', username: 'GoatBot' } : u === '/users/@me/channels' ? { id: 'dm1' } : u === '/users/@me/guilds' ? [{ id: G, name: 'Goat' }]
-      : u === `/guilds/${G}/roles` ? [{ id: G, name: '@everyone' }, { id: '77', name: 'Plex Member' }] : u === `/guilds/${G}/channels` && req.method === 'GET' ? chans
+      : u === `/guilds/${G}/roles` ? [{ id: G, name: '@everyone' }, { id: '77', name: 'Plex Member' }] : u.startsWith(`/guilds/${G}/members`) ? members : u === `/guilds/${G}/channels` && req.method === 'GET' ? chans
       : u === `/guilds/${G}/channels` ? (chans.push({ id: 'c' + (++nid), ...body }), chans[chans.length - 1]) : /\/messages$/.test(u) ? { id: 'm' + (++nid) } : {})); }); }).listen(0);
   let send = null;
   const gw = fakeGateway((m, out) => { if (m.op === 2) { send = out; out({ op: 0, s: 1, t: 'READY', d: { application: { id: 'app1' }, user: { username: 'GoatBot' } } }); } });
@@ -125,11 +125,12 @@ test('Discord server: the bot makes the channels, members are linked from Membar
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mbdb-')), dbf = path.join(dir, 'app.db');
   { const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync(dbf); d.exec('CREATE TABLE clients (id INTEGER PRIMARY KEY AUTOINCREMENT, discord_username TEXT NOT NULL UNIQUE, email TEXT, jellyfin_username TEXT)');
     d.prepare('INSERT INTO clients (discord_username, email) VALUES (?, ?)').run('4242', 'Nana@Example.com'); d.close(); }
-  const s = await boot({ DISCORD_API: `http://127.0.0.1:${api.address().port}`, DISCORD_GATEWAY: `ws://127.0.0.1:${gw.srv.address().port}`, BOT_RETRY_MS: '200', MEMBARR_DB: dbf, MONITOR_MS: '250' }), a = client(s.base); await setup(a);
+  const s = await boot({ DISCORD_API: `http://127.0.0.1:${api.address().port}`, DISCORD_GATEWAY: `ws://127.0.0.1:${gw.srv.address().port}`, BOT_RETRY_MS: '200', MEMBARR_DB: dbf, MONITOR_MS: '250', DISCORD_RHYTHM_MS: '300' }), a = client(s.base); await setup(a);
   const wait = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) return false; await new Promise(r => setTimeout(r, 50)); } return true; };
   const edits = () => rest.filter(x => x.m === 'PATCH' && /messages\/@original$/.test(x.u)).map(x => x.b.content || '');
   const cmd = (name, options, id, uid = '4242') => send({ op: 0, s: 2, t: 'INTERACTION_CREATE', d: { id, token: 't' + id, application_id: 'app1', type: 2, user: { id: uid, username: 'nana' }, data: { name, options } } });
   try {
+    const radarrId = (await a.post('/api/services', { type: 'radarr', name: 'Radarr', url: `http://127.0.0.1:${srv.address().port}/radarr`, apiKey: 'k' })).data.id;
     assert.equal((await a.put('/api/bots', { discord: 'A'.repeat(26) + '.' + 'B'.repeat(6) + '.' + 'C'.repeat(30) })).status, 200);
     assert.ok(await wait(() => rest.some(x => x.u === '/applications/app1/commands')));
     assert.match((await a.get('/api/bots')).data.discord.invite, /permissions=268528656/);
@@ -157,6 +158,7 @@ test('Discord server: the bot makes the channels, members are linked from Membar
     cmd('requests', [], 'i1'); assert.ok(await wait(() => edits().some(e => /Sign in to GoatMediaStackarr once with your Plex/.test(e))));
     // A profile with Membarr's email: linked by itself.
     const nana = (await a.post('/api/users', { name: 'nana', password: 'nana-password-1', role: 'user', email: 'nana@example.com' })).data;
+    await a.put(`/api/users/${nana.id}/access`, { access: [radarrId] });
     cmd('report', [{ name: 'title', value: 'Inception' }, { name: 'problem', value: 'audio' }, { name: 'details', value: 'Hindi | track missing' }], 'i2');
     assert.ok(await wait(() => edits().some(e => /Thanks, reported: Inception/.test(e))), edits().join(' / '));
     const rep = (await a.get('/api/reports')).data.find(x => x.title === 'Inception');
@@ -180,6 +182,32 @@ test('Discord server: the bot makes the channels, members are linked from Membar
     assert.ok(await wait(() => ours().length >= 2, 15000), 'posted: ' + newsPosts().length);
     await new Promise(res => setTimeout(res, 800));
     assert.deepEqual(ours().map(x => x.b.title).sort(), ['Fresh Film (2026)', 'Good Show'], 'one post for the movie, one for the two episodes, each with its poster');
+    // /suggest: a pick from the library, with a button for something else.
+    const answers = () => rest.filter(x => x.m === 'PATCH' && /messages\/@original$/.test(x.u)).map(x => x.b);
+    const n0 = answers().length;
+    cmd('suggest', [{ name: 'kind', value: 'movie' }, { name: 'family', value: true }], 'i7');
+    assert.ok(await wait(() => answers().length > n0 && answers().slice(n0).some(b => b.embeds && b.embeds[0] && b.embeds[0].title)), JSON.stringify(answers().slice(n0)));
+    const sg = answers().slice(n0).find(b => b.embeds && b.embeds[0]);
+    assert.equal(sg.components[0].components[0].custom_id, 'sg|movie||1'); assert.match(sg.embeds[0].footer.text, /everyone/);
+    send({ op: 0, s: 3, t: 'INTERACTION_CREATE', d: { id: 'i8', token: 'ti8', application_id: 'app1', type: 3, user: { id: '4242', username: 'nana' }, data: { custom_id: 'sg|movie||1' } } });
+    assert.ok(await wait(() => rest.some(x => x.m === 'PATCH' && x.u.includes('/ti8/') && x.b.embeds && x.b.embeds[0])), 'something else');
+    // Keep, from the digest's buttons.
+    send({ op: 0, s: 4, t: 'INTERACTION_CREATE', d: { id: 'i9', token: 'ti9', application_id: 'app1', type: 3, user: { id: '4242', username: 'nana' }, data: { custom_id: 'kp|movie:5003' } } });
+    assert.ok(await wait(() => rest.some(x => x.m === 'PATCH' && x.u.includes('/ti9/') && /Kept!/.test(x.b.content || ''))));
+    // The digest, by hand.
+    const dgr = await a.post('/api/bots/discord/digest'); assert.equal(dgr.status, 200, JSON.stringify(dgr.data));
+    const newsId = (await a.get('/api/bots/discord/server')).data.channels.news;
+    const dg = rest.filter(x => x.m === 'POST' && x.u === `/channels/${newsId}/messages`).pop();
+    assert.ok(dg && /This week on our Plex/.test(dg.b.content), 'digest posted');
+    // Welcome: the first look only noted who was there; someone new with the member role gets the guide once.
+    const dmsTo = id => rest.filter(x => x.m === 'POST' && x.u === '/users/@me/channels' && x.b && x.b.recipient_id === id).length;
+    await new Promise(res => setTimeout(res, 900));
+    assert.equal(dmsTo('31'), 0, 'members already there are not messaged');
+    members.push({ user: { id: '4343', username: 'newbie' }, roles: ['77'] }, { user: { id: '4444', username: 'guest' }, roles: [] });
+    assert.ok(await wait(() => dmsTo('4343') === 1), 'welcomed');
+    await new Promise(res => setTimeout(res, 900));
+    assert.equal(dmsTo('4343'), 1, 'once'); assert.equal(dmsTo('4444'), 0, 'not without the member role');
+    assert.ok(rest.some(x => x.m === 'POST' && x.u === '/channels/dm1/messages' && /plex\.tv\/link/.test(x.b.content)), 'the guide');
     // Test post, posts off.
     assert.equal((await a.post('/api/bots/discord/test')).status, 200);
     assert.ok(rest.some(x => x.m === 'POST' && x.u === `/channels/${r.data.channels.status}/messages`));
@@ -210,7 +238,12 @@ test('Plex access by profile: Discord roles → each person\'s libraries and age
       <User id="504" title="Newbie" email="new@example.com"/><User id="505" home="1" title="HomeKid"/></MediaContainer>`); }
     if (u === '/api/servers/mid') { res.setHeader('Content-Type', 'application/xml'); return res.end('<MediaContainer><Server><Section id="9001" key="1" title="Movies"/><Section id="9002" key="2" title="TV Shows"/><Section id="9003" key="3" title="Adults"/></Server></MediaContainer>'); }
     res.setHeader('Content-Type', 'application/json'); res.end('{}'); }); }).listen(0);
-  const px = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); const u = req.url.split('?')[0];
+  const pxs = { sessions: [], calls: [], prefs: { WanTotalMaxUploadRate: '0' } };
+  const px = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); const u = req.url.split('?')[0], q = new URLSearchParams(req.url.split('?')[1] || '');
+    if (u === '/status/sessions/terminate') { pxs.calls.push('terminate ' + q.get('sessionId') + ' ' + q.get('reason')); return res.end('{}'); }
+    if (u === '/status/sessions') return res.end(JSON.stringify({ MediaContainer: { Metadata: pxs.sessions } }));
+    if (u === '/:/prefs' && req.method === 'PUT') { for (const [k, v] of q) { pxs.prefs[k] = v; pxs.calls.push('pref ' + k + '=' + v); } return res.end('{}'); }
+    if (u === '/:/prefs') return res.end(JSON.stringify({ MediaContainer: { Setting: Object.entries(pxs.prefs).map(([id, value]) => ({ id, value })) } }));
     res.end(JSON.stringify(u === '/identity' ? { MediaContainer: { machineIdentifier: 'mid' } } : u === '/library/sections' ? { MediaContainer: { Directory: [{ key: '1', title: 'Movies', type: 'movie' }, { key: '2', title: 'TV Shows', type: 'show' }, { key: '3', title: 'Adults', type: 'movie' }] } }
       : /contentRating$/.test(u) ? { MediaContainer: { Directory: [{ title: 'G' }, { title: 'in/U' }, { title: 'PG-13' }, { title: 'in/UA' }, { title: 'R' }, { title: 'TV-MA' }, { title: 'in/A' }] } } : { MediaContainer: {} })); }).listen(0);
   // Discord: Chintu is a Kid, Mama is Family; Membarr knows their emails.
@@ -224,7 +257,7 @@ test('Plex access by profile: Discord roles → each person\'s libraries and age
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-')), dbf = path.join(dir, 'app.db');
   { const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync(dbf); d.exec('CREATE TABLE clients (id INTEGER PRIMARY KEY AUTOINCREMENT, discord_username TEXT NOT NULL UNIQUE, email TEXT, jellyfin_username TEXT)');
     d.prepare('INSERT INTO clients (discord_username, email) VALUES (?, ?)').run('11', 'Chintu@example.com'); d.prepare('INSERT INTO clients (discord_username, email) VALUES (?, ?)').run('12', 'mama@example.com'); d.close(); }
-  const s = await boot({ PLEX_TV_URL: `http://127.0.0.1:${tv.address().port}`, DISCORD_API: `http://127.0.0.1:${api.address().port}`, DISCORD_GATEWAY: `ws://127.0.0.1:${gw.srv.address().port}`, MEMBARR_DB: dbf, PLEXACCESS_MS: '3600000' }), a = client(s.base); await setup(a);
+  const s = await boot({ PLEX_TV_URL: `http://127.0.0.1:${tv.address().port}`, DISCORD_API: `http://127.0.0.1:${api.address().port}`, DISCORD_GATEWAY: `ws://127.0.0.1:${gw.srv.address().port}`, MEMBARR_DB: dbf, PLEXACCESS_MS: '3600000', MONITOR_MS: '250' }), a = client(s.base); await setup(a);
   try {
     await a.post('/api/services', { type: 'plex', name: 'Plex', url: `http://127.0.0.1:${px.address().port}`, apiKey: 'ptok' });
     assert.equal((await a.put('/api/bots', { discord: 'A'.repeat(26) + '.' + 'B'.repeat(6) + '.' + 'C'.repeat(30) })).status, 200);
@@ -261,9 +294,64 @@ test('Plex access by profile: Discord roles → each person\'s libraries and age
     await a.put('/api/plexaccess', { manual: { 501: 'mature' }, skip: ['503'] });
     r = await a.post('/api/plexaccess/run', { dry: true });
     assert.equal(r.data.people.find(x => x.name === 'Chintu').profile, 'mature'); assert.equal(r.data.people.find(x => x.name === 'Stranger').state, 'skip');
+    const wait = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) return false; await new Promise(r => setTimeout(r, 50)); } return true; };
+    // Stream rules: Chintu (Kids, back to his role) may watch on one screen, up to 720p; Mama (Family) anything.
+    await a.put('/api/plexaccess', { manual: {}, skip: [], profiles: prof.map(p => p.id === 'kids' ? { ...p, maxStreams: 1, maxRes: 720, bedtime: null } : p) });
+    await a.post('/api/plexaccess/run', {});
+    const sess = (id, uid, h, kind = 'movie') => ({ type: kind, title: 'Film ' + id, Session: { id, bandwidth: 3000, location: 'lan' }, User: { id: uid, title: 'u' + uid }, Player: { title: 'TV', state: 'playing' }, Media: [{ videoResolution: String(h), height: h }] });
+    pxs.sessions = [sess('a1', '501', 720), sess('a2', '501', 720), sess('m1', '502', 2160), sess('m2', '502', 1080)];
+    const term = () => pxs.calls.filter(c => c.startsWith('terminate'));
+    assert.ok(await wait(() => term().length >= 1, 6000), 'stopped: ' + term().join(' / '));
+    await new Promise(res => setTimeout(res, 800));
+    assert.deepEqual(term().map(c => c.split(' ')[1]), ['a2'], 'only Chintu\'s second screen: ' + term().join(' / '));
+    assert.match(term()[0], /1 screen at once/);
+    pxs.sessions = [sess('a3', '501', 1080)];
+    assert.ok(await wait(() => term().some(c => c.startsWith('terminate a3')), 6000)); assert.match(term().find(c => c.startsWith('terminate a3')), /720p or lower/);
+    // Bedtime now: his stream stops; Mama's does not.
+    const hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), now = new Date();
+    await a.put('/api/plexaccess', { profiles: prof.map(p => p.id === 'kids' ? { ...p, bedtime: { from: hm(new Date(now - 3600e3)), to: hm(new Date(+now + 3600e3)), school: false } } : p) });
+    pxs.sessions = [sess('b1', '501', 480), sess('b2', '502', 2160)];
+    assert.ok(await wait(() => term().some(c => c.startsWith('terminate b1')), 6000)); assert.match(term().find(c => c.startsWith('terminate b1')), /bedtime/);
+    await new Promise(res => setTimeout(res, 600)); assert.ok(!term().some(c => c.startsWith('terminate b2')));
+    pxs.sessions = [];
     // Roles made in Discord for the profiles that have none there.
     r = await a.post('/api/plexaccess/roles'); assert.equal(r.status, 200);
     assert.deepEqual(r.data.made, ['Teenager', 'Young adult', 'Mature', 'Friends']);
     assert.ok(rest.some(x => x.m === 'POST' && x.u === `/guilds/${G}/roles` && JSON.parse(x.b).hoist === true));
   } finally { await a.put('/api/bots', { discord: '' }); await s.stop(); tv.close(); px.close(); api.close(); gw.close(); }
+});
+
+test('fair sharing of upload: seeding gets what remote streams leave, Plex is told the upload speed, all put back when off', async () => {
+  const fake = fakes.create(), srv = http.createServer((req, res) => fake.handle(req, res, req.url)).listen(0);
+  const pxs = { sessions: [], calls: [], prefs: { WanTotalMaxUploadRate: '0' } };
+  const px = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); const u = req.url.split('?')[0], q = new URLSearchParams(req.url.split('?')[1] || '');
+    if (u === '/status/sessions') return res.end(JSON.stringify({ MediaContainer: { Metadata: pxs.sessions } }));
+    if (u === '/:/prefs' && req.method === 'PUT') { for (const [k, v] of q) { pxs.prefs[k] = v; pxs.calls.push(k + '=' + v); } return res.end('{}'); }
+    if (u === '/:/prefs') return res.end(JSON.stringify({ MediaContainer: { Setting: Object.entries(pxs.prefs).map(([id, value]) => ({ id, value })) } }));
+    res.end(JSON.stringify({ MediaContainer: {} })); }).listen(0);
+  await Promise.all([srv, px].map(x => new Promise(r => x.once('listening', r))));
+  const s = await boot({ MONITOR_MS: '250' }), a = client(s.base); await setup(a);
+  const wait = async (f, ms = 6000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) return false; await new Promise(r => setTimeout(r, 50)); } return true; };
+  try {
+    await a.post('/api/services', { type: 'qbittorrent', name: 'qB', url: `http://127.0.0.1:${srv.address().port}/qbittorrent`, user: 'u', pass: 'p' });
+    await a.post('/api/services', { type: 'plex', name: 'Plex', url: `http://127.0.0.1:${px.address().port}`, apiKey: 'k' });
+    fake.state.upLimit = 5000000;   // your own limit: 40 Mbit/s
+    assert.equal((await a.put('/api/fairshare', { on: true })).status, 400, 'needs the upload speed');
+    await a.put('/api/throttle', { on: true });
+    assert.equal((await a.put('/api/fairshare', { on: true, upMbps: 50 })).status, 200);
+    assert.equal((await a.get('/api/throttle')).data.on, false, 'it replaces slowing downloads during streams');
+    assert.equal((await a.put('/api/throttle', { on: true })).status, 400);
+    assert.ok(await wait(() => pxs.prefs.WanTotalMaxUploadRate === '45000'), 'Plex told 90% of 50 Mbit/s');
+    // Two remote streams of 8 and 12 Mbit/s: seeding kept to 45 − 23 = 22 Mbit/s = 2,750,000 bytes/s.
+    const sess = (id, kbps, where) => ({ type: 'movie', title: 'F', Session: { id, bandwidth: kbps, location: where }, User: { id: '7', title: 'x' }, Player: { state: 'playing' }, Media: [{}] });
+    pxs.sessions = [sess('1', 8000, 'wan'), sess('2', 12000, 'wan'), sess('3', 20000, 'lan')];
+    assert.ok(await wait(() => fake.state.upLimit === 2750000), 'upload limit: ' + fake.state.upLimit);
+    let r = await a.get('/api/fairshare'); assert.equal(r.data.streams, 20000); assert.equal(Math.round(r.data.limit), 22000);
+    // Streams over: your own limit back.
+    pxs.sessions = [sess('3', 20000, 'lan')];
+    assert.ok(await wait(() => fake.state.upLimit === 5000000), 'back to your own: ' + fake.state.upLimit);
+    // Off: Plex's setting back too.
+    assert.equal((await a.put('/api/fairshare', { on: false })).status, 200);
+    assert.ok(await wait(() => pxs.prefs.WanTotalMaxUploadRate === '0'), 'Plex back: ' + pxs.prefs.WanTotalMaxUploadRate);
+  } finally { await s.stop(); srv.close(); px.close(); }
 });

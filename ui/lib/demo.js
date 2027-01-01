@@ -299,6 +299,8 @@ function create(opts = {}) {
       if (sub === '/api/v2/auth/login') { res.writeHead(200, { 'Set-Cookie': 'SID=demo; path=/', 'Content-Type': 'text/plain' }); return res.end('Ok.'); }
       if (sub === '/api/v2/app/version') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('v5.0.0-demo'); }
       if (sub === '/api/v2/transfer/speedLimitsMode') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(st.altSpeed ? '1' : '0'); }
+      if (sub === '/api/v2/transfer/uploadLimit') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(String(st.upLimit || 0)); }
+      if (sub === '/api/v2/transfer/setUploadLimit') { st.upLimit = +data.limit || 0; st.calls.push('qb setUploadLimit ' + st.upLimit); res.writeHead(200); return res.end(''); }
       if (sub === '/api/v2/transfer/toggleSpeedLimitsMode') { st.altSpeed = !st.altSpeed; st.calls.push('qb toggleSpeedLimitsMode -> ' + st.altSpeed); res.writeHead(200); return res.end(''); }
       const cats = () => st.qbCats || { tv: { name: 'tv', savePath: '/downloads/tv' }, movies: { name: 'movies', savePath: '/downloads/movies' }, software: { name: 'software', savePath: '/downloads/sw' } };
       const wob = 0.85 + 0.3 * Math.sin(Date.now() / 4000);

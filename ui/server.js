@@ -1128,7 +1128,9 @@ function plexMap(x) {
   const ep = x.type === 'episode', md = (x.Media || [])[0] || {}, ts = x.TranscodeSession, ss = x.Session || {}, pl = x.Player || {};
   const dec = ts ? (ts.videoDecision === 'transcode' || ts.audioDecision === 'transcode' ? 'transcode' : 'stream') : 'direct';
   const rs = String(md.videoResolution || ''), res = /^\d+$/.test(rs) ? rs + 'p' : rs.toUpperCase();
-  return { id: ss.id || '', sid: ss.id || '', user: (x.User || {}).title || '', player: pl.title || '', device: pl.product || pl.platform || '', state: pl.state || '',
+  // The picture height that reaches the screen: the converted one when Plex converts the video.
+  const outH = ts && ts.videoDecision === 'transcode' && +ts.height ? +ts.height : +md.height || (/^\d+$/.test(rs) ? +rs : rs.toLowerCase() === '4k' ? 2160 : 0);
+  return { id: ss.id || '', sid: ss.id || '', user: (x.User || {}).title || '', userId: String((x.User || {}).id || ''), outH, player: pl.title || '', device: pl.product || pl.platform || '', state: pl.state || '',
     title: ep ? x.grandparentTitle : x.title, sub: ep ? `S${pad2(x.parentIndex)}E${pad2(x.index)} ${x.title}` : String(x.year || ''), kind: ep ? 'episode' : x.type === 'track' ? 'track' : 'movie',
     progress: x.duration ? Math.min(1, (x.viewOffset || 0) / x.duration) : 0, offset: x.viewOffset || 0, duration: x.duration || 0,
     thumb: x.grandparentThumb || x.parentThumb || x.thumb || '', decision: dec, res, kbps: +ss.bandwidth || 0, where: ss.location || '', why: plexWhy(ts, md) };
@@ -2487,6 +2489,65 @@ async function plexAccessRun(opts = {}) {
   })();
   try { return await paBusy; } finally { paBusy = null; }
 }
+// The highest age a person may watch by their Plex access profile (18 = anything); matched by their email.
+function paAgeOf(u) {
+  const c = paCfg(); if (!c.on || !u || u.role === 'admin') return 18;
+  const em = String(u.email || '').toLowerCase(); if (!em) return 18;
+  const row = (paState().people || []).find(x => x.email === em && x.state !== 'skip'); if (!row) return 18;
+  const p = row.profile === 'default' ? c.def : c.profiles.find(x => x.id === row.profile); return p ? p.maxAge : 18;
+}
+// ---------- The Discord server's own rhythm: a welcome message to each new member (once), and the weekly digest.
+const dcGuideDefault = () => {
+  const site = baseUrl();
+  return ['**Welcome to our Plex!** 🎬 Here is how to get watching:', '',
+    '**1. Accept the invite.** Plex emailed you an invite: open it, or sign in at https://app.plex.tv with that email and accept it under Settings → Shared servers (or the bell at the top).',
+    '**2. Get the Plex app** on your device:',
+    '• **Smart TV** (Samsung, LG, Android TV, Fire TV, Roku): find "Plex" in the TV\'s app store, open it, and it shows a code: enter it at https://plex.tv/link',
+    '• **Phone or tablet**: Plex from the Play Store or App Store (playing on your own phone may ask for a one-time unlock; the TV apps and the web are free).',
+    '• **Computer**: https://app.plex.tv in the browser.',
+    '**3. Pick our server**: in the app, More → pick our server\'s name; our libraries then show on the left.',
+    '**4. If it buffers**: in the player, tap the ⚙ and pick a lower quality (720p, 4 Mbps), and in Settings → Quality turn off "Automatically adjust quality" only if it keeps dropping.',
+    '', '**Asking for something**: `/request` and the name. **Something wrong**: `/report`. **What to watch**: `/suggest`. **Is it down**: `/status`.',
+    site ? `**Website**: ${site} (sign in with Plex).` : ''].filter(x => x !== '').join('\n');
+};
+async function dcRhythm() {
+  const c = db.settings.discordServer || {}; if (!c.guild || !(db.settings.bots || {}).discord) return;
+  // Welcome: everyone with a member role gets the guide once. The first look only notes who is there already.
+  if (c.welcomeDm !== false) {
+    const want = (c.roles || []).map(r => String(r).toLowerCase()); let list = null;
+    try { list = (await bots.members(c.guild)).members; } catch (e) { c.welcomeError = e.message; }
+    if (list) {
+      delete c.welcomeError; const seen = db.dcWelcomed || null, isMember = m => !want.length || m.roles.some(r => want.includes(String(r).toLowerCase()));
+      if (!seen) db.dcWelcomed = Object.fromEntries(list.filter(isMember).map(m => [m.id, Date.now()]));
+      else for (const m of list.filter(isMember)) if (!seen[m.id]) {
+        seen[m.id] = Date.now();
+        try { await bots.tell('discord', m.id, String(c.welcomeText || dcGuideDefault()).slice(0, 1990)); audit('GoatMediaStackarr', 'Welcomed a Discord member', m.name); } catch (e) { console.log('[bots] welcome: ' + e.message); }
+      }
+      save();
+    }
+  }
+  // The weekly digest, on its day and hour (Sunday 6 pm unless changed), once a week.
+  const d = new Date(), day = c.digestDay == null ? 0 : +c.digestDay, hour = c.digestHour == null ? 18 : +c.digestHour, wk = monthKey(d) + ':' + Math.floor(d.getDate() / 7);
+  if (c.digest !== false && (c.channels || {}).news && d.getDay() === day && d.getHours() === hour && c.digestAt !== wk) { c.digestAt = wk; save(); await dcDigest().catch(e => console.log('[bots] digest: ' + e.message)); }
+}
+async function dcDigest() {
+  const n = await newsData({ days: 7, max: 10 }), c = db.settings.discordServer || {}, embeds = [], lines = [];
+  // Most watched this week (Tautulli).
+  const tt = db.services.find(x => x.type === 'tautulli' && x.apiKey);
+  if (tt) try {
+    const r = await fetch(`${tt.url.replace(/\/+$/, '')}/api/v2?apikey=${encodeURIComponent(tt.apiKey)}&cmd=get_home_stats&time_range=7&stats_count=5`, { signal: AbortSignal.timeout(10000) });
+    const data = ((await r.json()).response || {}).data || [], top = id => ((data.find(x => x.stat_id === id) || {}).rows || []).slice(0, 5).map((x, i) => `${i + 1}. ${x.title}${x.year ? ' (' + x.year + ')' : ''}`);
+    const mv = top('popular_movies'), tv = top('popular_tv');
+    if (mv.length || tv.length) embeds.push({ title: '🔥 Most watched this week', color: 0xff7a45, fields: [...(mv.length ? [{ name: 'Movies', value: mv.join('\n').slice(0, 1000), inline: true }] : []), ...(tv.length ? [{ name: 'Shows', value: tv.join('\n').slice(0, 1000), inline: true }] : [])] });
+  } catch {}
+  if (n.added.length) embeds.push({ title: `🆕 New this week: ${n.added.length}${n.added.length >= 10 ? '+' : ''}`, color: 0x3ecf8e, description: n.added.slice(0, 10).map(x => `• ${x.title}${x.year ? ' (' + x.year + ')' : ''}`).join('\n').slice(0, 1500) });
+  if (n.soon.length) embeds.push({ title: '📅 Coming up', color: 0x5b8cff, description: n.soon.slice(0, 8).map(x => `• ${when(x.at)}: ${x.title}${x.sub && x.sub !== 'Movie' ? ' ' + x.sub : ''}`).join('\n').slice(0, 1500) });
+  const leaving = (db.leaving || []).slice().sort((a, b) => a.at - b.at).slice(0, 5);
+  if (leaving.length) embeds.push({ title: '⏳ Leaving soon', color: 0xf5b942, description: leaving.map(x => `• ${x.title}${x.year ? ' (' + x.year + ')' : ''}: ${when(x.at)}`).join('\n') + '\nPress **Keep** to save one.' });
+  if (!embeds.length) return;
+  const components = leaving.length ? [{ type: 1, components: leaving.map(x => ({ type: 2, style: 2, label: ('Keep ' + x.title).slice(0, 80), custom_id: ('kp|' + x.key).slice(0, 100) })) }] : [];
+  await bots.post(c.channels.news, '**This week on our Plex**', embeds.slice(0, 10), null, components);
+}
 // Membarr shares only the Default profile's libraries when it invites someone (the rest follows within minutes).
 function paMembarrLibs() {
   const c = paCfg(); if (!c.on || !c.def.libs.length) return [];
@@ -3284,12 +3345,69 @@ async function stopStream(s, x, why, header = 'Streaming limit reached') {
     if (!r.ok) throw new Error('Plex returned ' + r.status + (r.status === 401 || r.status === 403 ? ' (stopping streams needs Plex Pass on the server account)' : ''));
   }
 }
+// ---------- Fair sharing of your upload: remote streams come first. Downloads (seeding) get what the streams leave of
+// your internet upload, and Plex is told your upload speed so it fits remote streams into it.
+const fsCfg = () => db.settings.fairShare || {};
+async function plexPref(s, id) { const l = (((await plexGet(s, '/:/prefs')).MediaContainer || {}).Setting || []); const x = l.find(y => y.id === id); return x ? x.value : undefined; }
+async function setPlexPref(s, id, v) { const r = await fetch(s.url.replace(/\/+$/, '') + `/:/prefs?${encodeURIComponent(id)}=${encodeURIComponent(v)}`, { method: 'PUT', signal: AbortSignal.timeout(10000), headers: { 'X-Plex-Token': s.apiKey || '' } }); if (!r.ok) throw new Error('Plex answered ' + r.status); }
+const fsLive = { streams: 0, limit: 0, at: 0 };
+async function fairShareTick() {
+  const c = fsCfg(), orig = c.orig || {}, porig = c.plexOrig || {}, qbs = db.services.filter(x => x.type === 'qbittorrent'), pls = db.services.filter(x => x.type === 'plex' && x.apiKey);
+  const C = Math.round((+c.upMbps || 0) * 1000);   // kbit/s
+  if (!c.on || !(C > 0)) {
+    // Off: what it changed goes back.
+    if (Object.keys(orig).length || Object.keys(porig).length) {
+      for (const s of qbs) if (s.id in orig) try { await qb(s, '/api/v2/transfer/setUploadLimit', { limit: String(orig[s.id] || 0) }); } catch {}
+      for (const s of pls) if (s.id in porig) try { await setPlexPref(s, 'WanTotalMaxUploadRate', porig[s.id]); } catch {}
+      db.settings.fairShare = { ...c, orig: {}, plexOrig: {}, last: {} }; save(); audit('GoatMediaStackarr', 'Fair sharing of upload off', 'upload limits put back');
+    }
+    fsLive.streams = 0; fsLive.limit = 0; return;
+  }
+  // Plex: your upload speed, so it keeps remote streams inside it (90% of it).
+  if (c.plex !== false) for (const s of pls) try {
+    if (!(s.id in porig)) { porig[s.id] = String((await plexPref(s, 'WanTotalMaxUploadRate')) ?? '0'); db.settings.fairShare.plexOrig = porig; save(); }
+    const want = String(Math.round(C * 0.9)); if ((c.plexSet || {})[s.id] !== want) { await setPlexPref(s, 'WanTotalMaxUploadRate', want); db.settings.fairShare.plexSet = { ...(c.plexSet || {}), [s.id]: want }; save(); }
+  } catch {}
+  // What remote streams use now.
+  let streams = 0;
+  for (const s of db.services.filter(isMS)) { let l = []; try { l = await mediaSessions(s); } catch { continue; }
+    for (const x of l) if (['playing', 'buffering'].includes(x.state) && (x.where === 'wan' || x.where === 'remote')) streams += +x.kbps || 0; }
+  const floor = Math.max(500, C * 0.05), room = streams > 0 ? Math.max(floor, C * 0.9 - streams * 1.15) : 0;   // 0 = no limit of ours
+  fsLive.streams = streams; fsLive.limit = room; fsLive.at = Date.now();
+  const last = c.last || {};
+  for (const s of qbs) try {
+    if (!(s.id in orig)) { orig[s.id] = Number(await qb(s, '/api/v2/transfer/uploadLimit')) || 0; db.settings.fairShare.orig = orig; save(); }
+    const own = orig[s.id] || 0, target = room ? Math.round(Math.min(room * 125, own || Infinity)) : own;   // bytes/s; never above your own limit
+    const cur = last[s.id]; if (cur != null && (cur === target || (cur && target && Math.abs(cur - target) / cur < 0.1))) continue;
+    await qb(s, '/api/v2/transfer/setUploadLimit', { limit: String(target) }); last[s.id] = target; db.settings.fairShare.last = last; save();
+  } catch {}
+}
+// The profiles' stream rules (bedtime, how many screens at once, highest quality) for the people you share Plex with.
+const paFirst = {};
+async function paStreams(s, list) {
+  const cfg = paCfg(), who = new Map((paState().people || []).filter(x => x.profile && x.state !== 'skip').map(x => [String(x.id), x]));
+  const byId = id => id === 'default' ? cfg.def : cfg.profiles.find(p => p.id === id), now = Date.now(), per = new Map();
+  for (const x of list) { if (!x.id || !x.userId || !who.has(x.userId) || !['playing', 'buffering'].includes(x.state)) continue;
+    const k = s.id + ':' + x.id; paFirst[k] = paFirst[k] || now; (per.get(x.userId) || per.set(x.userId, []).get(x.userId)).push(x); }
+  for (const k of Object.keys(paFirst)) if (k.startsWith(s.id + ':') && !list.some(x => s.id + ':' + x.id === k)) delete paFirst[k];
+  for (const [uid, l] of per) {
+    const w = who.get(uid), p = byId(w.profile); if (!p) continue;
+    l.sort((a, b) => paFirst[s.id + ':' + a.id] - paFirst[s.id + ':' + b.id]);
+    for (let i = 0; i < l.length; i++) {
+      const x = l[i], k = s.id + ':' + x.id, r = PA.streamRule(p, x, i + 1); if (!r || (streamStopped[k] && now - streamStopped[k] < 60000)) continue;
+      streamStopped[k] = now;
+      try { await stopStream(s, x, r.why, r.header); audit('GoatMediaStackarr', 'Stopped a stream', `${w.name} (${p.name}): ${r.kind === 'bedtime' ? 'bedtime' : r.kind === 'streams' ? 'more screens than allowed' : 'quality higher than allowed'}, ${x.title}`); }
+      catch (e) { audit('GoatMediaStackarr', 'Could not stop a stream', `${w.name}: ${cut(e.message, 160)}`); }
+    }
+  }
+}
 async function streamTick() {
   const now = Date.now(), mk = monthKey(now), cfg = streamCfg(), use = db.streamUse || (db.streamUse = {}), month = use[mk] || (use[mk] = {});
   let changed = false;
   for (const s of db.services.filter(isMS)) {
     let list; try { list = await mediaSessions(s); } catch { continue; }
     try { playWatch(s, list); } catch {}
+    if (s.type === 'plex' && paCfg().on) await paStreams(s, list).catch(e => console.log('[plexaccess] streams: ' + e.message));
     const alive = new Set();
     for (const x of list) {
       if (!x.id) continue;
@@ -4940,6 +5058,7 @@ async function monitor() {
       if (v.vpn === false && !mon.vpn[s.id]) { mon.vpn[s.id] = 1; feed('@admins', 'problem', 'VPN not active', s.name + ' is not using the VPN', 'stack'); await notify('vpn', 'VPN not active', s.name + ' is not using the VPN'); }
       else if (v.vpn === true) mon.vpn[s.id] = 0;
     });
+    await safe(() => fairShareTick());
     const th0 = db.settings.throttle || {}, held = th0.held || {};
     if (th0.on || Object.keys(held).length) await safe(async () => {
       let streams = 0; if (th0.on) for (const pl of db.services.filter(isMS)) streams += (await streamsOf(pl)).length;
@@ -7039,7 +7158,8 @@ const goatServer = http.createServer(async (req, res) => {
     // ---------- Surprise me: something from the library this person has not watched, leaning to what they like.
     if (p === '/api/surprise' && m === 'GET') {
       const q = new URL(req.url, 'http://x').searchParams;
-      const lib = (await libTitles().catch(() => [])).filter(x => kidsOk(me, x.cert) && db.services.some(sv => sv.id === x.sid && allowed(sv)));
+      const ageCap = paAgeOf(me);   // the Plex access profile's age level of this person (Kids, Teenager …)
+      const lib = (await libTitles().catch(() => [])).filter(x => kidsOk(me, x.cert) && (ageCap >= 18 || PA.ageOf(x.cert) <= ageCap) && db.services.some(sv => sv.id === x.sid && allowed(sv)));
       if (!lib.length) return send(res, 404, { error: 'Nothing in the library to pick from yet' });
       const seen = await seenSet(me, lib).catch(() => new Set(Object.keys(me.seen || {})));
       const f = { kind: ['movie', 'tv'].includes(q.get('kind')) ? q.get('kind') : 'any', max: Math.min(600, Math.max(0, +q.get('max') || 0)), mood: SURP.MOODS[q.get('mood')] ? q.get('mood') : '', family: q.get('family') === '1' };
@@ -8444,7 +8564,18 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, { rules });
     }
     if (p === '/api/throttle' && m === 'GET') { const t = db.settings.throttle || {}; return send(res, 200, { on: !!t.on, active: Object.keys(t.held || {}).length > 0 }); }
-    if (p === '/api/throttle' && m === 'PUT') { const b = await readBody(req); db.settings.throttle = { ...(db.settings.throttle || {}), on: !!b.on }; save(); audit(me.name, b.on ? 'Turned on slowing downloads during streams' : 'Turned off slowing downloads during streams', ''); return send(res, 200, {}); }
+    if (p === '/api/fairshare' && m === 'GET') { const c = fsCfg(); return send(res, 200, { on: !!c.on, upMbps: +c.upMbps || 0, plex: c.plex !== false, streams: fsLive.streams, limit: fsLive.limit, at: fsLive.at }); }
+    if (p === '/api/fairshare' && m === 'PUT') {
+      const b = await readBody(req), c = { ...fsCfg() };
+      if ('upMbps' in b) { const v = +b.upMbps; if (!(v >= 0 && v <= 100000)) return send(res, 400, { error: 'Give your internet upload speed in Mbps (from a speed test)' }); c.upMbps = Math.round(v * 10) / 10; }
+      if ('plex' in b) c.plex = !!b.plex; if ('on' in b) c.on = !!b.on;
+      if (c.on && !(c.upMbps > 0)) return send(res, 400, { error: 'Give your internet upload speed in Mbps first (from a speed test)' });
+      // Two ways of slowing downloads for streams would fight: this one replaces "slow downloads while someone streams".
+      if (c.on && (db.settings.throttle || {}).on) db.settings.throttle = { ...db.settings.throttle, on: false };
+      db.settings.fairShare = c; save(); audit(me.name, 'Changed fair sharing of upload', `${c.on ? 'on' : 'off'}, upload ${c.upMbps || 0} Mbps`);
+      fairShareTick().catch(() => {}); return send(res, 200, { ok: true });
+    }
+    if (p === '/api/throttle' && m === 'PUT') { const b = await readBody(req); if (b.on && fsCfg().on) return send(res, 400, { error: 'Fair sharing of upload is on and does this better: turn it off first' }); db.settings.throttle = { ...(db.settings.throttle || {}), on: !!b.on }; save(); audit(me.name, b.on ? 'Turned on slowing downloads during streams' : 'Turned off slowing downloads during streams', ''); return send(res, 200, {}); }
     if (p === '/api/weekly' && m === 'GET') { const w = db.settings.weekly || {}; return send(res, 200, { on: !!w.on, day: w.day ?? 0, hour: w.hour ?? 9, last: w.last || 0, everyone: !!w.everyone, people: personalFolk().length, mail: !!mailer() }); }
     if (p === '/api/weekly' && m === 'PUT') {
       const b = await readBody(req), o = db.settings.weekly || {}; const ev = 'everyone' in b ? !!b.everyone : !!o.everyone; db.settings.weekly = { on: !!b.on, everyone: ev, day: Math.min(6, Math.max(0, Math.round(+b.day) || 0)), hour: Math.min(23, Math.max(0, Math.round(+b.hour) || 0)), last: (o.on || o.everyone) || !(b.on || ev) ? o.last : Date.now() };
@@ -9028,11 +9159,16 @@ const goatServer = http.createServer(async (req, res) => {
       const c = dcServer(); let guilds = [], error = '';
       if ((db.settings.bots || {}).discord) try { guilds = await bots.guilds(); } catch (e) { error = e.message; }
       let roles = []; try { roles = require('./lib/membarr').state(fs.readFileSync(path.join(GOAT_CONFIG, 'membarr', 'config.ini'), 'utf8')).roles; } catch {}
-      return send(res, 200, { guild: c.guild || '', channels: c.channels || {}, news: c.news !== false, status: c.status !== false, roles: (c.roles && c.roles.length ? c.roles : roles), membarrRoles: roles, guilds, error, at: c.at || 0, made: c.made || [], missingRoles: c.missingRoles || [] });
+      return send(res, 200, { digest: c.digest !== false, digestDay: c.digestDay == null ? 0 : +c.digestDay, digestHour: c.digestHour == null ? 18 : +c.digestHour, welcomeDm: c.welcomeDm !== false, welcomeText: c.welcomeText || '', welcomeDefault: dcGuideDefault(), welcomeError: c.welcomeError || '',
+        guild: c.guild || '', channels: c.channels || {}, news: c.news !== false, status: c.status !== false, roles: (c.roles && c.roles.length ? c.roles : roles), membarrRoles: roles, guilds, error, at: c.at || 0, made: c.made || [], missingRoles: c.missingRoles || [] });
     }
     if (p === '/api/bots/discord/server' && m === 'PUT') {
       const b = await readBody(req), c = { ...dcServer() };
       if ('news' in b) c.news = !!b.news; if ('status' in b) c.status = !!b.status;
+      if ('digest' in b) c.digest = !!b.digest; if ('welcomeDm' in b) c.welcomeDm = !!b.welcomeDm;
+      if ('digestDay' in b && +b.digestDay >= 0 && +b.digestDay <= 6) c.digestDay = Math.floor(+b.digestDay);
+      if ('digestHour' in b && +b.digestHour >= 0 && +b.digestHour <= 23) c.digestHour = Math.floor(+b.digestHour);
+      if ('welcomeText' in b) { const t = String(b.welcomeText || '').trim().slice(0, 1990); if (t && t !== dcGuideDefault()) c.welcomeText = t; else delete c.welcomeText; }
       db.settings.discordServer = c; save(); audit(me.name, 'Changed the Discord server posts', `new arrivals ${c.news !== false ? 'on' : 'off'}, status ${c.status !== false ? 'on' : 'off'}`);
       return send(res, 200, {});
     }
@@ -9047,6 +9183,11 @@ const goatServer = http.createServer(async (req, res) => {
       db.settings.discordServer = { ...c, guild: gid, channels: r.channels, roles, made: r.made, missingRoles: r.missingRoles, at: Date.now() }; save();
       audit(me.name, 'Set up the Discord server', r.made.length ? 'made ' + r.made.join(', ') : 'channels checked');
       return send(res, 200, db.settings.discordServer);
+    }
+    if (p === '/api/bots/discord/digest' && m === 'POST') {
+      if (!dcOn('news')) return send(res, 400, { error: 'Set up the server first' });
+      try { await dcDigest(); } catch (e) { return send(res, 502, { error: 'Discord said: ' + cut(e.message, 200) }); }
+      audit(me.name, 'Sent the Discord weekly digest', 'by hand'); return send(res, 200, {});
     }
     if (p === '/api/bots/discord/test' && m === 'POST') {
       if (!dcOn('news') && !dcOn('status')) return send(res, 400, { error: 'Set up the server first' });
@@ -9795,3 +9936,6 @@ setInterval(() => { if (!DEMO && wpMode() === 'library' && db.services.some(x =>
 // Plex access by profile: every 10 minutes (and 90 seconds after start), when it is turned on.
 const PA_MS = +process.env.PLEXACCESS_MS || 600000;
 setTimeout(function paLoop() { if (paCfg().on) plexAccessRun().catch(e => console.log('[plexaccess] ' + e.message)); setTimeout(paLoop, PA_MS).unref(); }, Math.min(PA_MS, 90000)).unref();
+// The Discord server's rhythm (welcome messages, the weekly digest): every 10 minutes.
+const DCR_MS = +process.env.DISCORD_RHYTHM_MS || 600000;
+setTimeout(function dcLoop() { dcRhythm().catch(e => console.log('[bots] ' + e.message)); setTimeout(dcLoop, DCR_MS).unref(); }, Math.min(DCR_MS, 120000)).unref();

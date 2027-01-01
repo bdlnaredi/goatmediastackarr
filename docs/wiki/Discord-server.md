@@ -8,6 +8,9 @@ A Discord server for the people who watch your Plex, which runs by itself:
 | `/request` a movie or show, pick it from the posters; a message when it is ready | GoatMediaStackarr's bot |
 | `/report` something that does not play right; a message when it is fixed | GoatMediaStackarr's bot |
 | `/status`: is the server up | GoatMediaStackarr's bot |
+| `/suggest`: something to watch tonight from your Plex, by mood, for the whole family if asked, never above their age level | GoatMediaStackarr's bot |
+| A welcome message to each new member with how to set up Plex on their TV, phone or computer | GoatMediaStackarr's bot |
+| A weekly digest in #new-on-plex: most watched, new, coming up, leaving soon with **Keep** buttons | GoatMediaStackarr's bot |
 | New movies and episodes posted in **#new-on-plex**, with posters | GoatMediaStackarr's bot |
 | "Plex is down" and "Plex is back" posted in **#server-status** | GoatMediaStackarr's bot |
 | Each person sees only what their role allows (Kids, Teenager, Mature …): libraries, age ratings, labels | GoatMediaStackarr, on plex.tv |
@@ -31,7 +34,9 @@ Under the bot, **Your Discord server**: pick the server, check the member role (
 
 Only people with the member role see the last four. Nothing is ever deleted: pressing the button again keeps the channels and only sets their permissions again. If the member role does not exist yet in Discord, make it (Server Settings → Roles) and press the button again. Put both bots' own roles above the member role in the list.
 
-The two switches there turn the new-arrival posts and the status posts on or off; **Send a test post** checks the bot can post.
+The switches there turn on or off: the new-arrival posts, the status posts, the **weekly digest** (pick the day and hour; Sunday 6 pm to start; **Post the digest now** to see it), and the **welcome message** (you can change its text; the first time, people already in the server are not messaged, only people who join after). **Send a test post** checks the bot can post.
+
+The digest's *most watched* part comes from Tautulli; *coming up* from Sonarr and Radarr; *leaving soon* from the space rules, and anyone linked can press **Keep** on a title.
 
 ## Who is who
 Everything someone asks for from Discord counts as their own request, with their limits and approval, so their Discord has to be linked to their GoatMediaStackarr profile:
@@ -47,6 +52,9 @@ Everything someone asks for from Discord counts as their own request, with their
 - **Make these roles in Discord** creates the profiles' roles, each with its own colour and shown apart in the member list, so you see at a glance who is what. Give people their role in Discord; within 10 minutes their Plex changes.
 - **Check who gets what** shows what would change without changing anything. Turn on **Keep everyone's Plex access to their profile** and it is kept right on plex.tv every 10 minutes (and **Apply now**).
 - New people: Membarr invites them with only the Default profile's libraries; once they accept the invite, their profile is set.
+- **Screens at once** and **highest quality**: a stream past them is stopped, with a message on their screen saying why (pick a lower quality, or stop another screen first). Kids start with 1 screen, Friends with 1 screen up to 1080p.
+- **Bedtime**: from and to, on every night or school nights only (Sunday to Thursday evenings). Kids start with 21:00 to 07:00 on school nights. Stopping streams needs Plex Pass on your account.
+- `/suggest` never picks above someone's age level.
 
 It needs **Server Members Intent** turned on for GoatMediaStackarr's bot (Developer Portal → your app → Bot) to read everyone's roles. Plex Home users (managed users) are left to Plex's own restrictions. Someone is matched to Discord by the email Membarr invited, or by a profile here with a linked Discord and the same email.
 

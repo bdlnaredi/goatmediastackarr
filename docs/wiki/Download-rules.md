@@ -24,3 +24,6 @@
 | **Maintenance window** | Backups, library scans, the duplicate scan and the season-pack search run together in a quiet hour, never while someone watches |
 
 ![Download rules](https://raw.githubusercontent.com/bdlnaredi/goatmediastackarr/main/docs/screenshots/download-rules.png)
+
+## Fair sharing of your upload
+People watching from outside your home use your internet upload, and so does seeding. Give your upload speed (from fast.com or speedtest.net) and turn it on: remote streams come first. Every half minute qBittorrent's upload limit is set to what the remote streams leave (90% of your upload, less what they use; your own limit is never raised, and it comes back when nobody streams from outside). With **Tell Plex my upload speed**, Plex's *Internet upload speed* is set to 90% of yours, so Plex lowers remote quality instead of buffering. It replaces *Slow downloads while someone streams*; turning it off puts both settings back.

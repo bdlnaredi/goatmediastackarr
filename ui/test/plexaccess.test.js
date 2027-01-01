@@ -38,3 +38,14 @@ test('what must change for one person', () => {
   const x = A.friends('<MediaContainer><User id="5" title="Ravi" email="R@x.com" allowSync="1" filterMovies="contentRating=G%2CPG" filterTelevision=""><Server id="77" machineIdentifier="m1" numLibraries="2" allLibraries="0"/></User><User id="6" home="1" title="kid"/><User id="7" title="Pending"/></MediaContainer>', 'm1');
   assert.deepEqual(x.map(y => [y.id, y.email, y.sync, y.share ? y.share.id : undefined]), [['5', 'r@x.com', true, '77'], ['7', '', false, undefined]], 'Plex Home users are left to Plex');
 });
+
+test('stream rules: bedtime, screens at once, highest quality', () => {
+  const kids = A.clean({ id: 'k', maxStreams: 1, maxRes: 720, bedtime: { from: '21:00', to: '07:00', school: false } }, 0);
+  const day = new Date(2027, 0, 6, 15, 0), night = new Date(2027, 0, 6, 22, 30);
+  assert.equal(A.streamRule(kids, { outH: 720 }, 1, day), null);
+  assert.equal(A.streamRule(kids, { outH: 720 }, 1, night).kind, 'bedtime');
+  assert.equal(A.streamRule(kids, { outH: 720 }, 2, day).kind, 'streams', 'a second screen');
+  assert.equal(A.streamRule(kids, { outH: 1080 }, 1, day).kind, 'quality');
+  assert.match(A.streamRule(kids, { outH: 1080 }, 1, day).why, /720p or lower/);
+  assert.equal(A.streamRule(A.clean({ id: 'a' }, 0), { outH: 2160 }, 5, night), null, 'no rules: anything goes');
+});

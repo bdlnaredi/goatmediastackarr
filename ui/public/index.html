@@ -1802,6 +1802,16 @@ async function stRules(){
     ${services.some(x=>['plex','jellyfin','emby'].includes(x.type))?'':'<p class="mute"><b>Connect Plex or Jellyfin first</b> (Settings, then Apps) so GoatMediaStackarr can see who is streaming.</p>'}
     <label class="chk"><input type="checkbox" id="th2" ${thr.on?'checked':''} ${services.some(x=>['plex','jellyfin','emby'].includes(x.type))?'':'disabled'}>Slow downloads during Plex or Jellyfin streams</label> <span class="pill ${thr.active?'warn':''}" id="th3">${thr.active?'Slowed right now':''}</span></div>`);
   $('#th2').onchange=async e=>{try{await api('/api/throttle','PUT',{on:e.target.checked});toast(e.target.checked?'On':'Off','ok')}catch(x){toast(x.message,'bad');e.target.checked=!e.target.checked}};
+  // Fair sharing of upload: remote streams first, downloads get the rest.
+  let fs={on:false,upMbps:0,plex:true,streams:0,limit:0};try{fs=await api('/api/fairshare')}catch{}
+  $('#m').insertAdjacentHTML('beforeend',`<div class="panel" style="max-width:760px;margin-top:16px" id="fsp"><h3 style="margin-top:0">Fair sharing of your upload</h3>
+    <p class="mute">People watching from outside your home use your internet <b>upload</b>, and so does seeding. With this on, remote streams come first: qBittorrent's upload is kept to what the streams leave (checked every half minute, your own limit is never raised), and Plex is told your upload speed so it fits remote streams into it (lowering their quality when needed instead of buffering). It replaces "Slow downloads while someone streams". Downloads themselves use your download side, so they are not slowed.</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="mute">${T('Your upload speed')} <input id="fsu" type="number" min="1" step="0.1" value="${fs.upMbps||''}" placeholder="50" style="width:90px"> Mbps</label>
+      <label class="chk"><input type="checkbox" id="fspx" ${fs.plex?'checked':''}> ${T('Tell Plex my upload speed')}</label>
+      <label class="chk"><input type="checkbox" id="fson" ${fs.on?'checked':''}> <b>${T('On')}</b></label><button id="fss" class="primary">${T('Save')}</button></div>
+    <p class="mute" style="font-size:13px;margin:8px 0 0">${T('Measure it at fast.com (Show more info → Upload) or speedtest.net from a computer at home.')}${fs.on&&fs.streams?` · ${T('Now')}: ${T('remote streams')} ${(fs.streams/1000).toFixed(1)} Mbps, ${T('seeding kept to')} ${(fs.limit/1000).toFixed(1)} Mbps`:''}</p>
+    <div class="err" id="fse"></div></div>`);
+  $('#fss').onclick=async()=>{$('#fse').textContent='';try{await api('/api/fairshare','PUT',{upMbps:+$('#fsu').value||0,plex:$('#fspx').checked,on:$('#fson').checked});toast(T('Saved'),'ok');if($('#fson').checked&&$('#th2')){$('#th2').checked=false}}catch(x){$('#fse').textContent=x.message}};
   const sf=$('#sf').elements;sf.days.value=String(Math.min(2,sch.days||0));
   $('#sf').onsubmit=async e=>{e.preventDefault();try{await api(`/api/qb/${s.id}/schedule`,'POST',{on:sf.on.checked,from:sf.from.value,to:sf.to.value,days:+sf.days.value});toast('Schedule saved','ok')}catch(x){toast(x.message,'bad')}};
   $('#ar3').onclick=()=>{const z=$('#rl0');if(z)z.remove();$('#rl3').insertAdjacentHTML('beforeend',ruleRow({category:meta.categories[0]?meta.categories[0].name:'*',ratio:'',days:'',mode:'any',action:'stop'}))};
@@ -4881,13 +4891,19 @@ async function paPanel(run){
       <label class="mute">${T('Can watch')} <select data-pa>${d.levels.map(l=>`<option value="${l[0]}" ${l[0]===p.maxAge?'selected':''}>${esc(l[1])}</option>`).join('')}</select></label>
       <label class="row" style="gap:4px"><input type="checkbox" data-ps ${p.sync?'checked':''}> ${T('Downloads')}</label>
       ${p.id==='default'?'':`<button type="button" class="sm" data-up="${i}" title="${T('Checked first')}">↑</button><button type="button" class="sm" data-del="${i}">${T('Remove')}</button>`}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:6px">
+      <label class="mute">${T('Screens at once')} <select data-pms>${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${n===(p.maxStreams||0)?'selected':''}>${n?n:T('Any')}</option>`).join('')}</select></label>
+      <label class="mute">${T('Highest quality')} <select data-pmr>${[[0,T('Any')],[480,'480p'],[720,'720p'],[1080,'1080p'],[2160,'4K']].map(([v,l])=>`<option value="${v}" ${v===(p.maxRes||0)?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="mute">${T('Bedtime from')} <input type="time" data-pbf value="${esc((p.bedtime||{}).from||'')}" style="width:110px"></label>
+      <label class="mute">${T('to')} <input type="time" data-pbt value="${esc((p.bedtime||{}).to||'')}" style="width:110px"></label>
+      <label class="row" style="gap:4px"><input type="checkbox" data-pbs ${(p.bedtime||{}).school?'checked':''}> ${T('School nights only')}</label></div>
     <div style="margin-top:6px"><span class="mute" style="font-size:13px">${T('Libraries')}</span> ${libBox(p,i)}</div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">
       <label class="mute grow">${T('Hide these Plex labels')} <input data-pb value="${esc(p.blockLabels.join(', '))}" placeholder="${T('like: adult, horror')}" style="width:100%"></label>
       <label class="mute grow">${T('Only these labels')} <input data-po value="${esc(p.onlyLabels.join(', '))}" placeholder="${T('(optional)')}" style="width:100%"></label></div></div>`;
   const st={ok:'✓',changed:'✓ '+T('updated'),change:T('will change'),pending:T('invite not accepted yet'),error:'⚠️',skip:T('left alone')};
   el.innerHTML=`<h3 style="margin-top:0">Plex access by age and role</h3>
-    <p class="mute" style="margin-top:0">Give each kind of person their own profile: which libraries they see, up to which age rating (U, UA, A, PG-13, TV-MA … all work, the ones your libraries have are used), and labels to hide. People get the profile of their <b>Discord role</b> (the first one in this list they have), or the one you pick for them below; everyone else, new people included, gets <b>Default</b>. GoatMediaStackarr sets it on plex.tv for each person you share with, and checks again every 10 minutes, so a new role in Discord changes what they see within minutes. ${d.discord?'':'<b>Set up your Discord server first</b> (Settings → Alerts) to use roles.'}</p>
+    <p class="mute" style="margin-top:0">Give each kind of person their own profile: which libraries they see, up to which age rating (U, UA, A, PG-13, TV-MA … all work, the ones your libraries have are used), labels to hide, on how many screens at once and in what quality, and a bedtime. A stream that breaks its profile's rules is stopped, with a message on their screen (this needs Plex Pass). People get the profile of their <b>Discord role</b> (the first one in this list they have), or the one you pick for them below; everyone else, new people included, gets <b>Default</b>. GoatMediaStackarr sets it on plex.tv for each person you share with, and checks again every 10 minutes, so a new role in Discord changes what they see within minutes. ${d.discord?'':'<b>Set up your Discord server first</b> (Settings → Alerts) to use roles.'}</p>
     <label class="row"><input type="checkbox" id="paon" ${d.on?'checked':''}> <b>${T('Keep everyone’s Plex access to their profile')}</b></label>
     <div id="pal">${all.map(row).join('')}</div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" id="paadd">${T('Add a profile')}</button><button type="button" class="primary" id="pasv">${T('Save')}</button>
@@ -4900,7 +4916,9 @@ async function paPanel(run){
     ${d.log.length?`<details style="margin-top:10px"><summary class="mute">${T('What was changed')}</summary>${d.log.map(l=>`<div class="mute" style="font-size:13px">${esc(new Date(l.at).toLocaleString())}: ${esc(l.name)} → ${esc(l.profile)} (${esc(l.why)}; ${esc(l.what)})</div>`).join('')}</details>`:''}`;
   const read=()=>{const out=[...el.querySelectorAll('[data-pi]')].map(b=>{const i=+b.dataset.pi,p=all[i],libs=[...b.querySelectorAll('[data-pl]')],on=libs.filter(c=>c.checked).map(c=>c.value);
       return {...p,name:b.querySelector('[data-pn]')?b.querySelector('[data-pn]').value:p.name,role:b.querySelector('[data-pr]')?b.querySelector('[data-pr]').value:'',maxAge:+b.querySelector('[data-pa]').value,sync:b.querySelector('[data-ps]').checked,
-        libs:on.length===libs.length?[]:on,blockLabels:b.querySelector('[data-pb]').value,onlyLabels:b.querySelector('[data-po]').value}});
+        libs:on.length===libs.length?[]:on,blockLabels:b.querySelector('[data-pb]').value,onlyLabels:b.querySelector('[data-po]').value,
+        maxStreams:+b.querySelector('[data-pms]').value,maxRes:+b.querySelector('[data-pmr]').value,
+        bedtime:b.querySelector('[data-pbf]').value&&b.querySelector('[data-pbt]').value?{from:b.querySelector('[data-pbf]').value,to:b.querySelector('[data-pbt]').value,school:b.querySelector('[data-pbs]').checked}:null}});
     const man={...d.manual},skip=[...d.skip];el.querySelectorAll('[data-man]').forEach(s=>{const id=s.dataset.man;delete man[id];const k=skip.indexOf(id);if(k>=0)skip.splice(k,1);if(s.value==='__skip')skip.push(id);else if(s.value)man[id]=s.value});
     return {on:$('#paon').checked,profiles:out.filter(p=>p.id!=='default'),def:out.find(p=>p.id==='default'),manual:man,skip}};
   const save=async()=>{const b=read();await api('/api/plexaccess','PUT',b);PA=null};
@@ -4931,14 +4949,24 @@ async function dcServerPanel(bd){
       ${d.missingRoles.length?`<div class="err" style="margin-top:6px">${T('No role named')} ${d.missingRoles.map(esc).join(', ')} ${T('in that server: make it in Discord (Server Settings → Roles), then press the button again. Until then only admins see the member channels.')}</div>`:''}</div>
     <label class="row" style="margin-top:10px"><input type="checkbox" id="dcn" ${d.news?'checked':''}> ${T('Post new movies and episodes in #new-on-plex')}</label>
     <label class="row"><input type="checkbox" id="dcst" ${d.status?'checked':''}> ${T('Post in #server-status when Plex goes down and comes back')}</label>
-    <div class="row" style="margin-top:8px"><button type="button" id="dct">${T('Send a test post')}</button></div>`:''}
+    <label class="row"><input type="checkbox" id="dcdg" ${d.digest?'checked':''}> ${T('Weekly digest in #new-on-plex (most watched, new, coming up, leaving soon with Keep buttons), on')}
+      <select id="dcdd">${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map((n,i)=>`<option value="${i}" ${i===d.digestDay?'selected':''}>${T(n)}</option>`).join('')}</select>
+      <select id="dcdh">${[...Array(24).keys()].map(h=>`<option value="${h}" ${h===d.digestHour?'selected':''}>${String(h).padStart(2,'0')}:00</option>`).join('')}</select></label>
+    <label class="row"><input type="checkbox" id="dcw" ${d.welcomeDm?'checked':''}> ${T('Send new members a welcome message with how to set up Plex on their TV, phone or computer')}</label>
+    ${d.welcomeError?`<div class="err" style="font-size:13px">${esc(d.welcomeError)}</div>`:''}
+    <details style="margin-top:4px"><summary class="mute">${T('The welcome message')}</summary><textarea id="dcwt" rows="12" style="width:100%;margin-top:6px">${esc(d.welcomeText||d.welcomeDefault)}</textarea>
+      <div class="row" style="gap:8px"><button type="button" id="dcws">${T('Save the message')}</button><button type="button" id="dcwr">${T('Back to the standard one')}</button></div></details>
+    <div class="row" style="margin-top:8px;gap:8px"><button type="button" id="dct">${T('Send a test post')}</button><button type="button" id="dcdn">${T('Post the digest now')}</button></div>`:''}
     <div class="err" id="dce"></div></form>`;
   const f=$('#dcf');
   f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button.primary');if(!b)return;b.disabled=true;$('#dce').textContent='';
     try{const r=await api('/api/bots/discord/setup','POST',{guild:f.elements.guild.value,roles:f.elements.roles.value});toast(r.made&&r.made.length?T('Made')+' '+r.made.length+' '+T('channels'):T('Channels checked'),'ok');dcServerPanel(bd)}
     catch(x){$('#dce').textContent=x.message;b.disabled=false}};
-  const sv=async()=>{try{await api('/api/bots/discord/server','PUT',{news:$('#dcn').checked,status:$('#dcst').checked});toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
-  if($('#dcn')){$('#dcn').onchange=sv;$('#dcst').onchange=sv;$('#dct').onclick=async()=>{try{await api('/api/bots/discord/test','POST');toast(T('Posted'),'ok')}catch(x){toast(x.message,'bad')}}}
+  const sv=async()=>{try{await api('/api/bots/discord/server','PUT',{news:$('#dcn').checked,status:$('#dcst').checked,digest:$('#dcdg').checked,digestDay:+$('#dcdd').value,digestHour:+$('#dcdh').value,welcomeDm:$('#dcw').checked});toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
+  if($('#dcn')){['#dcn','#dcst','#dcdg','#dcdd','#dcdh','#dcw'].forEach(k=>$(k).onchange=sv);
+    $('#dcws').onclick=async()=>{try{await api('/api/bots/discord/server','PUT',{welcomeText:$('#dcwt').value});toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
+    $('#dcwr').onclick=async()=>{try{await api('/api/bots/discord/server','PUT',{welcomeText:''});$('#dcwt').value=d.welcomeDefault;toast(T('Saved'),'ok')}catch(x){toast(x.message,'bad')}};
+    $('#dcdn').onclick=async e=>{e.target.disabled=true;try{await api('/api/bots/discord/digest','POST');toast(T('Posted'),'ok')}catch(x){toast(x.message,'bad')}e.target.disabled=false};$('#dct').onclick=async()=>{try{await api('/api/bots/discord/test','POST');toast(T('Posted'),'ok')}catch(x){toast(x.message,'bad')}}}
 }
 // One channel's own subject and text for one trigger, with its parameters to click in and a live preview.
 function tplDialog(a,c,k){

@@ -17,7 +17,7 @@ const PROBLEMS = [['video', 'Will not play, or the picture is bad'], ['audio', '
 function create(o) {
   const picks = new Map();   // what a search offered, so a tap on "Request" knows the title, year and poster
   const remember = x => { const k = x.mediaType + ':' + x.id; picks.set(k, x); if (picks.size > 500) picks.delete(picks.keys().next().value); return k; };
-  const HELP = 'Send the name of a movie or show (or /request name) and pick it from the list. /requests shows yours. /report says something does not play right, /reports shows yours. /status: is the server up. /link CODE links this chat to your GoatMediaStackarr profile (the code is under Account → Chat apps).';
+  const HELP = 'Send the name of a movie or show (or /request name) and pick it from the list. /requests shows yours. /report says something does not play right, /reports shows yours. /suggest picks something for tonight (/suggest funny movie, /suggest family). /status: is the server up. /link CODE links this chat to your GoatMediaStackarr profile (the code is under Account → Chat apps).';
   const userOf = async (kind, chatId) => o.userFor(kind, chatId) || (o.autoLink ? await o.autoLink(kind, chatId) : null);
   const STAT = { 2: 'requested', 3: 'being downloaded', 4: 'partly in the library', 5: 'in the library' };
 
@@ -41,6 +41,20 @@ function create(o) {
       const lab = (PROBLEMS.find(x => x[0] === pk) || PROBLEMS[5])[1];
       const r = await o.api(u, 'POST', '/api/reports', { title, text: lab + (det ? ': ' + det : '') });
       return { text: r.status === 200 ? `Thanks, reported: ${title} (${lab.toLowerCase()}). You will hear here when it is fixed.` : (r.data.error || 'Could not send it.') };
+    }
+    if (cmd[0] === 'suggest') {
+      // "/suggest kind|mood|family" (Discord fills it from its boxes; Telegram: /suggest, /suggest funny movie, /suggest family)
+      let [kind, mood, fam] = cmd[1].includes('|') ? cmd[1].split('|') : ['', '', ''];
+      if (!cmd[1].includes('|')) { const w = cmd[1].toLowerCase(); kind = /\bmovie|film\b/.test(w) ? 'movie' : /\bshow|series|tv\b/.test(w) ? 'tv' : ''; mood = (w.match(/\b(funny|exciting|scary|feelgood|thoughtful|mindbending)\b/) || [])[1] || ''; fam = /\b(family|everyone|all|kids)\b/.test(w) ? '1' : ''; }
+      const q = new URLSearchParams({ kind: ['movie', 'tv'].includes(kind) ? kind : 'any', mood: mood || '', family: fam === '1' || fam === 'true' ? '1' : '' });
+      const r = await o.api(u, 'GET', '/api/surprise?' + q);
+      if (r.status !== 200) return { text: r.data.error || 'Nothing to suggest right now.' };
+      const l = r.data.picks || []; if (!l.length) return { text: 'Nothing fits that. Try another mood, or leave the mood out.' };
+      const x = l[Math.floor(Math.random() * l.length)];
+      const bits = [x.year, x.runtime ? (x.tv ? x.runtime + ' min an episode' : Math.floor(x.runtime / 60) + 'h ' + (x.runtime % 60) + 'm') : '', x.cert, (x.genres || []).slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+      return { text: `How about **${x.title}**${bits ? ` (${bits})` : ''}?${x.overview ? '\n' + String(x.overview).slice(0, 300) : ''}${q.get('family') ? '\nGood for everyone.' : ''}`,
+        embed: { title: String(x.title).slice(0, 240), description: [bits, String(x.overview || '').slice(0, 500)].filter(Boolean).join('\n\n'), color: 0xf5b942, ...(/^https:\/\//.test(x.poster || '') ? { thumbnail: { url: x.poster } } : {}), footer: { text: q.get('family') ? 'Good for everyone · on our Plex' : 'On our Plex' } },
+        again: 'sg|' + [q.get('kind'), q.get('mood'), q.get('family')].join('|') };
     }
     if (cmd[0] === 'reports') {
       const r = await o.api(u, 'GET', '/api/reports');
@@ -66,6 +80,11 @@ function create(o) {
     return items.length ? { text: `Found ${items.length} for "${q}":`, items } : { text: `Nothing found for "${q}".` };
   }
   // A tap on "Request".
+  // "Keep it" on a title leaving soon (the weekly digest's buttons).
+  async function keep(kind, chatId, key) {
+    const u = await userOf(kind, chatId); if (!u) return 'Link your Discord first: sign in to GoatMediaStackarr once with Plex, then try again.';
+    const r = await o.api(u, 'POST', '/api/leaving/keep', { key }); return r.status === 200 ? 'Kept! It will not be removed.' : (r.data.error || 'Could not keep it.');
+  }
   async function ask(kind, chatId, key) {
     const u = await userOf(kind, chatId); if (!u) return 'This chat is not linked yet.';
     const x = picks.get(key); if (!x) return 'That list is too old; search again.';
@@ -119,7 +138,7 @@ function create(o) {
     const r = await fetch(DC() + path, { method, headers: { Authorization: 'Bot ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'Discord said no (' + r.status + ')'); return d;
   };
-  const dcMessage = out => ({ content: out.text.slice(0, 1900), flags: 64,
+  const dcMessage = out => out.embed ? { content: '', flags: 64, embeds: [out.embed], components: out.again ? [{ type: 1, components: [{ type: 2, style: 2, label: 'Something else', custom_id: out.again.slice(0, 100) }] }] : [] } : ({ content: out.text.slice(0, 1900), flags: 64,
     embeds: (out.items || []).map((it, i) => ({ title: `${i + 1}. ${it.title}${it.year ? ' (' + it.year + ')' : ''}`.slice(0, 250), description: (`${it.kind}${it.note ? ' · already ' + it.note : ''}\n${it.overview}`).slice(0, 400), ...(it.poster ? { thumbnail: { url: it.poster } } : {}) })),
     components: (out.items || []).some(it => it.can) ? [{ type: 1, components: (out.items || []).map((it, i) => it.can ? { type: 2, style: 1, label: `${i + 1}. ${it.title}`.slice(0, 80), custom_id: 'rq|' + it.key } : null).filter(Boolean).slice(0, 5) }] : [] });
   const COMMANDS = [
@@ -129,6 +148,10 @@ function create(o) {
       { type: 3, name: 'problem', description: 'What is wrong', required: true, choices: PROBLEMS.map(([value, name]) => ({ name, value })) },
       { type: 3, name: 'details', description: 'Anything that helps (optional)', required: false }] },
     { name: 'reports', description: 'Your latest problem reports' },
+    { name: 'suggest', description: 'Something to watch tonight, from our Plex', options: [
+      { type: 3, name: 'kind', description: 'Movie or show', required: false, choices: [{ name: 'Movie', value: 'movie' }, { name: 'Show', value: 'tv' }] },
+      { type: 3, name: 'mood', description: 'In the mood for', required: false, choices: [['Funny', 'funny'], ['Exciting', 'exciting'], ['Scary', 'scary'], ['Feel-good', 'feelgood'], ['Thoughtful', 'thoughtful'], ['Mind-bending', 'mindbending']].map(([name, value]) => ({ name, value })) },
+      { type: 5, name: 'family', description: 'Something the whole family can watch together', required: false }] },
     { name: 'status', description: 'Is the server up, and what is going on' },
     { name: 'help', description: 'What this bot can do' },
     { name: 'link', description: 'Link Discord to your GoatMediaStackarr profile', options: [{ type: 3, name: 'code', description: 'The code from Account → Chat apps', required: true }] }];
@@ -141,9 +164,13 @@ function create(o) {
     let msg;
     try {
       if (it.type === 2) { const d = it.data || {}, op = Object.fromEntries((d.options || []).map(x => [x.name, String(x.value == null ? '' : x.value).replace(/\|/g, '/')])), opt = op.title || op.code || String(((d.options || [])[0] || {}).value || '');
-        const line = d.name === 'request' ? '/request ' + opt : d.name === 'link' ? '/link ' + opt : d.name === 'report' ? `/report ${op.problem || 'other'}|${op.title || ''}|${op.details || ''}` : '/' + (['requests', 'reports', 'status', 'help'].includes(d.name) ? d.name : 'help');
+        const line = d.name === 'request' ? '/request ' + opt : d.name === 'link' ? '/link ' + opt : d.name === 'report' ? `/report ${op.problem || 'other'}|${op.title || ''}|${op.details || ''}`
+          : d.name === 'suggest' ? `/suggest ${op.kind || ''}|${op.mood || ''}|${op.family === 'true' ? '1' : ''}` : '/' + (['requests', 'reports', 'status', 'help'].includes(d.name) ? d.name : 'help');
         msg = dcMessage(await talk('discord', who, name, line)); }
-      else if (it.type === 3) msg = { content: await ask('discord', who, String((it.data || {}).custom_id || '').replace(/^rq\|/, '')), flags: 64 };
+      else if (it.type === 3) { const cid = String((it.data || {}).custom_id || '');
+        if (cid.startsWith('sg|')) msg = dcMessage(await talk('discord', who, name, '/suggest ' + cid.slice(3)));
+        else if (cid.startsWith('kp|')) msg = { content: await keep('discord', who, cid.slice(3)), flags: 64 };
+        else msg = { content: await ask('discord', who, cid.replace(/^rq\|/, '')), flags: 64 }; }
     } catch (e) { msg = { content: 'Something went wrong: ' + e.message, flags: 64 }; }
     if (msg) await dcCall(me.token, 'PATCH', `/webhooks/${it.application_id}/${it.token}/messages/@original`, msg);
   }
@@ -221,8 +248,8 @@ function create(o) {
     return { channels: out, made, roles: member.map(r => r.name), missingRoles: want.filter(w => !member.some(r => r.name.toLowerCase() === w)) };
   }
   /** A post to a channel: text, and optional embeds and one picture (Buffer) shown in the first embed. */
-  async function post(channelId, content, embeds, pic) {
-    const t = need(), body = { content: String(content || '').slice(0, 1900), embeds: (embeds || []).slice(0, 10) };
+  async function post(channelId, content, embeds, pic, components) {
+    const t = need(), body = { content: String(content || '').slice(0, 1900), embeds: (embeds || []).slice(0, 10), ...(components && components.length ? { components } : {}) };
     if (!pic) return dcCall(t, 'POST', `/channels/${channelId}/messages`, body);
     if (body.embeds[0]) body.embeds[0].thumbnail = { url: 'attachment://poster.jpg' };
     const f = new FormData(); f.append('payload_json', JSON.stringify({ ...body, attachments: [{ id: 0, filename: 'poster.jpg' }] })); f.append('files[0]', new Blob([pic], { type: 'image/jpeg' }), 'poster.jpg');
@@ -248,7 +275,7 @@ function create(o) {
     return made;
   }
   const stop = () => { tg.stop = true; dc.stop = true; try { dc.ws && dc.ws.close(); } catch {} };
-  return { sync, state, tell, check, stop, talk, ask, guilds, setupServer, post, members, makeRoles, CHANNELS: CH };
+  return { sync, state, tell, check, stop, talk, ask, keep, guilds, setupServer, post, members, makeRoles, CHANNELS: CH };
 }
 
 module.exports = { create };

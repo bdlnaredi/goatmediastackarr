@@ -1,6 +1,7 @@
 // Plex access profiles: what each person you share Plex with may see (which libraries, up to which age rating, which
 // labels), chosen by their Discord role, by hand, or the Default one for everyone else; and what plex.tv is told.
 'use strict';
+const BED = require('./bedtime');
 
 // The youngest age a content rating is meant for. Plex keeps ratings as the metadata agent gives them, some with a
 // country in front ("in/UA", "gb/12A", "de/16"). Unknown or unrated: 18, so a restricted profile never sees them.
@@ -23,12 +24,12 @@ function ageOf(rating) {
 const LEVELS = [[7, 'Little kids (up to 7)'], [12, 'Kids (up to 12)'], [15, 'Teenagers (up to 15)'], [17, 'Young adults (up to 17)'], [18, 'Everything (adults)']];
 // A start: the roles people often use. The admin changes them as they like.
 const STARTER = [
-  { id: 'kids', name: 'Kids', role: 'Kids', maxAge: 7, libs: [], blockLabels: [], onlyLabels: [], sync: false, color: 0x57c7ff },
+  { id: 'kids', name: 'Kids', role: 'Kids', maxAge: 7, libs: [], blockLabels: [], onlyLabels: [], sync: false, color: 0x57c7ff, maxStreams: 1, bedtime: { from: '21:00', to: '07:00', school: true } },
   { id: 'teen', name: 'Teenager', role: 'Teenager', maxAge: 15, libs: [], blockLabels: [], onlyLabels: [], sync: false, color: 0x9b7bff },
   { id: 'young', name: 'Young adult', role: 'Young adult', maxAge: 17, libs: [], blockLabels: [], onlyLabels: [], sync: true, color: 0xffb347 },
   { id: 'mature', name: 'Mature', role: 'Mature', maxAge: 18, libs: [], blockLabels: [], onlyLabels: [], sync: true, color: 0xff6b6b },
   { id: 'family', name: 'Family', role: 'Family', maxAge: 18, libs: [], blockLabels: [], onlyLabels: [], sync: true, color: 0x3ecf8e },
-  { id: 'friends', name: 'Friends', role: 'Friends', maxAge: 18, libs: [], blockLabels: [], onlyLabels: [], sync: false, color: 0xf4d35e },
+  { id: 'friends', name: 'Friends', role: 'Friends', maxAge: 18, libs: [], blockLabels: [], onlyLabels: [], sync: false, color: 0xf4d35e, maxStreams: 1, maxRes: 1080 },
 ];
 const DEFAULT = { id: 'default', name: 'Default (everyone else)', role: '', maxAge: 15, libs: [], blockLabels: [], onlyLabels: [], sync: false };
 
@@ -39,6 +40,9 @@ function clean(p, i) {
   return { id, name: String(p.name || id).trim().slice(0, 40) || id, role: String(p.role || '').trim().slice(0, 100),
     maxAge: [7, 12, 15, 17, 18].includes(a) ? a : 18, libs: words(p.libs).filter(k => /^\d{1,9}$/.test(k)),
     blockLabels: words(p.blockLabels).map(x => x.slice(0, 60)), onlyLabels: words(p.onlyLabels).map(x => x.slice(0, 60)), sync: !!p.sync,
+    // Streams: at most this many at once (0 = any), at most this picture height (0 = any), none in bedtime hours.
+    maxStreams: Math.max(0, Math.min(10, Math.round(+p.maxStreams) || 0)), maxRes: [480, 720, 1080, 2160].includes(+p.maxRes) ? +p.maxRes : 0,
+    bedtime: BED.clean(p.bedtime) || null,
     ...(p.color != null && Number.isFinite(+p.color) ? { color: Math.max(0, Math.min(0xffffff, Math.round(+p.color))) } : {}) };
 }
 function cfgOf(raw) {
@@ -89,4 +93,13 @@ function plan(p, friend, ratings, sectionMap, lastIds) {
   return need.filters || need.libs ? { ...need, filter: f, ids, sync: p.sync } : null;
 }
 
-module.exports = { ageOf, LEVELS, STARTER, DEFAULT, cfgOf, clean, pick, filterOf, sameFilter, friends, plan };
+/** What a profile says about one stream now: null (fine), or { why, header } to stop it. [n] = which of this person's
+ *  streams it is (1 = the first they started). */
+function streamRule(p, x, n, d = new Date()) {
+  if (!p) return null;
+  if (p.bedtime && BED.isNow(p.bedtime, d)) return { header: 'Bedtime', why: `It is bedtime: nothing plays ${BED.until(p.bedtime)}. Sleep well!`, kind: 'bedtime' };
+  if (p.maxStreams && n > p.maxStreams) return { header: 'Too many streams', why: `You can watch on ${p.maxStreams} screen${p.maxStreams > 1 ? 's' : ''} at once. Stop one of the others first.`, kind: 'streams' };
+  if (p.maxRes && x.outH > p.maxRes * 1.1) return { header: 'Quality too high', why: `Please choose ${p.maxRes === 2160 ? '4K' : p.maxRes + 'p'} or lower in the player's quality setting, then play it again.`, kind: 'quality' };
+  return null;
+}
+module.exports = { streamRule, ageOf, LEVELS, STARTER, DEFAULT, cfgOf, clean, pick, filterOf, sameFilter, friends, plan };
