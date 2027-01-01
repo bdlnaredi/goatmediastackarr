@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+## v1.0.46.4 — 2027-01-01
+
 - **Your Discord server, run by itself** (see the wiki page *Discord server*). GoatMediaStackarr's Discord bot now:
   - makes a **Plex** category with #welcome (a pinned how-to), #new-on-plex, #server-status, #requests and #report-a-problem, the member channels only for the member role Membarr gives (Settings → Alerts → Your Discord server → *Set up my Discord server*);
   - posts new movies and episodes with their posters, a show's new episodes together, and when Plex goes down and comes back;
