@@ -196,3 +196,74 @@ test('the monthly report does not touch the problem reports', async () => {
     const l = (await a.get('/api/reports')).data; assert.ok(Array.isArray(l) && l.some(x => x.title === 'Old Film'));
   } finally { await s.stop(); }
 });
+
+test('Plex access by profile: Discord roles → each person\'s libraries and age ratings on plex.tv', async () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const G = '111111111111111111', calls = [];
+  // plex.tv: three friends (one in Plex Home, one not accepted yet), the server's sections.
+  const tv = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
+    calls.push({ m: req.method, u: req.url, b }); const u = req.url.split('?')[0];
+    if (u === '/api/users') { res.setHeader('Content-Type', 'application/xml'); return res.end(`<MediaContainer>
+      <User id="501" title="Chintu" username="chintu" email="chintu@example.com" allowSync="0" filterMovies="" filterTelevision=""><Server id="71" machineIdentifier="mid" numLibraries="3" allLibraries="1"/></User>
+      <User id="502" title="Mama" username="mama" email="mama@example.com" allowSync="1" filterMovies="" filterTelevision=""><Server id="72" machineIdentifier="mid" numLibraries="3" allLibraries="1"/></User>
+      <User id="503" title="Stranger" username="str" email="str@example.com" allowSync="0" filterMovies="" filterTelevision=""><Server id="73" machineIdentifier="mid" numLibraries="3" allLibraries="1"/></User>
+      <User id="504" title="Newbie" email="new@example.com"/><User id="505" home="1" title="HomeKid"/></MediaContainer>`); }
+    if (u === '/api/servers/mid') { res.setHeader('Content-Type', 'application/xml'); return res.end('<MediaContainer><Server><Section id="9001" key="1" title="Movies"/><Section id="9002" key="2" title="TV Shows"/><Section id="9003" key="3" title="Adults"/></Server></MediaContainer>'); }
+    res.setHeader('Content-Type', 'application/json'); res.end('{}'); }); }).listen(0);
+  const px = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); const u = req.url.split('?')[0];
+    res.end(JSON.stringify(u === '/identity' ? { MediaContainer: { machineIdentifier: 'mid' } } : u === '/library/sections' ? { MediaContainer: { Directory: [{ key: '1', title: 'Movies', type: 'movie' }, { key: '2', title: 'TV Shows', type: 'show' }, { key: '3', title: 'Adults', type: 'movie' }] } }
+      : /contentRating$/.test(u) ? { MediaContainer: { Directory: [{ title: 'G' }, { title: 'in/U' }, { title: 'PG-13' }, { title: 'in/UA' }, { title: 'R' }, { title: 'TV-MA' }, { title: 'in/A' }] } } : { MediaContainer: {} })); }).listen(0);
+  // Discord: Chintu is a Kid, Mama is Family; Membarr knows their emails.
+  const rest = [];
+  const api = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { rest.push({ m: req.method, u: req.url, b }); res.writeHead(200, { 'Content-Type': 'application/json' }); const u = req.url.split('?')[0];
+    res.end(JSON.stringify(u === `/guilds/${G}/roles` ? (req.method === 'POST' ? { id: 'new' } : [{ id: G, name: '@everyone' }, { id: 'rk', name: 'Kids' }, { id: 'rf', name: 'Family' }])
+      : u === `/guilds/${G}/members` ? [{ user: { id: '11', username: 'chintu' }, roles: ['rk'] }, { user: { id: '12', username: 'mama' }, roles: ['rf'] }, { user: { id: '99', username: 'bot', bot: true }, roles: [] }]
+      : u === `/guilds/${G}/channels` ? (req.method === 'GET' ? [] : { id: 'c' + rest.length }) : u === '/users/@me' ? { id: '9' } : {})); }); }).listen(0);
+  const gw = fakeGateway((m, out) => { if (m.op === 2) out({ op: 0, s: 1, t: 'READY', d: { application: { id: 'app1' }, user: { username: 'GoatBot' } } }); });
+  await Promise.all([tv, px, api].map(x => new Promise(r => x.once('listening', r))).concat(new Promise(r => gw.srv.listen(0, r))));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-')), dbf = path.join(dir, 'app.db');
+  { const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync(dbf); d.exec('CREATE TABLE clients (id INTEGER PRIMARY KEY AUTOINCREMENT, discord_username TEXT NOT NULL UNIQUE, email TEXT, jellyfin_username TEXT)');
+    d.prepare('INSERT INTO clients (discord_username, email) VALUES (?, ?)').run('11', 'Chintu@example.com'); d.prepare('INSERT INTO clients (discord_username, email) VALUES (?, ?)').run('12', 'mama@example.com'); d.close(); }
+  const s = await boot({ PLEX_TV_URL: `http://127.0.0.1:${tv.address().port}`, DISCORD_API: `http://127.0.0.1:${api.address().port}`, DISCORD_GATEWAY: `ws://127.0.0.1:${gw.srv.address().port}`, MEMBARR_DB: dbf, PLEXACCESS_MS: '3600000' }), a = client(s.base); await setup(a);
+  try {
+    await a.post('/api/services', { type: 'plex', name: 'Plex', url: `http://127.0.0.1:${px.address().port}`, apiKey: 'ptok' });
+    assert.equal((await a.put('/api/bots', { discord: 'A'.repeat(26) + '.' + 'B'.repeat(6) + '.' + 'C'.repeat(30) })).status, 200);
+    assert.equal((await a.post('/api/bots/discord/setup', { guild: G, roles: 'Kids, Family' })).status, 200);
+    let r = await a.get('/api/plexaccess');
+    assert.equal(r.data.on, false); assert.ok(r.data.starter); assert.deepEqual(r.data.profiles.map(p => p.role).slice(0, 2), ['Kids', 'Teenager']);
+    assert.deepEqual(r.data.libs.map(l => l.title), ['Movies', 'TV Shows', 'Adults']);
+    // Kids: Movies and TV only, up to 7. Family: everything. Default: up to 15, no Adults library.
+    const prof = r.data.profiles.map(p => p.id === 'kids' ? { ...p, libs: ['1', '2'] } : p);
+    assert.equal((await a.put('/api/plexaccess', { on: false, profiles: prof, def: { ...r.data.def, maxAge: 15, libs: ['1', '2'] } })).status, 200);
+    assert.equal((await a.put('/api/plexaccess', { profiles: [{ id: 'a', role: 'X' }, { id: 'b', role: 'x' }] })).status, 400, 'one role, one profile');
+    // A look first: nothing sent to plex.tv.
+    r = await a.post('/api/plexaccess/run', { dry: true }); assert.equal(r.status, 200, JSON.stringify(r.data));
+    const who = n => r.data.people.find(x => x.name === n);
+    assert.equal(who('Chintu').profile, 'kids'); assert.equal(who('Chintu').discord, 'chintu'); assert.equal(who('Chintu').state, 'change');
+    assert.equal(who('Mama').profile, 'family'); assert.equal(who('Mama').state, 'ok', 'family sees everything: already right');
+    assert.equal(who('Stranger').profile, 'default'); assert.equal(who('Newbie').state, 'pending'); assert.ok(!who('HomeKid'));
+    assert.ok(!calls.some(c => c.m === 'PUT'), 'a look changes nothing');
+    // On: applied.
+    await a.put('/api/plexaccess', { on: true });
+    r = await a.post('/api/plexaccess/run', {}); assert.equal(r.status, 200);
+    const puts = calls.filter(c => c.m === 'PUT');
+    const kidF = puts.find(c => c.u.startsWith('/api/friends/501')), kidL = puts.find(c => c.u.startsWith('/api/servers/mid/shared_servers/71'));
+    assert.ok(kidF && kidL, JSON.stringify(puts.map(c => c.u)));
+    const q = new URLSearchParams(kidF.u.split('?')[1]);
+    assert.equal(q.get('filterMovies'), 'contentRating=G%2Cin/U'); assert.equal(q.get('filterTelevision'), 'contentRating=G%2Cin/U'); assert.equal(q.get('allowSync'), '0');
+    assert.deepEqual(JSON.parse(kidL.b), { server_id: 'mid', shared_server: { library_section_ids: [9001, 9002], invited_id: 501 } });
+    const strF = new URLSearchParams(puts.find(c => c.u.startsWith('/api/friends/503')).u.split('?')[1]);
+    assert.equal(strF.get('filterMovies'), 'contentRating=G%2CPG-13%2Cin/U%2Cin/UA', 'Default: up to 15');
+    assert.ok(!puts.some(c => /501|502|503/.test(c.u) && /\/502|shared_servers\/72/.test(c.u)), 'Mama was already right');
+    assert.ok(!puts.some(c => /504|505/.test(c.u)), 'not accepted yet / Plex Home: left alone');
+    assert.equal(r.data.people.find(x => x.name === 'Chintu').state, 'changed');
+    // By hand beats the role; "leave alone" leaves them alone.
+    await a.put('/api/plexaccess', { manual: { 501: 'mature' }, skip: ['503'] });
+    r = await a.post('/api/plexaccess/run', { dry: true });
+    assert.equal(r.data.people.find(x => x.name === 'Chintu').profile, 'mature'); assert.equal(r.data.people.find(x => x.name === 'Stranger').state, 'skip');
+    // Roles made in Discord for the profiles that have none there.
+    r = await a.post('/api/plexaccess/roles'); assert.equal(r.status, 200);
+    assert.deepEqual(r.data.made, ['Teenager', 'Young adult', 'Mature', 'Friends']);
+    assert.ok(rest.some(x => x.m === 'POST' && x.u === `/guilds/${G}/roles` && JSON.parse(x.b).hoist === true));
+  } finally { await a.put('/api/bots', { discord: '' }); await s.stop(); tv.close(); px.close(); api.close(); gw.close(); }
+});

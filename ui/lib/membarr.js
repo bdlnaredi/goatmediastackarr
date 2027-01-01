@@ -33,4 +33,6 @@ function botId(t) { try { const id = Buffer.from(String(t).split('.')[0], 'base6
 // The link that adds the bot to a server, with what Membarr's guide asks for (Administrator) and its slash commands.
 const inviteUrl = id => id ? `https://discord.com/oauth2/authorize?client_id=${id}&scope=bot%20applications.commands&permissions=8` : '';
 
-module.exports = { parse, build, state, tokenOk, botId, inviteUrl };
+/** Only the libraries Membarr shares when it invites someone (their names; none = all). */
+function setLibs(text, names) { const ini = parse(text), b = ini[SECTION] = ini[SECTION] || {}; if (names && names.length) b.plex_libs = names.map(one).join(','); else delete b.plex_libs; return write(ini); }
+module.exports = { parse, build, setLibs, state, tokenOk, botId, inviteUrl };

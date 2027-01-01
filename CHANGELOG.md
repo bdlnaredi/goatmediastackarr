@@ -4,6 +4,8 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Plex access by age and role** (Settings → Users). Profiles such as Kids, Teenager, Young adult, Mature, Family and Friends, each with its own libraries, highest age rating (U/UA/A, PG-13, TV-MA … whatever your libraries have), labels to hide and downloads on or off, plus a Default for everyone else. People get the profile of their Discord role, or one you pick for them; GoatMediaStackarr keeps it right on plex.tv every 10 minutes, so giving someone a role in Discord changes what they see on Plex. *Make these roles in Discord* creates the roles with their own colours. Membarr invites new people with the Default profile's libraries.
+
 ## v1.0.46.4 — 2027-01-01
 
 - **Your Discord server, run by itself** (see the wiki page *Discord server*). GoatMediaStackarr's Discord bot now:

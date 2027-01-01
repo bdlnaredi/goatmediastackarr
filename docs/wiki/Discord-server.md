@@ -10,6 +10,7 @@ A Discord server for the people who watch your Plex, which runs by itself:
 | `/status`: is the server up | GoatMediaStackarr's bot |
 | New movies and episodes posted in **#new-on-plex**, with posters | GoatMediaStackarr's bot |
 | "Plex is down" and "Plex is back" posted in **#server-status** | GoatMediaStackarr's bot |
+| Each person sees only what their role allows (Kids, Teenager, Mature …): libraries, age ratings, labels | GoatMediaStackarr, on plex.tv |
 
 They are **two bots**, each with its own token: Membarr is its own program, and two programs cannot share one bot (each would wipe out the other's commands).
 
@@ -17,7 +18,7 @@ They are **two bots**, each with its own token: Membarr is its own program, and 
 Set it up as in [[Apps]] → Membarr: turn on *App: Membarr*, make a bot in the [Developer Portal](https://discord.com/developers/applications), turn on **Server Members Intent** and **Message Content Intent**, paste its token and the member role (like *Plex Member*) on the **Stack** page, and add it to your server.
 
 ## 2. GoatMediaStackarr's bot
-1. In the Developer Portal: **New Application** again (a second one, like *Plex Helper*) → **Bot** → **Reset Token**, copy it. No intents are needed.
+1. In the Developer Portal: **New Application** again (a second one, like *Plex Helper*) → **Bot** → **Reset Token**, copy it. Turn on **Server Members Intent** (for the profiles by role below).
 2. In GoatMediaStackarr: **Settings → Alerts → Requests from Telegram and Discord**, paste the token under Discord, **Save**. It shows *Connected*.
 3. Press **this link** in that box and add the bot to your Discord server. It asks for the permissions it needs to make the channels.
 
@@ -37,6 +38,17 @@ Everything someone asks for from Discord counts as their own request, with their
 
 - **By itself**: someone Membarr invited, once they have signed in to GoatMediaStackarr with their Plex account (the same email). Their first command links them.
 - **By hand**: Settings → Account → Chat apps gives a code; they send `/link CODE` to the bot.
+
+## What each person may watch: profiles by age and role
+**Settings → Users → Plex access by age and role.** Each profile says which libraries someone sees, up to which age rating, labels to hide, and whether they may download. It starts with Kids (up to 7), Teenager (up to 15), Young adult (up to 17), Mature, Family and Friends; change, add, remove and order them as you like. **Default** is for everyone else, new people included.
+
+- **Who gets which**: the first profile in the list whose **Discord role** they have (so put Kids above Friends), or the one you pick for them in the list of people, else Default. *Leave alone* keeps GoatMediaStackarr away from someone.
+- **Age ratings** are read from your own libraries, whatever kind they are: U, UA, A (India), PG, PG-13, R (US), TV-Y … TV-MA, 12A, 15 (UK) and so on. A film with no rating, or one GoatMediaStackarr does not know, counts as adults only.
+- **Make these roles in Discord** creates the profiles' roles, each with its own colour and shown apart in the member list, so you see at a glance who is what. Give people their role in Discord; within 10 minutes their Plex changes.
+- **Check who gets what** shows what would change without changing anything. Turn on **Keep everyone's Plex access to their profile** and it is kept right on plex.tv every 10 minutes (and **Apply now**).
+- New people: Membarr invites them with only the Default profile's libraries; once they accept the invite, their profile is set.
+
+It needs **Server Members Intent** turned on for GoatMediaStackarr's bot (Developer Portal → your app → Bot) to read everyone's roles. Plex Home users (managed users) are left to Plex's own restrictions. Someone is matched to Discord by the email Membarr invited, or by a profile here with a linked Discord and the same email.
 
 ## If the bot keeps losing its connection
 It tries again after 15 seconds, then waits twice as long each time, up to 30 minutes, so Discord does not reset its token for logging in too often. A wrong or reset token stops it; paste a new one.

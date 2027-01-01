@@ -2416,6 +2416,82 @@ async function plexShareInvite(email, keys) {
   if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(r.status === 400 && /already/i.test(t) ? 'already shared with that account' : 'plex.tv answered ' + r.status); }
   return ids.length;
 }
+// ---------- Plex access by profile: each person you share Plex with gets the libraries, age ratings and labels of their
+// profile (Kids, Teenager, Mature …), picked by their Discord role, by hand, or the Default one for everyone else.
+const PA = require('./lib/plexaccess');
+const paCfg = () => PA.cfgOf(db.settings.plexAccess);
+const paState = () => db.plexAccessState || (db.plexAccessState = { applied: {}, log: [], people: [], at: 0 });
+async function plexTvBase() {
+  const s = plexCfg().s || db.services.find(x => x.type === 'plex' && x.apiKey); if (!s || !s.apiKey) throw new Error('Connect Plex first (Settings → Apps)');
+  const ident = ((await plexGet(s, '/identity')).MediaContainer || {}).machineIdentifier; if (!ident) throw new Error('Plex did not say which server it is');
+  const tv = PLEXTV(), hdr = { 'X-Plex-Token': s.apiKey, 'X-Plex-Client-Identifier': plexCid(), 'X-Plex-Product': 'GoatMediaStackarr' };
+  return { s, ident, tv, hdr };
+}
+// The server's libraries: their keys, names and kinds, plex.tv's numbers for them, and every age rating in them.
+async function paLibraries(b) {
+  const dirs = (((await plexGet(b.s, '/library/sections')).MediaContainer || {}).Directory || []).map(d => ({ key: String(d.key), title: d.title, type: d.type })).filter(d => /^\d+$/.test(d.key));
+  const xml = await (await fetch(`${b.tv}/api/servers/${encodeURIComponent(b.ident)}`, { signal: AbortSignal.timeout(10000), headers: { ...b.hdr, Accept: 'application/xml' } })).text();
+  const map = {}; for (const m of xml.matchAll(/<Section\b[^>]*>/g)) { const id = (/\bid="(\d+)"/.exec(m[0]) || [])[1], key = (/\bkey="(\d+)"/.exec(m[0]) || [])[1]; if (id && key) map[key] = +id; }
+  const ratings = new Set();
+  await Promise.all(dirs.filter(d => d.type === 'movie' || d.type === 'show').map(async d => { try { for (const r of (((await plexGet(b.s, `/library/sections/${d.key}/contentRating`)).MediaContainer || {}).Directory || [])) if (r.title) ratings.add(String(r.title)); } catch {} }));
+  return { dirs, map, ratings: [...ratings] };
+}
+// Who is who: plex.tv friend → email → Discord member (from Membarr's list, or a profile's linked Discord) → roles.
+function membarrAll() {
+  try { const f = process.env.MEMBARR_DB || path.join(GOAT_CONFIG, 'membarr', 'app.db'); if (!fs.existsSync(f)) return [];
+    const { DatabaseSync } = require('node:sqlite'), d = new DatabaseSync(f, { readOnly: true });
+    try { return d.prepare('SELECT discord_username AS id, email FROM clients').all().map(r => ({ id: String(r.id), email: String(r.email || '').trim().toLowerCase() })).filter(r => r.email); } finally { d.close(); }
+  } catch { return []; }
+}
+let paBusy = null;
+async function plexAccessRun(opts = {}) {
+  if (paBusy) return paBusy;
+  paBusy = (async () => {
+    const cfg = paCfg(), st = paState(), b = await plexTvBase(), L = await paLibraries(b);
+    const fx = await fetch(`${b.tv}/api/users`, { signal: AbortSignal.timeout(15000), headers: { ...b.hdr, Accept: 'application/xml' } });
+    if (!fx.ok) throw new Error('plex.tv answered ' + fx.status);
+    const fr = PA.friends(await fx.text(), b.ident);
+    // Discord: the members and their roles, if the bot is in a server.
+    let dc = null, dcError = '';
+    const gid = (db.settings.discordServer || {}).guild;
+    if (gid && (db.settings.bots || {}).discord) try { dc = await bots.members(gid); } catch (e) { dcError = e.message; }
+    const byEmail = new Map(); for (const r of membarrAll()) byEmail.set(r.email, r.id);
+    for (const u of db.users) if (u.email && u.chats && u.chats.discord && !byEmail.has(String(u.email).toLowerCase())) byEmail.set(String(u.email).toLowerCase(), u.chats.discord);
+    const dm = new Map(((dc || {}).members || []).map(m => [m.id, m]));
+    const people = [], now = Date.now();
+    for (const f of fr) {
+      if (cfg.skip.includes(f.id)) { people.push({ id: f.id, name: f.name, email: f.email, profile: '', why: 'left alone', state: 'skip' }); continue; }
+      const did = f.email ? byEmail.get(f.email) : '', mem = did ? dm.get(did) : null;
+      const { p, why } = PA.pick(cfg, { id: f.id, roles: mem ? mem.roles : [], discord: !!mem });
+      const row = { id: f.id, name: f.name, email: f.email, discord: mem ? mem.name : '', roles: mem ? mem.roles : [], profile: p.id, profileName: p.name, why, state: 'ok' };
+      if (!f.share) { row.state = 'pending'; row.note = 'Has not accepted the invite yet'; people.push(row); continue; }
+      const pl = PA.plan(p, f, L.ratings, L.map, st.applied[f.id]);
+      if (!pl) { people.push(row); continue; }
+      row.state = 'change'; row.change = [pl.libs ? 'libraries' : '', pl.filters ? 'age ratings and labels' : ''].filter(Boolean).join(' and ');
+      if (opts.dry || !cfg.on) { people.push(row); continue; }
+      try {
+        if (pl.libs) { const r = await fetch(`${b.tv}/api/servers/${encodeURIComponent(b.ident)}/shared_servers/${encodeURIComponent(f.share.id)}`, { method: 'PUT', signal: AbortSignal.timeout(15000), headers: { ...b.hdr, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ server_id: b.ident, shared_server: { library_section_ids: pl.ids, invited_id: +f.id } }) });
+          if (!r.ok) throw new Error('plex.tv answered ' + r.status + ' for the libraries'); st.applied[f.id] = pl.ids.join(','); }
+        if (pl.filters) { const q = new URLSearchParams({ allowSync: pl.sync ? '1' : '0', allowCameraUpload: '0', allowChannels: '0', filterMovies: pl.filter, filterTelevision: pl.filter, filterMusic: '' });
+          const r = await fetch(`${b.tv}/api/friends/${encodeURIComponent(f.id)}?${q}`, { method: 'PUT', signal: AbortSignal.timeout(15000), headers: b.hdr });
+          if (!r.ok) throw new Error('plex.tv answered ' + r.status + ' for the restrictions'); }
+        row.state = 'changed';
+        st.log.unshift({ at: now, name: f.name, profile: p.name, why, what: row.change }); st.log = st.log.slice(0, 100);
+      } catch (e) { row.state = 'error'; row.note = e.message; }
+      people.push(row);
+    }
+    st.people = people; st.at = now; st.dcError = dcError; st.libs = L.dirs; st.ratings = L.ratings; save();
+    const changed = people.filter(x => x.state === 'changed');
+    if (changed.length) feed('@admins', 'info', 'Plex access updated', changed.map(x => `${x.name} → ${x.profileName}`).join(', ').slice(0, 300), 'plexaccess');
+    return { people, dcError, libs: L.dirs, ratings: L.ratings, at: now };
+  })();
+  try { return await paBusy; } finally { paBusy = null; }
+}
+// Membarr shares only the Default profile's libraries when it invites someone (the rest follows within minutes).
+function paMembarrLibs() {
+  const c = paCfg(); if (!c.on || !c.def.libs.length) return [];
+  return c.def.libs.map(k => ((paState().libs || []).find(d => d.key === k) || {}).title).filter(Boolean);
+}
 async function jellyfinMakeUser(name, password) {
   const s = db.services.find(x => x.type === 'jellyfin' && x.apiKey); if (!s) throw new Error('No Jellyfin with an API key');
   const r = await jfGet(s, '/Users/New', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Name: name, Password: password }) });
@@ -5903,7 +5979,7 @@ const goatServer = http.createServer(async (req, res) => {
         if (!token && !had) return send(res, 400, { error: 'Paste your Discord bot\'s token' });
         let name = ''; try { name = (((await plexGet(sv, '/')) || {}).MediaContainer || {}).friendlyName || ''; } catch (e) { return send(res, 502, { error: 'Could not reach Plex: ' + e.message }); }
         let old = ''; try { old = fs.readFileSync(path.join(dir, 'config.ini'), 'utf8'); } catch {}
-        const libs = (Array.isArray(b.libs) ? b.libs : []).map(String).filter(Boolean).slice(0, 50);
+        const libs = (Array.isArray(b.libs) && b.libs.length ? b.libs : paMembarrLibs()).map(String).filter(Boolean).slice(0, 50);
         try {
           fs.mkdirSync(dir, { recursive: true });
           fs.writeFileSync(path.join(dir, 'config.ini'), M.build(old, { plexToken: sv.apiKey, plexUrl: sv.url, plexName: name, roles, libs }), { mode: 0o600 });
@@ -8918,6 +8994,36 @@ const goatServer = http.createServer(async (req, res) => {
       return send(res, 200, { telegram: { set: !!(c.telegram || {}).token, name: (c.telegram || {}).name || '', ...st.telegram }, discord: { set: !!(c.discord || {}).token, name: (c.discord || {}).name || '', ...st.discord }, linked: db.users.filter(u => u.chats && Object.keys(u.chats).length).map(u => ({ name: u.name, chats: Object.keys(u.chats) })) }); }
     // The Discord server: the bot makes its channels (welcome, new arrivals, server status, requests, problem reports),
     // members' channels only for the member role(s) Membarr gives; and what it posts there.
+    // Plex access by profile.
+    if (p === '/api/plexaccess' && m === 'GET') {
+      const c = paCfg(), st = paState();
+      let roles = [], libs = st.libs || [];
+      if (!libs.length) try { libs = (await paLibraries(await plexTvBase())).dirs; } catch {}
+      return send(res, 200, { on: c.on, profiles: c.profiles, def: c.def, manual: c.manual, skip: c.skip, levels: PA.LEVELS, libs, people: st.people || [], at: st.at || 0, log: (st.log || []).slice(0, 30), dcError: st.dcError || '',
+        discord: !!((db.settings.discordServer || {}).guild && (db.settings.bots || {}).discord), roles, starter: !db.settings.plexAccess });
+    }
+    if (p === '/api/plexaccess' && m === 'PUT') {
+      const b = await readBody(req), cur = db.settings.plexAccess || {};
+      const next = { on: 'on' in b ? !!b.on : !!cur.on, profiles: Array.isArray(b.profiles) ? b.profiles.slice(0, 20) : (cur.profiles || PA.STARTER), def: b.def && typeof b.def === 'object' ? b.def : (cur.def || PA.DEFAULT),
+        manual: b.manual && typeof b.manual === 'object' ? Object.fromEntries(Object.entries(b.manual).filter(([k, v]) => /^\d{1,15}$/.test(k) && typeof v === 'string' && v).slice(0, 500)) : (cur.manual || {}), skip: Array.isArray(b.skip) ? b.skip.filter(x => /^\d{1,15}$/.test(String(x))).slice(0, 200) : (cur.skip || []) };
+      const c = PA.cfgOf(next);
+      const roleNames = c.profiles.map(x => x.role.toLowerCase()).filter(Boolean); if (new Set(roleNames).size !== roleNames.length) return send(res, 400, { error: 'Two profiles have the same Discord role' });
+      db.settings.plexAccess = { on: c.on, profiles: c.profiles, def: c.def, manual: c.manual, skip: c.skip }; save();
+      audit(me.name, 'Changed Plex access profiles', `${c.on ? 'on' : 'off'}, ${c.profiles.length} profiles, default up to ${c.def.maxAge}`);
+      // Membarr invites with the Default profile's libraries.
+      try { const f = path.join(GOAT_CONFIG, 'membarr', 'config.ini'); if (fs.existsSync(f)) { const M = require('./lib/membarr'), old = fs.readFileSync(f, 'utf8'), libsOf = t => (M.parse(t).bot_envs || {}).plex_libs || '', nu = M.setLibs(old, paMembarrLibs());
+        if (libsOf(nu) !== libsOf(old)) { fs.writeFileSync(f, nu, { mode: 0o600 }); goatControl({ cmd: 'restart', engine: 'membarr' }).catch(() => {}); } } } catch {}
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/plexaccess/run' && m === 'POST') {
+      const b = await readBody(req);
+      try { return send(res, 200, await plexAccessRun({ dry: !!b.dry })); } catch (e) { return send(res, 502, { error: e.message }); }
+    }
+    if (p === '/api/plexaccess/roles' && m === 'POST') {
+      const gid = (db.settings.discordServer || {}).guild; if (!gid) return send(res, 400, { error: 'Set up your Discord server first (Settings → Alerts)' });
+      try { const made = await bots.makeRoles(gid, paCfg().profiles.filter(x => x.role).map(x => ({ name: x.role, color: x.color }))); audit(me.name, 'Made Discord roles', made.join(', ') || 'none needed'); return send(res, 200, { made }); }
+      catch (e) { return send(res, 502, { error: /Missing Permissions/i.test(e.message) ? 'The bot may not make roles: add the bot again with the link under it (it asks for Manage Roles), then try again.' : 'Discord said: ' + cut(e.message, 200) }); }
+    }
     if (p === '/api/bots/discord/server' && m === 'GET') {
       const c = dcServer(); let guilds = [], error = '';
       if ((db.settings.bots || {}).discord) try { guilds = await bots.guilds(); } catch (e) { error = e.message; }
@@ -9686,3 +9792,6 @@ setTimeout(() => lists.warm().catch(() => {}), 90000).unref();
 setTimeout(() => { libIndex().catch(() => {}); }, 60000).unref();
 setInterval(() => lists.warm().catch(() => {}), 3 * 3600e3).unref();
 setInterval(() => { if (!DEMO && wpMode() === 'library' && db.services.some(x => ['sonarr', 'radarr'].includes(x.type)) && !wpList().some(f => LIBWP.test(f)) && Date.now() - wpState.at > 12e4) wpSync(); }, 6e4).unref();   // until the first pictures are saved, try again every couple of minutes
+// Plex access by profile: every 10 minutes (and 90 seconds after start), when it is turned on.
+const PA_MS = +process.env.PLEXACCESS_MS || 600000;
+setTimeout(function paLoop() { if (paCfg().on) plexAccessRun().catch(e => console.log('[plexaccess] ' + e.message)); setTimeout(paLoop, PA_MS).unref(); }, Math.min(PA_MS, 90000)).unref();

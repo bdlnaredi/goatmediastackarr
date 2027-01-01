@@ -229,8 +229,26 @@ function create(o) {
     const r = await fetch(DC() + `/channels/${channelId}/messages`, { method: 'POST', headers: { Authorization: 'Bot ' + t }, body: f, signal: AbortSignal.timeout(30000) });
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'Discord said no (' + r.status + ')'); return d;
   }
+  /** Everyone in the server with the names of their roles (needs Server Members Intent turned on for this bot). */
+  async function members(gid) {
+    const t = need(), roles = new Map((await dcCall(t, 'GET', `/guilds/${gid}/roles`)).map(r => [r.id, r.name])), out = [];
+    let after = '0';
+    for (let i = 0; i < 20; i++) {
+      let l; try { l = await dcCall(t, 'GET', `/guilds/${gid}/members?limit=1000&after=${after}`); }
+      catch (e) { throw new Error(/Missing Access|50001|intent/i.test(e.message) ? 'Discord will not list the members: turn on Server Members Intent for this bot (Developer Portal → your app → Bot)' : e.message); }
+      for (const m of l) if (m.user && !m.user.bot) out.push({ id: m.user.id, name: m.nick || m.user.global_name || m.user.username, roles: (m.roles || []).map(r => roles.get(r)).filter(Boolean) });
+      if (l.length < 1000) break; after = l[l.length - 1].user.id;
+    }
+    return { members: out, roles: [...roles.values()].filter(n => n !== '@everyone') };
+  }
+  /** Makes the roles that are not in the server yet (name, colour); shown apart in the member list. */
+  async function makeRoles(gid, list) {
+    const t = need(), have = new Set((await dcCall(t, 'GET', `/guilds/${gid}/roles`)).map(r => String(r.name).toLowerCase())), made = [];
+    for (const r of list) if (r.name && !have.has(r.name.toLowerCase())) { await dcCall(t, 'POST', `/guilds/${gid}/roles`, { name: r.name, color: r.color || 0, hoist: true, mentionable: false, permissions: '0' }); made.push(r.name); have.add(r.name.toLowerCase()); }
+    return made;
+  }
   const stop = () => { tg.stop = true; dc.stop = true; try { dc.ws && dc.ws.close(); } catch {} };
-  return { sync, state, tell, check, stop, talk, ask, guilds, setupServer, post, CHANNELS: CH };
+  return { sync, state, tell, check, stop, talk, ask, guilds, setupServer, post, members, makeRoles, CHANNELS: CH };
 }
 
 module.exports = { create };

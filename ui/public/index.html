@@ -2574,7 +2574,7 @@ async function usrView(){
     <div class="row" style="margin-top:8px;gap:10px;align-items:flex-end"><label class="mute">Genres <input data-hx-g value="${esc(((px.hide||{}).genre||[]).join(', '))}" placeholder="Horror, Adult" style="min-width:170px"></label><label class="mute">Tags or labels <input data-hx-l value="${esc(((px.hide||{}).label||[]).join(', '))}" placeholder="Private" style="min-width:170px"></label><label class="mute">Content ratings <input data-hx-r value="${esc(((px.hide||{}).rating||[]).join(', '))}" placeholder="R, NC-17" style="min-width:150px"></label></div>
     <div class="mute" style="margin-top:12px">and can</div><div>${PERMS.map(([k,n])=>`<label class="chk" style="margin:6px 14px 0 0"><input type="checkbox" data-pp="${k}" ${px.perms[k]?'checked':''}>${n}</label>`).join('')}</div>
     <div class="row"><button class="primary">Save</button><span class="mute">${px.linked?px.linked+' Plex profile'+(px.linked===1?'':'s')+' so far':''}</span></div><div class="err" id="pxe"></div>`:'<p class="mute" style="margin:0"><b>Add your Plex server first</b> (Settings, then Apps) so GoatMediaStackarr can check who has access.</p>'}</form>`;
-  $('#m').innerHTML=pxPanel+'<div class="panel" id="wsp" style="margin-bottom:16px"></div>'+`<div class="panel" style="margin-bottom:16px"><h3 style="margin-top:0">Add a profile</h3><form id="uf" style="margin:0;max-width:420px"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password (8+ characters)" required>
+  $('#m').innerHTML=pxPanel+'<div class="panel" id="pacc" style="margin-bottom:16px"></div><div class="panel" id="wsp" style="margin-bottom:16px"></div>'+`<div class="panel" style="margin-bottom:16px"><h3 style="margin-top:0">Add a profile</h3><form id="uf" style="margin:0;max-width:420px"><input name="name" placeholder="Name" required><input name="password" type="password" placeholder="Password (8+ characters)" required>
       <input name="email" type="email" placeholder="Email for password recovery (optional)" autocomplete="off"><select name="role" aria-label="Role"><option value="user">User</option><option value="admin">Admin</option></select><div class="row"><button class="primary">${ic('rq')}Add profile</button></div><div class="err" id="ue"></div></form></div>${invitePanel()}<div class="panel" style="margin-bottom:16px" id="t2p"></div>
     ${users.map(u=>`<div class="panel" style="margin-bottom:14px" data-u="${u.id}"><div class="row"><b style="font-size:16px">${esc(u.name)}</b><span class="pill ${u.role==='admin'?'acc':''}">${u.role==='admin'?'Admin':'User'}</span>${u.id===me.id?'<span class="pill">You</span>':''}${u.twofa?'<span class="pill ok">2FA</span>':''}${u.plex?`<span class="pill acc">Plex: ${esc(u.plex.name)}</span>`:''}${u.plex&&u.libs?`<span class="pill ${u.libs.limited?'warn':'ok'}" title="Checked each time they sign in with Plex">${u.libs.limited?(u.libs.of?u.libs.n+' of '+u.libs.of+' libraries':'Libraries not checked yet'):'All libraries'}</span>`:''}<span class="grow"></span>${u.twofa&&u.id!==me.id?'<button data-t2>Turn off 2FA</button>':''}
       <button data-rp>Reset password</button>${u.id!==me.id?'<button class="danger" data-del>Delete</button>':''}</div>
@@ -2599,6 +2599,7 @@ async function usrView(){
       <p class="mute" style="margin:4px 0 0;font-size:13px">The disk space the shows and movies they asked for may take. When it is used up, new requests are refused until you raise it or remove something.</p>
       <div class="row" style="margin-top:10px"><span class="mute">Streaming</span><label class="mute">Limit <input type="number" min="0" step="any" data-sl value="${u.streamLimit==null?'':u.streamLimit}" placeholder="Default" style="width:90px"> GB a month</label><span class="mute" data-su></span></div>
       <p class="mute" style="margin:4px 0 0;font-size:13px">What they may stream from Plex and Jellyfin each month. Empty uses the default from Settings, Limits; 0 means no limit. At the limit their streams are stopped until the 1st.</p>`:'<p class="mute" style="margin:12px 0 0">Admins can open every app and do everything.</p>'}</div>`).join('')}`;
+  paPanel();
   if($('#pxf')&&px.servers.length)$('#pxf').onsubmit=async e=>{e.preventDefault();const f=e.target,v=new FormData(f);$('#pxe').textContent='';
     try{await api('/api/plexsettings','PUT',{on:f.on.checked,only:!!(f.only&&f.only.checked),sid:v.get('sid'),auto:v.get('auto')==='1',access:[...f.querySelectorAll('[data-pa]:checked')].map(c=>c.dataset.pa),perms:Object.fromEntries([...f.querySelectorAll('[data-pp]')].map(c=>[c.dataset.pp,c.checked])),hide:{genre:f.querySelector('[data-hx-g]').value,label:f.querySelector('[data-hx-l]').value,rating:f.querySelector('[data-hx-r]').value}});toast('Saved','ok');if(f.on.checked&&!PLEXLOGIN)PLEXLOGIN=true;usrView()}catch(x){$('#pxe').textContent=x.message}};
   inviteWire();tfaPolicyPanel();watchSetPanel();
@@ -4862,6 +4863,55 @@ async function botPanel(){
     try{await api('/api/bots','PUT',b);toast('Saved','ok');botPanel();setTimeout(botPanel,3000)}catch(x){$('#bfe').textContent=x.message}};
   f.onclick=async e=>{const b=e.target.closest('[data-off]');if(!b||!confirm('Turn this bot off?'))return;try{await api('/api/bots','PUT',{[b.dataset.off]:''});botPanel()}catch(x){toast(x.message,'bad')}};
   if(d.discord.set)dcServerPanel(d);
+}
+// Plex access by profile: Kids, Teenager, Mature … each with its libraries, the highest age rating and labels; picked by
+// the person's Discord role (or by hand), the Default one for everyone else. Kept right on plex.tv every 10 minutes.
+let PA=null;
+async function paPanel(run){
+  if(!$('#pacc'))return;
+  if(!PA||run===true)try{PA=await api('/api/plexaccess')}catch(x){const e=$('#pacc');if(e)e.innerHTML=`<h3 style="margin-top:0">Plex access by age and role</h3><div class="err">${esc(x.message)}</div>`;return}
+  const el=$('#pacc');if(!el)return;   // found again: the page may have been drawn again meanwhile
+  const d=PA,lvl=a=>(d.levels.find(l=>l[0]===a)||[0,a])[1],all=[...d.profiles,d.def];
+  const libBox=(p,i)=>d.libs.length?`<div class="row" style="gap:10px;flex-wrap:wrap">${d.libs.map(l=>`<label class="row" style="gap:4px"><input type="checkbox" data-pl="${i}" value="${esc(l.key)}" ${!p.libs.length||p.libs.includes(l.key)?'checked':''}> ${esc(l.title)}</label>`).join('')}</div>`:'<span class="mute">Connect Plex to pick libraries</span>';
+  const row=(p,i)=>`<div class="box" style="margin:8px 0" data-pi="${i}">
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+      ${p.id==='default'?`<b style="min-width:180px">${T('Default')}</b><span class="mute">${T('everyone without one of the roles above, and new people')}</span>`:`
+      <label class="mute">${T('Name')} <input data-pn value="${esc(p.name)}" style="width:130px"></label>
+      <label class="mute">${T('Discord role')} <input data-pr value="${esc(p.role)}" style="width:130px"></label>`}
+      <label class="mute">${T('Can watch')} <select data-pa>${d.levels.map(l=>`<option value="${l[0]}" ${l[0]===p.maxAge?'selected':''}>${esc(l[1])}</option>`).join('')}</select></label>
+      <label class="row" style="gap:4px"><input type="checkbox" data-ps ${p.sync?'checked':''}> ${T('Downloads')}</label>
+      ${p.id==='default'?'':`<button type="button" class="sm" data-up="${i}" title="${T('Checked first')}">↑</button><button type="button" class="sm" data-del="${i}">${T('Remove')}</button>`}</div>
+    <div style="margin-top:6px"><span class="mute" style="font-size:13px">${T('Libraries')}</span> ${libBox(p,i)}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px">
+      <label class="mute grow">${T('Hide these Plex labels')} <input data-pb value="${esc(p.blockLabels.join(', '))}" placeholder="${T('like: adult, horror')}" style="width:100%"></label>
+      <label class="mute grow">${T('Only these labels')} <input data-po value="${esc(p.onlyLabels.join(', '))}" placeholder="${T('(optional)')}" style="width:100%"></label></div></div>`;
+  const st={ok:'✓',changed:'✓ '+T('updated'),change:T('will change'),pending:T('invite not accepted yet'),error:'⚠️',skip:T('left alone')};
+  el.innerHTML=`<h3 style="margin-top:0">Plex access by age and role</h3>
+    <p class="mute" style="margin-top:0">Give each kind of person their own profile: which libraries they see, up to which age rating (U, UA, A, PG-13, TV-MA … all work, the ones your libraries have are used), and labels to hide. People get the profile of their <b>Discord role</b> (the first one in this list they have), or the one you pick for them below; everyone else, new people included, gets <b>Default</b>. GoatMediaStackarr sets it on plex.tv for each person you share with, and checks again every 10 minutes, so a new role in Discord changes what they see within minutes. ${d.discord?'':'<b>Set up your Discord server first</b> (Settings → Alerts) to use roles.'}</p>
+    <label class="row"><input type="checkbox" id="paon" ${d.on?'checked':''}> <b>${T('Keep everyone’s Plex access to their profile')}</b></label>
+    <div id="pal">${all.map(row).join('')}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" id="paadd">${T('Add a profile')}</button><button type="button" class="primary" id="pasv">${T('Save')}</button>
+      <button type="button" id="padry">${T('Check who gets what')}</button><button type="button" id="parun">${T('Apply now')}</button>${d.discord?`<button type="button" id="parol">${T('Make these roles in Discord')}</button>`:''}</div>
+    <div class="err" id="pae">${esc(d.dcError||'')}</div>
+    ${d.people.length?`<h4 style="margin:14px 0 6px">${T('People you share Plex with')} <span class="mute" style="font-weight:400">${d.at?esc(new Date(d.at).toLocaleString()):''}</span></h4>
+    <div class="tbl-wrap"><table class="tbl"><tr><th>${T('Plex')}</th><th>Discord</th><th>${T('Profile')}</th><th></th></tr>${d.people.map(x=>`<tr><td>${esc(x.name)}<div class="mute" style="font-size:12px">${esc(x.email||'')}</div></td><td>${esc(x.discord||'–')}${x.roles&&x.roles.length?`<div class="mute" style="font-size:12px">${x.roles.map(esc).join(', ')}</div>`:''}</td>
+      <td><select data-man="${esc(x.id)}"><option value="">${T('By Discord role')}${!d.manual[x.id]&&x.profileName?' ('+esc(x.profile==='default'?T('Default'):x.profileName)+')':''}</option>${all.map(p=>`<option value="${esc(p.id)}" ${d.manual[x.id]===p.id?'selected':''}>${esc(p.id==='default'?T('Default'):p.name)}</option>`).join('')}<option value="__skip" ${d.skip.includes(x.id)?'selected':''}>${T('Leave alone')}</option></select><div class="mute" style="font-size:12px">${esc(x.why||'')}</div></td>
+      <td>${esc(st[x.state]||x.state)}${x.change?`<div class="mute" style="font-size:12px">${esc(x.change)}</div>`:''}${x.note?`<div class="mute" style="font-size:12px">${esc(x.note)}</div>`:''}</td></tr>`).join('')}</table></div>`:''}
+    ${d.log.length?`<details style="margin-top:10px"><summary class="mute">${T('What was changed')}</summary>${d.log.map(l=>`<div class="mute" style="font-size:13px">${esc(new Date(l.at).toLocaleString())}: ${esc(l.name)} → ${esc(l.profile)} (${esc(l.why)}; ${esc(l.what)})</div>`).join('')}</details>`:''}`;
+  const read=()=>{const out=[...el.querySelectorAll('[data-pi]')].map(b=>{const i=+b.dataset.pi,p=all[i],libs=[...b.querySelectorAll('[data-pl]')],on=libs.filter(c=>c.checked).map(c=>c.value);
+      return {...p,name:b.querySelector('[data-pn]')?b.querySelector('[data-pn]').value:p.name,role:b.querySelector('[data-pr]')?b.querySelector('[data-pr]').value:'',maxAge:+b.querySelector('[data-pa]').value,sync:b.querySelector('[data-ps]').checked,
+        libs:on.length===libs.length?[]:on,blockLabels:b.querySelector('[data-pb]').value,onlyLabels:b.querySelector('[data-po]').value}});
+    const man={...d.manual},skip=[...d.skip];el.querySelectorAll('[data-man]').forEach(s=>{const id=s.dataset.man;delete man[id];const k=skip.indexOf(id);if(k>=0)skip.splice(k,1);if(s.value==='__skip')skip.push(id);else if(s.value)man[id]=s.value});
+    return {on:$('#paon').checked,profiles:out.filter(p=>p.id!=='default'),def:out.find(p=>p.id==='default'),manual:man,skip}};
+  const save=async()=>{const b=read();await api('/api/plexaccess','PUT',b);PA=null};
+  $('#pasv').onclick=async()=>{try{await save();toast(T('Saved'),'ok');paPanel(true)}catch(x){$('#pae').textContent=x.message}};
+  $('#paadd').onclick=()=>{const b=read();d.profiles=b.profiles;d.def=b.def;d.profiles.push({id:'p'+Date.now().toString(36),name:'New',role:'',maxAge:18,libs:[],blockLabels:[],onlyLabels:[],sync:false});paPanel()};
+  el.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{const b=read();b.profiles.splice(+x.dataset.del,1);d.profiles=b.profiles;d.def=b.def;paPanel()});
+  el.querySelectorAll('[data-up]').forEach(x=>x.onclick=()=>{const i=+x.dataset.up;if(!i)return;const b=read();[b.profiles[i-1],b.profiles[i]]=[b.profiles[i],b.profiles[i-1]];d.profiles=b.profiles;d.def=b.def;paPanel()});
+  const go=async(dry,btn)=>{btn.disabled=true;$('#pae').textContent='';try{await save();const r=await api('/api/plexaccess/run','POST',{dry});const n=r.people.filter(x=>x.state==='changed').length,w=r.people.filter(x=>x.state==='change').length;
+      toast(dry?(w?w+' '+T('will change'):T('Everyone already matches')):(n?n+' '+T('updated'):T('Everyone already matches')),'ok');paPanel(true)}catch(x){$('#pae').textContent=x.message;btn.disabled=false}};
+  $('#padry').onclick=e=>go(true,e.target);$('#parun').onclick=e=>{if(!$('#paon').checked){$('#pae').textContent=T('Turn on "Keep everyone’s Plex access to their profile" first.');return}go(false,e.target)};
+  if($('#parol'))$('#parol').onclick=async e=>{e.target.disabled=true;try{await save();const r=await api('/api/plexaccess/roles','POST');toast(r.made.length?T('Made')+': '+r.made.join(', '):T('All the roles are there'),'ok')}catch(x){$('#pae').textContent=x.message}e.target.disabled=false};
 }
 // The Discord server, set up by the bot: its channels (welcome, new arrivals, server status, requests, problem reports),
 // the member channels only for the member role (the one Membarr gives), and what is posted there.
