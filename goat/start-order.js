@@ -16,7 +16,7 @@ const ORDER = [
   ['prowlarr'],                                                             // 3. indexers (uses 1, sends to 2)
   ['sonarr', 'radarr', 'lidarr'],                                           // 4. the main apps (use 2 and 3)
   ['plex', 'jellyfin', 'emby'],                                             // 5. the media servers
-  ['bazarr', 'unpackerr', 'cross-seed', 'autobrr', 'tautulli', 'seerr', 'kometa', 'wizarr', 'membarr'], // 6. apps that use 4 and 5
+  ['bazarr', 'unpackerr', 'cross-seed', 'autobrr', 'tautulli', 'seerr', 'kometa', 'wizarr', 'membarr', 'tunarr', 'lingarr', 'suggestarr', 'posterr'], // 6. apps that use 4 and 5
 ];
 // Where each one answers once it is ready (inside the container). rTorrent and Deluge: their downloaders, not their pages.
 const PORT = {

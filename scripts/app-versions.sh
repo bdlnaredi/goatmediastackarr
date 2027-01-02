@@ -16,6 +16,11 @@ out RTORRENT_VERSION "$(gh_latest rakshasa/rtorrent)"
 out WIZARR_VERSION "$(gh_latest wizarrrr/wizarr)"
 # Membarr has version tags but no releases: the newest tag.
 out MEMBARR_VERSION "$(git ls-remote --tags --refs https://github.com/YouKyi/Membarr 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1)"
+out TUNARR_VERSION "$(gh_latest chrisbenincasa/tunarr)"
+# These three have version tags (Lingarr's without a "v"): the newest tag.
+out LINGARR_VERSION "$(git ls-remote --tags --refs https://github.com/lingarr-translate/lingarr 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1)"
+out SUGGESTARR_VERSION "$(git ls-remote --tags --refs https://github.com/giuseppe99barchetta/SuggestArr 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1)"
+out POSTERR_VERSION "$(git ls-remote --tags --refs https://github.com/petersem/posterr 2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1)"
 out S6_OVERLAY_VERSION "$(gh_latest just-containers/s6-overlay)"
 out SONARR_VERSION "$(gh_latest Sonarr/Sonarr)"
 out RADARR_VERSION "$(gh_latest Radarr/Radarr)"

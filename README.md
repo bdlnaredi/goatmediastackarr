@@ -64,7 +64,7 @@ Each line links to the wiki page that explains it and its settings.
 
 **Run it**
 - [**The Stack page**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Stack-page): every built-in app with restart and logs, the start order, **a check after every update with a way back**, **Can my friends reach it?**, logins, Kometa.
-- [**Apps inside**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Apps): ten on from the start, fourteen more to switch on (Plex, Tautulli, Emby, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Unpackerr, cross-seed, autobrr), each downloaded only when you turn it on.
+- [**Apps inside**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Apps): ten on from the start, nineteen more to switch on (Plex, Tautulli, Emby, ruTorrent, Deluge, Transmission, NZBGet, FlareSolverr, Byparr, Kometa, Wizarr, Membarr, Tunarr, Lingarr, SuggestArr, Posterr, Unpackerr, cross-seed, autobrr), each downloaded only when you turn it on.
 - [**VPN**](https://github.com/bdlnaredi/goatmediastackarr/wiki/VPN): only the download apps use it, with a kill switch; PIA built in or any WireGuard/OpenVPN file; TMDB through it when your provider blocks TMDB.
 - [**Space and housekeeping**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Space-and-housekeeping): leaving soon with *Keep it*, space saver (H.265), recycle bin, duplicates.
 - [**Logs, health and alerts**](https://github.com/bdlnaredi/goatmediastackarr/wiki/Logs-health-and-alerts): every app's logs together, a health page that fixes what it can, alerts to WhatsApp, Telegram, Discord, email and more.

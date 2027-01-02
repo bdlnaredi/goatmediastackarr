@@ -111,6 +111,8 @@ private val ENGINE_NOTES = mapOf(
     "seerr" to "Requests", "tautulli" to "Plex statistics", "flaresolverr" to "Cloudflare helper",
     "transmission" to "Torrents", "nzbget" to "Usenet", "emby" to "Media server · port 8097", 
     "kometa" to "Plex collections and badges", "byparr" to "Cloudflare helper", "wizarr" to "Invite links · port 5690",
+    "membarr" to "Discord invites to Plex", "tunarr" to "Your own TV channels · port 8000", "lingarr" to "Subtitle translation · port 9876",
+    "suggestarr" to "Automatic suggestions · port 5000", "posterr" to "Now showing screen · port 3000",
 )
 
 @Composable

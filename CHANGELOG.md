@@ -4,6 +4,12 @@ What changed in each GoatMediaStackarr version, newest first. The same list is o
 
 ## Unreleased
 
+- **Four new built-in apps**, off until you switch them on in the template (see the wiki page *Apps*):
+  - **Tunarr** (port 8000): your own TV channels from your library, with a guide, in Plex's and Jellyfin's Live TV. It gets your Plex (or Jellyfin) as its source by itself.
+  - **Lingarr** (port 9876): translates subtitles into the languages you pick (Hindi, say), free with Google or Bing, set up with Radarr and Sonarr.
+  - **SuggestArr** (port 5000): asks Seerr for films and shows like the ones your people finish. Seerr and your media server are filled in; finish its set-up on its page.
+  - **Posterr** (port 3000): a "now showing" poster screen for a spare TV or tablet. Plex, Sonarr and Radarr are filled in, and its settings get a password of their own (on the Stack page).
+
 ## v1.0.46.6 — 2027-01-01
 
 - **Stream rules per profile** (Settings → Users → Plex access): how many screens at once, the highest quality, and a **bedtime** (every night or school nights only). A stream past them stops with a message on the person's screen saying why. Kids start with one screen and 21:00–07:00 on school nights; Friends with one screen up to 1080p.

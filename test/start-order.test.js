@@ -3,14 +3,14 @@
 const test = require('node:test'), assert = require('node:assert');
 const S = require('../goat/start-order');
 
-const all = Object.keys(S.PORT).concat(['bazarr', 'seerr', 'kometa', 'membarr']);
+const all = Object.keys(S.PORT).concat(['bazarr', 'seerr', 'kometa', 'membarr', 'tunarr', 'lingarr', 'suggestarr', 'posterr']);
 
 test('the helpers come before the main apps, and the main apps before the ones that use them', () => {
   const at = a => S.stepOf(a);
   for (const helper of ['flaresolverr', 'byparr', 'qbittorrent', 'sabnzbd', 'prowlarr'])
     for (const main of ['sonarr', 'radarr', 'lidarr', 'plex', 'jellyfin']) assert.ok(at(helper) < at(main), `${helper} before ${main}`);
   assert.ok(at('flaresolverr') < at('prowlarr') && at('qbittorrent') < at('prowlarr'));
-  for (const late of ['seerr', 'tautulli', 'kometa', 'bazarr', 'unpackerr', 'wizarr', 'membarr']) assert.ok(at(late) > at('plex') && at(late) > at('sonarr'), late);
+  for (const late of ['seerr', 'tautulli', 'kometa', 'bazarr', 'unpackerr', 'wizarr', 'membarr', 'tunarr', 'lingarr', 'suggestarr', 'posterr']) assert.ok(at(late) > at('plex') && at(late) > at('sonarr'), late);
   assert.deepStrictEqual(S.before('flaresolverr', { engines: all }), []);
 });
 

@@ -7,7 +7,7 @@
 #   scripts/packs.sh <amd64|arm64> <image, e.g. ghcr.io/owner/repo> <build-args file> > packs.json
 set -euo pipefail
 arch="$1" image="$2" argsfile="$3"
-PACKS=(tautulli nzbget rutorrent deluge bazarr sabnzbd kometa cross-seed wizarr membarr seerr)
+PACKS=(tautulli nzbget rutorrent deluge bazarr sabnzbd kometa cross-seed wizarr membarr tunarr lingarr suggestarr posterr seerr)
 args=(--platform "linux/$arch" --provenance=false --sbom=false --secret id=GITHUB_TOKEN,env=GITHUB_TOKEN
       --cache-from "type=registry,ref=${PACKS_CACHE:-$image}:buildcache-$arch" --cache-from "type=gha,scope=$arch")
 while IFS= read -r l; do [[ -n "$l" ]] && args+=(--build-arg "$l"); done < "$argsfile"

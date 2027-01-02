@@ -660,7 +660,8 @@ const goatStatus = () => {
       rutorrent: sec.rutorrentPass && db.services.some(x => x.managed === 'rutorrent') ? { user: sec.rutorrentUser, pass: sec.rutorrentPass } : null,
       deluge: sec.delugePass && db.services.some(x => x.managed === 'deluge') ? { user: '(password only)', pass: sec.delugePass } : null,
       emby: sec.embyPass && db.services.some(x => x.managed === 'emby') ? { user: sec.embyUser, pass: sec.embyPass } : null,
-      wizarr: sec.wizarrPass && db.services.some(x => x.managed === 'wizarr') ? { user: sec.wizarrUser, pass: sec.wizarrPass } : null } };
+      wizarr: sec.wizarrPass && db.services.some(x => x.managed === 'wizarr') ? { user: sec.wizarrUser, pass: sec.wizarrPass } : null,
+      posterr: (appsAutoSt().posterr || {}).pass && extraOn('posterr') ? { user: '(password only)', pass: appsAutoSt().posterr.pass } : null } };
 };
 // For the setup checklist: how many indexers the built-in Prowlarr has and how many news servers SABnzbd has.
 // null when that app is off or not answering.
@@ -756,11 +757,64 @@ async function wizarrAuto(force) {
     return out;
   } finally { wzLast.busy = false; }
 }
+// ---- Tunarr, SuggestArr and Posterr set themselves up from the stack, once: Tunarr gets your Plex (or Jellyfin) as
+// its media source; SuggestArr gets Seerr and your media server in its settings (you finish its set-up on its page);
+// Posterr gets Plex, Sonarr and Radarr, and a password of its own (its standard one is the same for everyone).
+const extraOn = k => { const m = GOAT_MANAGED ? goatRead(GOAT_MANAGED) : null; return !!(m && (m.extras || []).some(x => x.key === k)); };
+const appsAutoSt = () => db.settings.appsAuto || (db.settings.appsAuto = {});
+let appsAutoBusy = false;
+async function appsAuto() {
+  if (DEMO || !GOAT_MANAGED || appsAutoBusy) return; appsAutoBusy = true;
+  try {
+    const st = appsAutoSt(); let E; try { E = require(path.join(process.env.GOAT_BIN || '/opt/goat/bin', 'engines.js')).ENGINES; } catch { E = require('../goat/engines.js').ENGINES; }
+    const px = db.services.find(x => x.type === 'plex' && x.url && x.apiKey), jf = db.services.find(x => x.type === 'jellyfin' && x.url && x.apiKey);
+    const son = db.services.find(x => x.type === 'sonarr' && x.url && x.apiKey), rad = db.services.find(x => x.type === 'radarr' && x.url && x.apiKey), sr = db.services.find(x => x.type === 'seerr' && x.url && x.apiKey);
+    const local = k => `http://127.0.0.1:${E[k].port}`;
+    // Tunarr: a media source, when it has none.
+    if (extraOn('tunarr') && !st.tunarr && (px || jf)) try {
+      const have = await (await fetch(local('tunarr') + '/api/media-sources', { signal: AbortSignal.timeout(5000) })).json();
+      if (Array.isArray(have) && !have.length) {
+        const sv = px || jf, body = sv.type === 'plex'
+          ? { type: 'plex', name: sv.name || 'Plex', uri: sv.url.replace(/\/+$/, ''), accessToken: sv.apiKey, userId: null, username: null, pathReplacements: [], sendPlayStatusUpdates: false, sendGuideUpdates: false }
+          : { type: 'jellyfin', name: sv.name || 'Jellyfin', uri: sv.url.replace(/\/+$/, ''), accessToken: sv.apiKey, userId: null, username: null, pathReplacements: [], sendPlayStatusUpdates: false };
+        const r = await fetch(local('tunarr') + '/api/media-sources', { method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (r.ok) { st.tunarr = { at: Date.now(), source: sv.name }; save(); audit('GoatMediaStackarr', 'Tunarr set up', 'media source ' + (sv.name || sv.type)); }
+      } else if (Array.isArray(have)) { st.tunarr = { at: Date.now(), source: 'yours' }; save(); }
+    } catch {}
+    // SuggestArr: its settings, before its own set-up is finished (written as JSON, which YAML reads too).
+    const sf = path.join(GOAT_CONFIG, 'suggestarr', 'config.yaml');
+    if (extraOn('suggestarr') && !st.suggestarr && sr && (px || jf)) try {
+      let cur = ''; try { cur = fs.readFileSync(sf, 'utf8'); } catch {}
+      if (!/SETUP_COMPLETED['"]?\s*:\s*true/i.test(cur)) {
+        const c = { SEER_API_URL: sr.url.replace(/\/+$/, ''), SEER_TOKEN: sr.apiKey, SETUP_COMPLETED: false, TMDB_API_KEY: listKeys().tmdb || '',
+          ...(px ? { SELECTED_SERVICE: 'plex', PLEX_API_URL: px.url.replace(/\/+$/, ''), PLEX_TOKEN: px.apiKey } : { SELECTED_SERVICE: 'jellyfin', JELLYFIN_API_URL: jf.url.replace(/\/+$/, ''), JELLYFIN_TOKEN: jf.apiKey }),
+          ...(((db.settings || {}).outside || {}).seerr ? { SEER_EXTERNAL_URL: db.settings.outside.seerr } : {}) };
+        fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(c, null, 1) + '\n', { mode: 0o600 });
+        st.suggestarr = { at: Date.now() }; save(); audit('GoatMediaStackarr', 'SuggestArr set up', 'Seerr and ' + (px ? 'Plex' : 'Jellyfin') + ' filled in');
+        goatControl({ cmd: 'restart', engine: 'suggestarr' }).catch(() => {});
+      } else { st.suggestarr = { at: Date.now(), yours: true }; save(); }
+    } catch {}
+    // Posterr: merged into the settings it made (or its own standard ones), once.
+    const pf = path.join(GOAT_CONFIG, 'posterr', 'settings.json');
+    if (extraOn('posterr') && !st.posterr && px) try {
+      let cur = null; try { cur = JSON.parse(fs.readFileSync(pf, 'utf8')); } catch {}
+      if (!cur) try { cur = { ...require(process.env.POSTERR_DEFAULTS || '/opt/posterr/consts.js') }; } catch {}
+      if (cur && !cur.plexToken) {
+        const u = new URL(px.url), pass = crypto.randomBytes(9).toString('base64url');
+        Object.assign(cur, { plexIP: u.hostname, plexPort: u.port || (u.protocol === 'https:' ? '443' : '32400'), plexHTTPS: u.protocol === 'https:' ? 'true' : 'false', plexToken: px.apiKey, password: pass,
+          ...(son ? { sonarrURL: son.url.replace(/\/+$/, ''), sonarrToken: son.apiKey } : {}), ...(rad ? { radarrURL: rad.url.replace(/\/+$/, ''), radarrToken: rad.apiKey } : {}) });
+        fs.mkdirSync(path.dirname(pf), { recursive: true }); fs.writeFileSync(pf, JSON.stringify(cur, null, 2), { mode: 0o600 });
+        st.posterr = { at: Date.now(), pass }; save(); audit('GoatMediaStackarr', 'Posterr set up', 'Plex' + (son ? ', Sonarr' : '') + (rad ? ', Radarr' : '') + ' filled in; its password is on the Stack page');
+        goatControl({ cmd: 'restart', engine: 'posterr' }).catch(() => {});
+      } else if (cur) { st.posterr = { at: Date.now(), yours: true }; save(); }
+    } catch {}
+  } finally { appsAutoBusy = false; }
+}
 // Which version of each app the image carries (written while it is built). Compared with the last one this server ran,
 // so an update (the weekly rebuild, say) says what it changed: on the Stack page, in the bell, and to alert channels.
 const GOAT_VERSIONS = process.env.GOAT_VERSIONS || '/opt/goat/versions.json';
 const APP_NAME = { sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', prowlarr: 'Prowlarr', bazarr: 'Bazarr', qbittorrent: 'qBittorrent', sabnzbd: 'SABnzbd', jellyfin: 'Jellyfin', seerr: 'Seerr', tautulli: 'Tautulli', rutorrent: 'ruTorrent', rtorrent: 'rTorrent', deluge: 'Deluge',
-  transmission: 'Transmission', nzbget: 'NZBGet', emby: 'Emby', kometa: 'Kometa', byparr: 'Byparr', wizarr: 'Wizarr' };
+  transmission: 'Transmission', nzbget: 'NZBGet', emby: 'Emby', kometa: 'Kometa', byparr: 'Byparr', wizarr: 'Wizarr', membarr: 'Membarr', tunarr: 'Tunarr', lingarr: 'Lingarr', suggestarr: 'SuggestArr', posterr: 'Posterr' };
 const appVersions = () => (goatRead(GOAT_VERSIONS) || {}).apps || {};
 function goatVersionCheck() {
   const now = appVersions(); if (!Object.keys(now).length) return;
@@ -823,7 +877,7 @@ const APP_REPOS = { sonarr: 'Sonarr/Sonarr', radarr: 'Radarr/Radarr', lidarr: 'L
   sabnzbd: 'sabnzbd/sabnzbd', qbittorrent: 'userdocs/qbittorrent-nox-static', jellyfin: 'jellyfin/jellyfin', seerr: 'seerr-team/seerr', tautulli: 'Tautulli/Tautulli',
   rutorrent: 'Novik/ruTorrent', rtorrent: 'rakshasa/rtorrent', filebrowser: 'filebrowser/filebrowser', unpackerr: 'Unpackerr/unpackerr', autobrr: 'autobrr/autobrr',
   'cross-seed': 'cross-seed/cross-seed', flaresolverr: 'FlareSolverr/FlareSolverr', transmission: 'transmission/transmission', nzbget: 'nzbgetcom/nzbget',
-  kometa: 'Kometa-Team/Kometa', wizarr: 'wizarrrr/wizarr' };
+  kometa: 'Kometa-Team/Kometa', wizarr: 'wizarrrr/wizarr', membarr: 'YouKyi/Membarr', tunarr: 'chrisbenincasa/tunarr', lingarr: 'lingarr-translate/lingarr', suggestarr: 'giuseppe99barchetta/SuggestArr', posterr: 'petersem/posterr' };
 const APP_TITLES = { ...APP_NAME, filebrowser: 'File Browser', unpackerr: 'Unpackerr', autobrr: 'autobrr', 'cross-seed': 'cross-seed', flaresolverr: 'FlareSolverr' };
 const cleanVer = v => String(v || '').trim().replace(/^(v|release-)/i, '').replace(/_v[0-9.]+$/, '');
 // Every number counts (Sonarr has four: 4.0.11.2680); a version with fewer numbers is padded with zeros.
@@ -893,7 +947,7 @@ const diskFc = d => { const e = (db.diskHist || {})[diskKey(d)]; return e ? { ..
 const appNewsView = () => { const have = appVersions(), c = db.appNews || { apps: {} };
   return { checked: c.at || 0, built: (goatRead(GOAT_VERSIONS) || {}).built || '', apps: Object.keys(APP_REPOS).filter(k => have[k]).map(k => { const x = c.apps[k] || {};
     return { key: k, name: APP_TITLES[k] || k, installed: cleanVer(have[k]), latest: x.latest || '', newer: !!(x.latest && verNewer(x.latest, have[k])), url: x.url || `https://github.com/${APP_REPOS[k]}/releases`, published: x.at || '', notes: x.latest && verNewer(x.latest, have[k]) ? x.notes || '' : '' }; }) }; };
-if (GOAT_MANAGED) setInterval(() => { goatSync(); goatOwnPlex(); wizarrAuto().catch(() => {}); }, Number(process.env.GOAT_SYNC_MS) || 15000).unref();
+if (GOAT_MANAGED) setInterval(() => { goatSync(); goatOwnPlex(); wizarrAuto().catch(() => {}); appsAuto().catch(() => {}); }, Number(process.env.GOAT_SYNC_MS) || 15000).unref();
 if (GOAT_MANAGED) setTimeout(() => goatLinks(), 20000).unref();
 // Admins can open each built-in engine's own page at /engines/<name>/ (the "Advanced" pages), signed in through
 // GoatMediaStackarr. The engines themselves listen only inside the container, so this is the only way in.

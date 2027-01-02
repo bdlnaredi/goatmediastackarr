@@ -29,6 +29,10 @@ Every app has its own **App:** switch in the Unraid template: **true** runs it, 
 | **Emby** | A media server like Jellyfin (downloaded on first start) | off | 8097 |
 | **Kometa** | Plex collections and poster badges, every night | off | Stack page |
 | **Membarr** | Discord bot: a role in your Discord server → an invite to your Plex | off | Stack page |
+| **Tunarr** | Your own TV channels from your library, in Plex's and Jellyfin's Live TV | off | port 8000 |
+| **Lingarr** | Translates subtitles into the languages you pick (Hindi, say) | off | port 9876 |
+| **SuggestArr** | Asks Seerr for films and shows like the ones your people finish | off | port 5000 |
+| **Posterr** | A "now showing" poster screen for a spare TV or tablet | off | port 3000 |
 | **Wizarr** | Invite links that make a Plex, Jellyfin or Emby account | off | 5690 |
 | **Unpackerr** | Unpacks `.rar`, `.zip`, `.7z` downloads for import | off | inside |
 | **cross-seed** | Seeds your torrents on your other trackers too | off | inside |
@@ -106,6 +110,34 @@ If Membarr stops soon after starting (a wrong bot token, or one of the two inten
 Invited people get all your Plex libraries. If Seerr has an outside address (Settings → Outside addresses), the bot also tells them where to ask for things. In Discord, admins can also use Membarr's own commands: `/plex invite`, `/plex remove`, `/membarr dbls` (the list of who was invited).
 
 **Charging money for it**: a membership bot (for example one that takes payments and gives a role) can give the role, and Membarr does the rest. Plex's terms do not allow charging people for access to your server, and charging for films and shows you do not hold the rights to is against copyright law in most countries, India included.
+
+### Tunarr
+Makes TV channels out of your own films and shows: a 24-hour cartoon channel for the kids, "90s Bollywood", a channel that plays one show from the first episode, with a TV guide. Plex and Jellyfin show them in **Live TV**.
+
+1. Turn on *App: Tunarr* and map port 8000, then **Apply**. GoatMediaStackarr gives Tunarr your Plex (or Jellyfin) as its media source by itself.
+2. Open Tunarr (Stack page → Open), **Channels → New channel**, pick what plays on it.
+3. In Plex: **Settings → Live TV & DVR → Set up Plex DVR**, and enter this server's address with port 8000 (like `192.168.1.10:8000`) if Plex does not find it; pick the channels and, for the guide, the XMLTV address Tunarr shows (`http://192.168.1.10:8000/api/xmltv.xml`). In Jellyfin: **Dashboard → Live TV**, add a tuner *HDHomeRun* at the same address and the same guide address.
+
+Watching a Tunarr channel needs Plex Pass for Plex's Live TV (Jellyfin is free).
+
+### Lingarr
+Translates subtitles: when a film has only English subtitles, Lingarr makes Hindi (or any language) ones from them, for the films and shows Radarr and Sonarr have. It is set up with Radarr and Sonarr here.
+
+1. Turn on *App: Lingarr* and map port 9876, then **Apply**.
+2. Open Lingarr (Stack page → Open). **Settings → Services**: pick the translator. *Google* and *Bing* are free and need nothing; DeepL, OpenAI, Gemini, Anthropic and others give better translations with a key of your own.
+3. **Settings → Languages**: the languages to translate from (English) and to (Hindi, say). Turn on **Automation** to have new subtitles translated by themselves, or translate a film from its list.
+
+### SuggestArr
+Looks at what the people on your Plex (or Jellyfin) finish watching and asks Seerr for similar films and shows, a few at a time, on a schedule.
+
+1. Turn on *App: SuggestArr* and map port 5000, then **Apply**. GoatMediaStackarr fills in Seerr and your media server for it.
+2. Open SuggestArr (Stack page → Open) and go through its set-up: it asks for a TMDB API key (filled in if you gave one under Settings → Lists), which people's watching to use, how many suggestions and how often. Requests it makes go through Seerr like anyone's, so your request rules and approval still apply.
+
+### Posterr
+A poster screen in the style of a cinema: what is playing now, coming soon (from Sonarr and Radarr), new arrivals and random picks from your library. Open it full screen on a spare TV, an old tablet or a phone on a stand.
+
+1. Turn on *App: Posterr* and map port 3000, then **Apply**. GoatMediaStackarr fills in Plex, Sonarr and Radarr and gives its settings page a password of its own (Stack page → logins).
+2. Open it (Stack page → Open) on the screen you want it on. Its settings (what to show, how long each poster stays, themes) are at `/settings` on the same address.
 
 ### Wizarr
 Invite links for friends and family. Whoever opens one gets an account on your Plex, Jellyfin or Emby and a short walk-through of how to start watching. Wizarr has its own page on port 5690.

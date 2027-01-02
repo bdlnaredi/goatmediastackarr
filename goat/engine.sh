@@ -30,7 +30,7 @@ fi
 # container's start already fetched it; if that failed (no internet), it is tried again each time the app starts.
 case "$name" in
   rutorrent|rutorrent-web) pack=rutorrent; pdir=rtorrent ;; deluge|deluge-web) pack=deluge; pdir=deluge ;;
-  tautulli|nzbget|bazarr|sabnzbd|kometa|cross-seed|wizarr|membarr|seerr) pack="$name"; pdir="$name" ;; *) pack="" ;;
+  tautulli|nzbget|bazarr|sabnzbd|kometa|cross-seed|wizarr|membarr|tunarr|lingarr|suggestarr|posterr|seerr) pack="$name"; pdir="$name" ;; *) pack="" ;;
 esac
 if [[ -n "$pack" && ! -e "/opt/$pdir" ]] && jq -e --arg a "$pack" '.apps[$a]' /opt/goat/packs.json >/dev/null 2>&1; then
   /usr/local/bin/node "$(dirname "$0")/packs.js" ensure "$pack" || true
@@ -372,6 +372,45 @@ case "$name" in
     cd /config/byparr/app || exit 1
     export HOST=127.0.0.1 PORT="${GOAT_PORT_BYPARR:-8192}" TZ="${TZ:-UTC}" UV_PYTHON_INSTALL_DIR=/config/byparr/python
     cmd=(xvfb-run -a /config/byparr/app/.venv/bin/python main.py) ;;
+  tunarr)
+    # Tunarr: its database, search index and channels in /config/tunarr. Plex and Jellyfin reach it as a TV tuner at
+    # this server's address, port 8000. It finds ffmpeg at /usr/bin/ffmpeg (Jellyfin's).
+    mkdir -p /config/tunarr && chown -R "$PUID:$PGID" /config/tunarr
+    export TUNARR_DATABASE_PATH=/config/tunarr TUNARR_SERVER_PORT="${GOAT_PORT_TUNARR:-8000}" TUNARR_BIND_ADDR=0.0.0.0 HOME=/config/tunarr \
+      TUNARR_MEILISEARCH_PATH=/opt/tunarr/meilisearch TUNARR_ERSATZTV_NEXT_PATH=/opt/tunarr/ersatztv-channel TUNARR_SEARCH_PORT="${GOAT_TUNARR_SEARCH_PORT:-7705}"
+    cd /opt/tunarr || exit 1
+    cmd=(/opt/tunarr/tunarr server) ;;
+  lingarr)
+    # Lingarr: database and keys in /config/lingarr; Radarr and Sonarr here, with their keys, so it sees their subtitles.
+    # It uses Jellyfin's ffmpeg to take subtitles out of videos.
+    mkdir -p /config/lingarr && chown -R "$PUID:$PGID" /config/lingarr
+    key() { sed -n 's:.*<ApiKey>\([^<]*\)</ApiKey>.*:\1:p' "/config/$1/config.xml" 2>/dev/null | head -n1; }
+    for a in radarr sonarr; do
+      in_list "$a" "${GOAT_ENGINES,,}" || continue
+      k=$(key "$a"); [[ -z "$k" ]] && continue
+      port=$(node -e "process.stdout.write(String(require('/opt/goat/bin/engines.js').ENGINES['$a'].port))")
+      export "${a^^}_URL=http://127.0.0.1:${port}/engines/${a}" "${a^^}_API_KEY=${k}"
+    done
+    export ASPNETCORE_URLS="http://0.0.0.0:${GOAT_PORT_LINGARR:-9876}" DB_CONNECTION=sqlite SQLITE_DB_PATH=/config/lingarr/local.db \
+      DB_HANGFIRE_SQLITE_PATH=/config/lingarr/Hangfire.db ENCRYPTION_KEYS=/config/lingarr/keys FFMPEG_PATH=/usr/lib/jellyfin-ffmpeg \
+      TELEMETRY_ENABLED=false HOME=/config/lingarr DOTNET_CLI_TELEMETRY_OPTOUT=1
+    cd /opt/lingarr || exit 1
+    cmd=(/opt/lingarr/Lingarr.Server) ;;
+  suggestarr)
+    # SuggestArr: its settings (config.yaml; GoatMediaStackarr fills in Seerr and your media server the first time) and
+    # its list of what it asked for, in /config/suggestarr. You finish its set-up on its own page.
+    mkdir -p /config/suggestarr && chown -R "$PUID:$PGID" /config/suggestarr
+    cd /opt/suggestarr || exit 1
+    export LOG_LEVEL=info HOME=/config/suggestarr SUGGESTARR_PORT="${GOAT_PORT_SUGGESTARR:-5000}"
+    cmd=(/opt/suggestarr/venv/bin/uvicorn api_service.app:asgi_app --host 0.0.0.0 --port "${GOAT_PORT_SUGGESTARR:-5000}" --log-level info) ;;
+  posterr)
+    # Posterr: settings (GoatMediaStackarr fills in Plex, Sonarr and Radarr the first time, and its own password) and
+    # pictures in /config/posterr.
+    mkdir -p /config/posterr/saved/imagecache /config/posterr/custom/pictures/default
+    chown -R "$PUID:$PGID" /config/posterr
+    cd /opt/posterr || exit 1
+    export PORT="${GOAT_PORT_POSTERR:-3000}" NODE_ENV=production HOME=/config/posterr
+    cmd=(/usr/local/bin/node index.js) ;;
   wizarr)
     # Wizarr: invite links for Plex, Jellyfin and Emby, on its own port (5690) so invited people can open them.
     # Its database is kept in /config/wizarr; the first visit asks you to make its admin account.

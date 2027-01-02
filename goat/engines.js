@@ -58,6 +58,15 @@ const ENGINES = {
   // Membarr: a Discord bot. Whoever gets the role you pick in your Discord server is asked for their email and
   // invited to Plex, and taken off again when the role goes. No page: set up on the Stack page.
   membarr:     { name: 'Membarr',     port: 0, base: '' },
+  // Tunarr: your own TV channels made from your library, for Plex's and Jellyfin's Live TV (port 8000, which Plex
+  // and Jellyfin are pointed at as a TV tuner).
+  tunarr:      { name: 'Tunarr',      port: 8000, base: '' },
+  // Lingarr: translates subtitles into the languages you pick when only another language has them (port 9876).
+  lingarr:     { name: 'Lingarr',     port: 9876, base: '' },
+  // SuggestArr: asks Seerr for films and shows like the ones your people finish watching (port 5000).
+  suggestarr:  { name: 'SuggestArr',  port: 5000, base: '' },
+  // Posterr: a "now showing" poster screen (what plays, coming soon, new) for a spare TV or tablet (port 3000).
+  posterr:     { name: 'Posterr',     port: 3000, base: '' },
 };
 
 // Tests run fake engines on spare ports: GOAT_PORT_SONARR=12345 and so on.

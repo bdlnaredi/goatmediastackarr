@@ -192,6 +192,52 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
     rm -rf database .cache .git && ln -s /config/wizarr database && ln -s /config/wizarr/cache .cache; \
     echo "${tag#v}" > /opt/wizarr/.goat-version
 
+# ---------- Lingarr (optional, port 9876): translates subtitles (into Hindi, say) when only another language has them.
+# Its page is built with Node, the server with .NET on the build machine for the target processor (self-contained, so
+# the image needs no .NET runtime). Its database and keys live in /config/lingarr.
+FROM --platform=$BUILDPLATFORM node:24-bookworm AS lingarr-client
+ARG LINGARR_VERSION=latest
+ARG REFRESH=
+RUN set -e; tag="${LINGARR_VERSION}"; [ "$tag" = latest ] && tag=$(git ls-remote --tags --refs https://github.com/lingarr-translate/lingarr | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1); \
+    echo "Lingarr $tag"; git clone -q --depth 1 --branch "$tag" https://github.com/lingarr-translate/lingarr /src; \
+    cd /src/Lingarr.Client && npm ci --no-audit --no-fund && npm run build; \
+    mkdir -p /src/Lingarr.Server/wwwroot && cp -r /src/Lingarr.Client/dist/. /src/Lingarr.Server/wwwroot/; \
+    rm -rf /src/Lingarr.Client/node_modules /src/.git; echo "${tag#v}" > /src/.goat-version
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS lingarr
+ARG TARGETARCH
+COPY --from=lingarr-client /src /src
+RUN set -e; a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64); v=$(cat /src/.goat-version); cd /src; \
+    dotnet publish Lingarr.Server/Lingarr.Server.csproj -c Release -r "linux-$a" --self-contained true -o /opt/lingarr /p:Version="$v" /p:UseAppHost=true; \
+    test -x /opt/lingarr/Lingarr.Server && test -s /opt/lingarr/wwwroot/index.html; \
+    rm -rf /opt/lingarr/config && ln -s /config/lingarr /opt/lingarr/config; echo "$v" > /opt/lingarr/.goat-version
+
+# ---------- SuggestArr (optional, port 5000): asks Seerr for films and shows like the ones your people finish ----------
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm AS suggestarr-client
+ARG SUGGESTARR_VERSION=latest
+ARG REFRESH=
+RUN set -e; tag="${SUGGESTARR_VERSION}"; [ "$tag" = latest ] && tag=$(git ls-remote --tags --refs https://github.com/giuseppe99barchetta/SuggestArr | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1); \
+    echo "SuggestArr $tag"; git clone -q --depth 1 --branch "$tag" https://github.com/giuseppe99barchetta/SuggestArr /opt/suggestarr; \
+    cd /opt/suggestarr/client && npm ci --no-audit --no-fund && npm run build; \
+    mkdir -p ../static/img && cp -r dist/. ../static/ && cp src/assets/logo.png ../static/img/logo.png && cp -r node_modules/swagger-ui-dist ../static/swagger-ui; \
+    cd /opt/suggestarr && find client -mindepth 1 -maxdepth 1 ! -name package.json -exec rm -rf {} +; rm -rf .git docs tools unraid; \
+    echo "${tag#v}" > /opt/suggestarr/.goat-version
+FROM pybase AS suggestarr
+COPY --from=suggestarr-client /opt/suggestarr /opt/suggestarr
+RUN set -e; cd /opt/suggestarr; python3 -m venv venv && venv/bin/pip install --no-cache-dir -r api_service/requirements.txt; \
+    py-fixes /opt/suggestarr/venv/bin/python; \
+    mkdir -p config && rm -rf config/config_files && ln -s /config/suggestarr config/config_files; \
+    find /opt/suggestarr -name __pycache__ -prune -exec rm -rf {} +
+
+# ---------- Posterr (optional, port 3000): a "now showing" poster screen for a spare TV or tablet ----------
+FROM node:${NODE_VERSION}-bookworm AS posterr
+ARG POSTERR_VERSION=latest
+ARG REFRESH=
+RUN set -e; tag="${POSTERR_VERSION}"; [ "$tag" = latest ] && tag=$(git ls-remote --tags --refs https://github.com/petersem/posterr | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1); \
+    echo "Posterr $tag"; git clone -q --depth 1 --branch "$tag" https://github.com/petersem/posterr /opt/posterr; cd /opt/posterr; \
+    npm install --omit=dev --no-audit --no-fund; rm -rf .git doco; \
+    rm -rf config saved public/custom && ln -s /config/posterr config && ln -s /config/posterr/saved saved && ln -s /config/posterr/custom public/custom; \
+    echo "${tag#v}" > /opt/posterr/.goat-version
+
 # ---------- Downloaded programs, each in its own stage (copied into the final image as one layer each) ----------
 FROM ubuntu:24.04 AS fetch
 ARG TARGETARCH
@@ -228,6 +274,17 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
       test -x "/out/opt/$low/$name"; \
     done; \
     python3 /usr/local/bin/dedupe /out/opt/sonarr /out/opt/radarr /out/opt/lidarr /out/opt/prowlarr
+
+# Tunarr (optional, port 8000): your own TV channels from your library (a 24-hour cartoon channel, say), for Plex's and
+# Jellyfin's Live TV. One program with its search (Meilisearch) and stream helper next to it.
+FROM fetch AS tunarr
+ARG TUNARR_VERSION=latest
+RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
+    set -e; a=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64); \
+    fetch-release chrisbenincasa/tunarr "$TUNARR_VERSION" "^tunarr-.*linux-${a}\.tar\.gz$" /tmp/tunarr.tar.gz /out/opt/goat/versions/tunarr; \
+    mkdir -p /out/opt/tunarr && tar -xzf /tmp/tunarr.tar.gz -C /out/opt/tunarr --strip-components=1 && rm /tmp/tunarr.tar.gz; \
+    test -x /out/opt/tunarr/tunarr && test -x /out/opt/tunarr/meilisearch; \
+    sed 's/^v//' /out/opt/goat/versions/tunarr > /out/opt/tunarr/.goat-version
 
 # qBittorrent (static qbittorrent-nox build, no GUI).
 FROM fetch AS qbittorrent
@@ -328,6 +385,14 @@ FROM scratch AS pack-membarr
 COPY --from=membarr /opt/membarr /membarr
 FROM scratch AS pack-wizarr
 COPY --from=wizarr /opt/wizarr /wizarr
+FROM scratch AS pack-tunarr
+COPY --from=tunarr /out/opt/tunarr /tunarr
+FROM scratch AS pack-lingarr
+COPY --from=lingarr /opt/lingarr /lingarr
+FROM scratch AS pack-suggestarr
+COPY --from=suggestarr /opt/suggestarr /suggestarr
+FROM scratch AS pack-posterr
+COPY --from=posterr /opt/posterr /posterr
 FROM scratch AS pack-seerr
 COPY --from=seerr /app /seerr
 # Their version numbers, read by scripts/packs.sh.
@@ -343,6 +408,10 @@ COPY --from=kometa /opt/kometa/.goat-version /kometa
 COPY --from=crossseed /opt/cross-seed/.goat-version /cross-seed
 COPY --from=wizarr /opt/wizarr/.goat-version /wizarr
 COPY --from=membarr /opt/membarr/.goat-version /membarr
+COPY --from=tunarr /out/opt/goat/versions/tunarr /tunarr
+COPY --from=lingarr /opt/lingarr/.goat-version /lingarr
+COPY --from=suggestarr /opt/suggestarr/.goat-version /suggestarr
+COPY --from=posterr /opt/posterr/.goat-version /posterr
 COPY --from=seerr /app/committag.json /seerr.json
 
 FROM ubuntu:24.04 AS base
@@ -412,7 +481,7 @@ RUN echo "Jellyfin ${JELLYFIN_VERSION}" && (for i in 1 2 3 4 5; do apt-get updat
     test -x /usr/lib/jellyfin-ffmpeg/ffmpeg && /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -version | head -n1 && \
     # Bazarr needs ffmpeg and ffprobe. Its download only has them for x86, so on ARM it would refuse to start;
     # give it Jellyfin's, which exist on both.
-    for b in ffmpeg ffprobe; do test -x "/usr/lib/jellyfin-ffmpeg/$b" && ln -sf "/usr/lib/jellyfin-ffmpeg/$b" "/usr/local/bin/$b" || exit 1; done && \
+    for b in ffmpeg ffprobe; do test -x "/usr/lib/jellyfin-ffmpeg/$b" && ln -sf "/usr/lib/jellyfin-ffmpeg/$b" "/usr/local/bin/$b" || exit 1; [ -e "/usr/bin/$b" ] || ln -s "/usr/lib/jellyfin-ffmpeg/$b" "/usr/bin/$b"; done && \
     apt-get purge -y gnupg && apt-get autoremove -y && \
     find /usr/share/doc -type f ! -name copyright -delete && rm -rf /var/lib/apt/lists/* /var/cache/apt /usr/share/man/*
 
@@ -441,6 +510,10 @@ COPY --from=kometa /opt/kometa /opt/kometa
 COPY --from=crossseed /opt/cross-seed /opt/cross-seed
 COPY --from=wizarr /opt/wizarr /opt/wizarr
 COPY --from=membarr /opt/membarr /opt/membarr
+COPY --from=tunarr /out/opt/tunarr /opt/tunarr
+COPY --from=lingarr /opt/lingarr /opt/lingarr
+COPY --from=suggestarr /opt/suggestarr /opt/suggestarr
+COPY --from=posterr /opt/posterr /opt/posterr
 COPY --from=seerr /app /opt/seerr
 
 FROM base AS apps-lean
@@ -473,7 +546,7 @@ RUN chmod +x /opt/goat/bin/*.sh /opt/goat/bin/*.js && \
     # Which version of each app this image carries. GoatMediaStackarr compares it with the last one it ran, to say
     # what an update changed.
     v=/opt/goat/versions && \
-    for a in bazarr sabnzbd rtorrent deluge kometa wizarr membarr; do if [ -f /opt/$a/.goat-version ]; then cp /opt/$a/.goat-version $v/$a; fi; done && \
+    for a in bazarr sabnzbd rtorrent deluge kometa wizarr membarr tunarr lingarr suggestarr posterr; do if [ -f /opt/$a/.goat-version ]; then cp /opt/$a/.goat-version $v/$a; fi; done && \
     if [ -f /opt/seerr/committag.json ]; then jq -r .commitTag /opt/seerr/committag.json > $v/seerr; fi && \
     # App packs (lean): their versions, from the list the publishing workflow made.
     PACKS=$(printf '%s' "$PACKS_B64" | base64 -d 2>/dev/null || true) && [ -n "$PACKS" ] || PACKS='{}'; \
