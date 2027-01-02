@@ -234,7 +234,9 @@ ARG POSTERR_VERSION=latest
 ARG REFRESH=
 RUN set -e; tag="${POSTERR_VERSION}"; [ "$tag" = latest ] && tag=$(git ls-remote --tags --refs https://github.com/petersem/posterr | sed 's#.*refs/tags/##' | grep -E '^v?[0-9]+(\.[0-9]+)+$' | sort -V | tail -1); \
     echo "Posterr $tag"; git clone -q --depth 1 --branch "$tag" https://github.com/petersem/posterr /opt/posterr; cd /opt/posterr; \
-    npm install --omit=dev --no-audit --no-fund; rm -rf .git doco; \
+    # request (used by plex-api) pins an old form-data with a known hole; the fixed 2.5 line works the same.
+    node -e "const p=require('./package.json');p.overrides={...(p.overrides||{}),request:{'form-data':'^2.5.4'}};require('fs').writeFileSync('package.json',JSON.stringify(p,null,2))"; \
+    npm install --omit=dev --no-audit --no-fund; node -e "require('request')"; rm -rf .git doco; \
     rm -rf config saved public/custom && ln -s /config/posterr config && ln -s /config/posterr/saved saved && ln -s /config/posterr/custom public/custom; \
     echo "${tag#v}" > /opt/posterr/.goat-version
 
