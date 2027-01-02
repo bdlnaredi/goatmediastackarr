@@ -5128,7 +5128,7 @@ const viaDomain=()=>!/^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\]|.*\.local|.*\.lan|.*
 // address (Jellyfin, Seerr, Plex, ruTorrent, Deluge). Never 127.0.0.1, which is inside the container.
 const svcOpen=s=>s.managed?goatOpen(typeof s.managed==='string'?s.managed:s.type):s.url;
 const svcShown=s=>{const u=svcOpen(s);if(!s.managed)return s.url;if(!u)return T('Inside the container, no page of its own');return /^\//.test(u)?location.origin+u:u};
-const GOAT_PORTS={jellyfin:8096,seerr:5055,rutorrent:8090,deluge:8112,emby:8097,wizarr:5690,tunarr:8000,lingarr:9876,suggestarr:5000,posterr:3000};
+const GOAT_PORTS={jellyfin:8096,seerr:5055,rutorrent:8090,deluge:8112,emby:8097,wizarr:5690,tunarr:8000,lingarr:9876,suggestarr:5010,posterr:3000};
 const goatOpen=k=>GOAT_PAGES[k]?(typeof GOAT_PAGES[k]==='string'?GOAT_PAGES[k]:`/engines/${k}/`):GOAT_OUT[k]&&viaDomain()?GOAT_OUT[k]+(k==='plex'&&!/\/web\b/.test(GOAT_OUT[k])?'/web/':'/'):k==='plex'?`${location.protocol}//${location.hostname}:32400/web/`:GOAT_PORTS[k]?`${location.protocol}//${location.hostname}:${GOAT_PORTS[k]}/`:'';
 let goatPoll=0,goatQuiet=false;
 // A new password for one of the logins made for you (qBittorrent, ruTorrent, Deluge, Jellyfin).

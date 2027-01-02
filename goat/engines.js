@@ -63,8 +63,9 @@ const ENGINES = {
   tunarr:      { name: 'Tunarr',      port: 8000, base: '' },
   // Lingarr: translates subtitles into the languages you pick when only another language has them (port 9876).
   lingarr:     { name: 'Lingarr',     port: 9876, base: '' },
-  // SuggestArr: asks Seerr for films and shows like the ones your people finish watching (port 5000).
-  suggestarr:  { name: 'SuggestArr',  port: 5000, base: '' },
+  // SuggestArr: asks Seerr for films and shows like the ones your people finish watching (port 5010: its usual 5000
+  // is rTorrent's inside the container).
+  suggestarr:  { name: 'SuggestArr',  port: 5010, base: '' },
   // Posterr: a "now showing" poster screen (what plays, coming soon, new) for a spare TV or tablet (port 3000).
   posterr:     { name: 'Posterr',     port: 3000, base: '' },
 };

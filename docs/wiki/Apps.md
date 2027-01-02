@@ -31,7 +31,7 @@ Every app has its own **App:** switch in the Unraid template: **true** runs it, 
 | **Membarr** | Discord bot: a role in your Discord server → an invite to your Plex | off | Stack page |
 | **Tunarr** | Your own TV channels from your library, in Plex's and Jellyfin's Live TV | off | port 8000 |
 | **Lingarr** | Translates subtitles into the languages you pick (Hindi, say) | off | port 9876 |
-| **SuggestArr** | Asks Seerr for films and shows like the ones your people finish | off | port 5000 |
+| **SuggestArr** | Asks Seerr for films and shows like the ones your people finish | off | port 5010 |
 | **Posterr** | A "now showing" poster screen for a spare TV or tablet | off | port 3000 |
 | **Wizarr** | Invite links that make a Plex, Jellyfin or Emby account | off | 5690 |
 | **Unpackerr** | Unpacks `.rar`, `.zip`, `.7z` downloads for import | off | inside |
@@ -130,7 +130,7 @@ Translates subtitles: when a film has only English subtitles, Lingarr makes Hind
 ### SuggestArr
 Looks at what the people on your Plex (or Jellyfin) finish watching and asks Seerr for similar films and shows, a few at a time, on a schedule.
 
-1. Turn on *App: SuggestArr* and map port 5000, then **Apply**. GoatMediaStackarr fills in Seerr and your media server for it.
+1. Turn on *App: SuggestArr* and map port 5010, then **Apply**. GoatMediaStackarr fills in Seerr and your media server for it.
 2. Open SuggestArr (Stack page → Open) and go through its set-up: it asks for a TMDB API key (filled in if you gave one under Settings → Lists), which people's watching to use, how many suggestions and how often. Requests it makes go through Seerr like anyone's, so your request rules and approval still apply.
 
 ### Posterr

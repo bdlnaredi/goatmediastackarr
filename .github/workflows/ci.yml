@@ -130,7 +130,7 @@ jobs:
             [wizarr-scripts]=http://127.0.0.1:5690/static/js/vendor/htmx.min.js
             [tunarr]=http://127.0.0.1:8000/api/version
             [lingarr]=http://127.0.0.1:9876/
-            [suggestarr]=http://127.0.0.1:5000/
+            [suggestarr]=http://127.0.0.1:5010/
             [posterr]=http://127.0.0.1:3000/
             [ui]=http://127.0.0.1:2806/api/health )
           for i in $(seq 1 90); do

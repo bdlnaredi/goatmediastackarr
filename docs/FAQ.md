@@ -140,7 +140,7 @@ Turn on *App: Transmission* or *App: NZBGet*. Each is added to Sonarr, Radarr an
 Turn on the app and map its port: Emby 8097, Wizarr 5690. Emby is set up for you (its login is on the Stack page). Wizarr asks you to make its admin account on the first visit; then make an API key in Wizarr and add Wizarr under Settings, Apps to make Wizarr invite links from the Users page.
 
 **Tunarr, Lingarr, SuggestArr, Posterr**
-Turn on the app and map its port: Tunarr 8000, Lingarr 9876, SuggestArr 5000, Posterr 3000. See the wiki page *Apps* for what each does and its first steps.
+Turn on the app and map its port: Tunarr 8000, Lingarr 9876, SuggestArr 5010, Posterr 3000. See the wiki page *Apps* for what each does and its first steps.
 
 **Kometa**
 Turn on *App: Kometa*, then on the Stack page pick the collections and poster badges and press *Save and run now*. It needs Plex and a TMDB API key (Settings, Lists, the short API key). It runs again every night at the time you set.

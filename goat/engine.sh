@@ -401,8 +401,8 @@ case "$name" in
     # its list of what it asked for, in /config/suggestarr. You finish its set-up on its own page.
     mkdir -p /config/suggestarr && chown -R "$PUID:$PGID" /config/suggestarr
     cd /opt/suggestarr || exit 1
-    export LOG_LEVEL=info HOME=/config/suggestarr SUGGESTARR_PORT="${GOAT_PORT_SUGGESTARR:-5000}"
-    cmd=(/opt/suggestarr/venv/bin/uvicorn api_service.app:asgi_app --host 0.0.0.0 --port "${GOAT_PORT_SUGGESTARR:-5000}" --log-level info) ;;
+    export LOG_LEVEL=info HOME=/config/suggestarr SUGGESTARR_PORT="${GOAT_PORT_SUGGESTARR:-5010}"
+    cmd=(/opt/suggestarr/venv/bin/uvicorn api_service.app:asgi_app --host 0.0.0.0 --port "${GOAT_PORT_SUGGESTARR:-5010}" --log-level info) ;;
   posterr)
     # Posterr: settings (GoatMediaStackarr fills in Plex, Sonarr and Radarr the first time, and its own password) and
     # pictures in /config/posterr.
